@@ -56,7 +56,7 @@ async function linked(hash) {
 }
 /** puts a proposed list of libraries on the map at once, and the old one when the proposal is taken back; one stays where one was */
 async function relist() {
-  if (prop.held) { const S = from.strange(world, proposed(prop)); prop.held = new Set([...prop.held].filter(x => S.has(x))); }       // taken back: then a tap of one's own counts at once again
+  if (prop.held) { const S = from.strange(world, proposed(prop)); prop.held = new Set([...prop.held].filter(x => S.has(x) || prop.undone.length)); }       // taken back: then a tap of one's own counts at once again
   const now = turn, w = await listed(world, prop, now); if (!w || now !== turn) return; const ready = world.reader.filled; if (ready) await w.fill(); await map.prepare(w); if (now !== turn) return; swapped(w);
   if (!ready) w.fill().then(() => { if (w === world) wrong(); });                          // not everything had come yet: the rest comes while one looks
 }
@@ -158,9 +158,9 @@ const short = id => String(id || '').slice(0, 7);
 let branch = '';                                           // the name under which this commit was chosen; without one, the commit itself stands there
 function versioned() { const f = world.files, id = /@([0-9a-f]{40})$/.exec(f.at)?.[1] || f.commit || '', can = !!f.versions || f.at.startsWith('github:') && f.live === undefined; $('version').hidden = !can; $('version').firstChild.textContent = branch || short(id) || 'version'; }
 $('version').addEventListener('click', () => trying(async () => {
-  const f = world.files, now = turn; shut(); panel(el('h2', { textContent: 'Which branch or commit?' }), el('p', { textContent: 'asking for the branches …' })); const V = await from.versions(f, { token: token?.word || '' }); if (now !== turn) return; if (!V) { close(); say('There is no history here to choose from.', true); return; }
+  const f = world.files, now = turn; shut(); panel(el('h2', { textContent: 'Which branch or commit?' }), el('p', { textContent: 'asking for the branches …' })); const mine = /^github:([^@]+?)(?:@|\/tree\/|$)/.exec(f.at)?.[1], V = await from.versions(f, { token: mine && token?.for === which(mine) ? token.word : '' }); if (now !== turn) return; if (!V) { close(); say('There is no history here to choose from.', true); return; }
   const go = (id, name) => { const r = f.at.startsWith('github:') ? f.at.slice(7).replace(/@.*$|\/tree\/.*$/, '') : null; wanted = name; if (r) open(github(r, { branch: id })); else open(() => f.version(id), '', f.handle || null); };
-  const row = (id, name, small) => el('button', { className: 'pick' + (id === V.now.id ? ' on' : ''), on: () => go(id, name) }, el('b', { textContent: name }), small && el('small', { textContent: ' ' + small })), old = el('div', {}, el('p', { textContent: 'asking for the last changes …' }));
+  const row = (id, name, small) => el('button', { className: 'pick' + (id === V.now.id ? ' on' : ''), on: () => go(id, name) }, el('b', { textContent: visible(name) }), small && el('small', { textContent: ' ' + visible(small) })), old = el('div', {}, el('p', { textContent: 'asking for the last changes …' }));
   panel(el('h2', { textContent: 'Which branch or commit?' }), el('p', { textContent: 'You look at ' + (V.now.name ? `"${V.now.name}", commit ` : 'commit ') + short(V.now.id) + '. Tap another one to see the map as it is there.' }), el('h3', { textContent: 'Branches' }), ...V.branches.map(b => row(b.id, b.name, b.name === V.first ? 'the main one' : '')), V.tags.length > 0 && el('h3', { textContent: 'Tags' }), ...V.tags.map(t => row(t.id, t.name, '')), V.more && el('p', { textContent: 'There are more than these.' }), el('h3', { textContent: `Last changes${V.now.name ? ` on ${V.now.name}` : ''}` }), old); pane = 'version';
   const C = await V.commits(V.now.name || V.now.id); if (pane === 'version') old.replaceChildren(...C.map(c => row(c.id, c.says, `${short(c.id)} · ${c.when.toLocaleDateString()} · ${c.who}`)));
 }));

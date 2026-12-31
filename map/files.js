@@ -72,7 +72,7 @@ export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}
     text: once(async path => exact(await bytes(path))), bytes, subs,
     async sub(path) {
       const s = subs.find(s => s.path === path), url = s && ids.has('.gitmodules') && modules(exact(await bytes('.gitmodules'))).get(path); if (!url) throw new Error('is another repository, and .gitmodules does not say where it lies');
-      const to = repoOf(url, O); if (!to) throw new Error('is another repository, and it does not lie on GitHub');
+      const to = repoOf(url, O); if (!to) throw new Error('its address does not lead to GitHub');
       return fromGitHub(to, { branch: s.id, token, say });
     }
   };

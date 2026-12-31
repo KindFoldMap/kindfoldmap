@@ -3,14 +3,15 @@
 const OVER = 40;                                           // so many times longer may a detour be before a line crosses something after all
 
 /** one box from the inside: walls = what stands in it, [x, y, x2, y2]; from = where the line begins, as [x, y] on the edge of `out` (or any place on that edge); to = a point, on the edge of `into` when there is one, or null: then any place on the own edge, the nearer to `aim` the better.
-    Gives the corners of the way */
-export function through(room, walls, gap, from, out, to, into, aim) {
+    With into and without to, any side of it will do. clip: the part of the room that is looked at. Gives the corners of the way */
+export function through(room, walls, gap, from, out, to, into, aim, clip = room) {
   const [X0, Y0, X1, Y1] = room, h = gap / 2, xs = new Set([X0 + h, X1 - h]), ys = new Set([Y1 - h]);
+  if (into && !to) { xs.add((into[0] + into[2]) / 2); ys.add((into[1] + into[3]) / 2); }
   for (const [a, b, c, d] of walls) { xs.add(a - h); xs.add(c + h); ys.add(b - h); ys.add(d + h); }
   for (const p of [from, to]) if (p) { xs.add(p[0]); ys.add(p[1]); }
   if (!from) { xs.add((out[0] + out[2]) / 2); ys.add((out[1] + out[3]) / 2); }
   const cut = (S, a, b) => { const L = [...S].filter(v => v >= a && v <= b).sort((p, q) => p - q); return L.filter((v, i) => !i || v - L[i - 1] > 1e-6); };
-  const xl = cut(xs, X0, X1), yl = cut(ys, Y0, Y1), W = xl.length, H = yl.length, N = W * H;
+  const xl = cut(xs, clip[0], clip[2]), yl = cut(ys, clip[1], clip[3]), W = xl.length, H = yl.length, N = W * H;
   // how much a step to the right, and one down, costs for its length: dear where it would cross something
   const R = new Uint8Array(N), D = new Uint8Array(N), at = (L, v) => { let a = 0, b = L.length; while (a < b) { const m = a + b >> 1; if (L[m] < v) a = m + 1; else b = m; } return a; };
   for (const [a, b, c, d] of walls) {
@@ -30,6 +31,7 @@ export function through(room, walls, gap, from, out, to, into, aim) {
   while (heap.length) {
     const [c, k] = pop(); if (c > best[k] + 1e-9) continue; if (c >= last) break; const n = k >> 1, s = k & 1, i = n % W, j = (n - i) / W, x = xl[i], y = yl[j];
     if (to) { const t = side(into, x, y); if (t >= 0 && (t ? Math.abs(x - to[0]) < 1e-6 && Math.abs(y - to[1]) < h + 1e-6 : Math.abs(y - to[1]) < 1e-6 && Math.abs(x - to[0]) < h + 1e-6)) { const v = c + (t === s ? 0 : turn); if (v < last) { last = v; end = k; } } }
+    else if (into) { const t = side(into, x, y); if (t >= 0) { const mid = t ? Math.abs(x - (into[0] + into[2]) / 2) / (into[2] - into[0]) : Math.abs(y - (into[1] + into[3]) / 2) / (into[3] - into[1]), v = c + h + mid * gap + (t === s ? 0 : turn); if (v < last) { last = v; end = k; end_at = t ? [x, y < (into[1] + into[3]) / 2 ? into[1] : into[3]] : [x < (into[0] + into[2]) / 2 ? into[0] : into[2], y]; } } }
     else for (const [on, t, ex, ey] of [[x - X0 < h + 1e-6, 0, X0, y], [X1 - x < h + 1e-6, 0, X1, y], [Y1 - y < h + 1e-6, 1, x, Y1]]) if (on) { const v = c + (t === s ? 0 : turn) + Math.abs(ex - aim[0]) + Math.abs(ey - aim[1]); if (v < last) { last = v; end = k; end_at = [ex, ey]; } }
     const go = (m, t, d, dear) => push(m * 2 + t, c + d * (dear ? OVER : 1) + (t === s ? 0 : turn), k);
     if (i + 1 < W) go(n + 1, 0, xl[i + 1] - x, R[n]); if (i) go(n - 1, 0, x - xl[i - 1], R[n - 1]);
@@ -44,19 +46,36 @@ export function corners(P) {
   const O = []; for (const p of P) { const q = O[O.length - 1], r = O[O.length - 2]; if (q && Math.abs(q[0] - p[0]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6) continue; if (r && (Math.abs(r[0] - q[0]) < 1e-6 && Math.abs(q[0] - p[0]) < 1e-6 || Math.abs(r[1] - q[1]) < 1e-6 && Math.abs(q[1] - p[1]) < 1e-6)) O.pop(); O.push(p); } return O;
 }
 
-/** the way from box a to box b on the poster, as corners in its measure; null when one holds the other. Boxes are {X, Y, bw, bh, up, kids, deep, …} as draw.js lays them; walls(n) says what stands inside n, gap(n) how wide its gaps are */
+const BUSY = 500;                                          // with more in sight than that, no search: the way would come too late
+/** looks near the two ends first, and in a wider part of the room only when something is crossed there */
+function near(room, W, g, from, out, to, into, aim) {
+  const goal = to ? [to[0], to[1], to[0], to[1]] : into || [Math.max(room[0], Math.min(room[2], aim[0])), Math.max(room[1], Math.min(room[3], aim[1])), Math.max(room[0], Math.min(room[2], aim[0])), Math.max(room[1], Math.min(room[3], aim[1]))], w = room[2] - room[0], t = room[3] - room[1]; let best = null;
+  for (const part of [.04, .2, 1]) {
+    const mx = w * part + 3 * g, my = t * part + 3 * g, c = [Math.max(room[0], Math.min(out[0], goal[0]) - mx), Math.max(room[1], Math.min(out[1], goal[1]) - my), Math.min(room[2], Math.max(out[2], goal[2]) + mx), Math.min(room[3], Math.max(out[3], goal[3]) + my)];
+    const L = W.filter(([a, b, d, e]) => a < c[2] && d > c[0] && b < c[3] && e > c[1]); if (L.length > BUSY) break; const P = through(room, L, g, from, out, to, into, aim, c); if (!P) continue; best = P; if (!crossed(P, L)) break; if (c[0] === room[0] && c[1] === room[1] && c[2] === room[2] && c[3] === room[3]) break;
+  }
+  if (best) return best; const p = from || [out[2], (out[1] + out[3]) / 2], q = to || (into ? [into[0], (into[1] + into[3]) / 2] : [goal[0], goal[1]]), m = (p[0] + q[0]) / 2; return [p, [m, p[1]], [m, q[1]], q];
+}
+
+/** the way from box a to box b on the poster, as corners in its measure; null when one holds the other. Boxes are {X, Y, bw, bh, up, kids, deep, …} as draw.js lays them; walls(n) says what stands inside n, gap(n) how wide its gaps are.
+    free: for each stretch, how far it may be moved sideways without touching anything */
 export function way(a, b, walls, gap) {
   const U = [a], V = [b]; while (U[U.length - 1].deep > V[V.length - 1].deep) U.push(U[U.length - 1].up); while (V[V.length - 1].deep > U[U.length - 1].deep) V.push(V[V.length - 1].up);
   while (U[U.length - 1] !== V[V.length - 1]) { U.push(U[U.length - 1].up); V.push(V[V.length - 1].up); } if (U.length < 2 || V.length < 2) return null;
-  const rect = n => [n.X, n.Y, n.X + n.bw, n.Y + n.bh], mid = n => [n.X + n.bw / 2, n.Y + n.bh / 2], room = U[U.length - 1];
-  const climb = (L, aim) => { let P = [], at = null; for (let i = 1; i < L.length - 1; i++) { const p = through(rect(L[i]), walls(L[i]), gap(L[i]), at, rect(L[i - 1]), null, null, aim); if (!p) return null; P.push(...p); at = p[p.length - 1]; } return [P, at]; };
-  const A = climb(U, mid(V[V.length - 2])), B = climb(V, mid(U[U.length - 2])); if (!A || !B) return null; const x = U[U.length - 2], y = V[V.length - 2];
-  const to = B[1], g = gap(room), W = walls(room); let P;
-  if (to) P = through(rect(room), W, g, A[1], rect(x), to, rect(y));
-  else { let best = null, cost = Infinity; const r = rect(y), m = mid(y); for (const t of [[r[0], m[1]], [r[2], m[1]], [m[0], r[1]], [m[0], r[3]]]) { const p = through(rect(room), W, g, A[1], rect(x), t, r); if (!p) continue; const c = length(corners(p)) + corners(p).length * g * 3 + crossed(p, W) * OVER; if (c < cost) { cost = c; best = p; } } P = best; }
-  return P && corners([...A[0], ...P, ...B[0].reverse()]);
+  const rect = n => [n.X, n.Y, n.X + n.bw, n.Y + n.bh], mid = n => [n.X + n.bw / 2, n.Y + n.bh / 2], room = U[U.length - 1], met = [];
+  const climb = (L, aim) => { let P = [], at = null; for (let i = 1; i < L.length - 1; i++) { const W = walls(L[i]), p = near(rect(L[i]), W, gap(L[i]), at, rect(L[i - 1]), null, null, aim); met.push([W, rect(L[i]), gap(L[i]) / 2]); P.push(...p); at = p[p.length - 1]; } return [P, at]; };
+  const A = climb(U, mid(V[V.length - 2])), B = climb(V, mid(U[U.length - 2])), W = walls(room), P = near(rect(room), W, gap(room), A[1], rect(U[U.length - 2]), B[1], rect(V[V.length - 2])); met.push([W, rect(room), gap(room) / 2]);
+  const Q = corners([...A[0], ...P, ...B[0].reverse()]); Q.free = Q.slice(1).map((q, i) => clear(Q[i], q, met)); return Q;
 }
-const length = P => { let s = 0; for (let i = 1; i < P.length; i++) s += Math.abs(P[i][0] - P[i - 1][0]) + Math.abs(P[i][1] - P[i - 1][1]); return s; };
+function clear([x, y], [u, v], met) {
+  const up = Math.abs(x - u) < 1e-6, at = up ? x : y, lo = up ? Math.min(y, v) : Math.min(x, u), hi = up ? Math.max(y, v) : Math.max(x, u); let d = Infinity;
+  const line = (e, a, b, g) => { if (a < hi + g && b > lo - g) d = Math.min(d, Math.abs(e - at)); };      // a little beyond both ends, because what comes next is moved, too
+  for (const [W, R, g] of met) for (const [a, b, c, e] of [...W, R]) if (up) { line(a, b, e, g); line(c, b, e, g); } else { line(b, a, c, g); line(e, a, c, g); } return d === Infinity ? 0 : d;
+}
+/** the same way moved to one side, by a part of what is free there: t from -1 to 1. So several lines lie beside each other in one gap, and none touches a box */
+export function aside(P, t) {
+  const N = P.length - 1, by = P.free.map(f => f * t * .7), up = j => Math.abs(P[j + 1][0] - P[j][0]) < 1e-6; return P.map(([x, y], j) => { for (const k of [j - 1, j]) if (k >= 0 && k < N) { if (up(k)) x = P[j][0] + by[k]; else y = P[j][1] + by[k]; } return [x, y]; });
+}
 /** how long a way runs across what stands in a room */
 export function crossed(P, walls) {
   let s = 0; for (let i = 1; i < P.length; i++) { const [x, y] = P[i - 1], [u, v] = P[i]; for (const [a, b, c, d] of walls) { const w = Math.min(Math.max(x, u), c) - Math.max(Math.min(x, u), a), h = Math.min(Math.max(y, v), d) - Math.max(Math.min(y, v), b); if (Math.abs(x - u) < 1e-6) { if (x > a + 1e-6 && x < c - 1e-6 && h > 0) s += h; } else if (y > b + 1e-6 && y < d - 1e-6 && w > 0) s += w; } } return s;
