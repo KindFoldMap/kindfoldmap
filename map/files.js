@@ -3,6 +3,7 @@
 
 export const CLOSED = new Set(['node_modules', '__pycache__', '.venv', 'venv', '.next', '.nuxt', '.cache', '.tox', '.mypy_cache', '.pytest_cache', '.gradle', '.terraform']);   // made by programs: one closed box each
 import { fromGit } from './git.js';
+import { HOME } from './home.js';
 import { got, publicFile } from './net.js';
 import { modules, repoOf } from './subs.js';
 export { fromLive } from './live.js';
@@ -109,7 +110,12 @@ async function copy(O, ref, start, say) {
   async function bytes(path) { const f = await got(`https://cdn.jsdelivr.net/gh/${at}/${path.split('/').map(encodeURIComponent).join('/')}`, no).catch(() => null); if (!f?.ok) throw new Error(f ? `jsDelivr answered ${f.status}` : 'could not be fetched'); return f.arrayBuffer(); }
 }
 
+/** Safari hands over nothing that begins with a dot (tried with WebKit 26 and <input webkitdirectory>), so hidden words would be missing without a sound */
+function dotless(found, left, wrong) {
+  if (globalThis.navigator?.vendor === 'Apple Computer, Inc.' && found.length && ![...found.map(f => f.path), ...left].some(p => /(^|\/)\./.test(p))) wrong.push(['', `this browser handed over no hidden file. If words lie in ${HOME}/, they are missing here: open the folder with "kindfold open", or from GitHub`]);
+}
 function own(name, found, left, wrong) {
+  dotless(found, left, wrong);
   const by = new Map(found.map(f => [f.path, f.file])), bytes = async p => { const f = by.get(p); if (!f) throw new Error('is not there'); return f.arrayBuffer(); };
   return { name, at: 'folder:' + name, start: '', list: tidy(found.map(f => ({ path: f.path, size: f.file.size }))), left: [...left], wrong, bytes, text: async p => exact(await bytes(p)) };
 }

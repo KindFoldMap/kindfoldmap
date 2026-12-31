@@ -1,6 +1,6 @@
 is      = "idea"
 name    = "Files hold what we know, libraries bring how it is drawn"
-promise = "KindFold alone shows folders and files as boxes in boxes; kinds, links, questions and ways of drawing come from libraries on the project's list, and ours is one like any other"
+promise = "KindFoldMap alone shows folders and files as boxes in boxes; kinds, links, questions and ways of drawing come from libraries on the project's list, and ours is one like any other"
 examples = [
   { given = "two things hang together, and there is one word to say about it", get = "a line in the file of one of them, which names the other" },
   { given = "what lies between two things has a lot to say of its own", get = "a file of its own, which names both" },

@@ -1,6 +1,7 @@
 // The list of imports: [uses] in the first about.toml names libraries of forms, as code imports modules. The same rules as in kindfold/uses.py, which says more.
-// A library is a folder with forms/ in it whose about.toml says what it gives. Inside a library its own words hold.
+// A library is a folder with forms/ in it, open or hidden (home.js), whose about.toml says what it gives. Inside a library its own words hold.
 import { publicFile } from './net.js';
+import { HOME, about as told } from './home.js';
 import { isTable, table, toml } from './toml.js';
 
 const DEEP = 8, MANY = 60, FORMS_IN_ONE = 500, SIZE = 200000;
@@ -18,13 +19,15 @@ export function step(at, written) {
   }
   const m = /^([\w-]+)\/([\w.-]+)((?:\/[\p{L}\p{N}_. -]+)*)(?:@([\w.+-]+))?$/u.exec(written);
   if (!m || dots(m[2]) || m[4] && dots(m[4]) || m[3].split('/').some(dots)) throw new Error('write owner/repository/folder@version, or a path that begins with ./ or ../');
-  return { repo: `${m[1]}/${m[2].replace(/\.git$/, '')}`, version: m[4] || '', path: m[3].slice(1) };
+  return { repo: moved(`${m[1]}/${m[2].replace(/\.git$/, '')}`), version: m[4] || '', path: m[3].slice(1) };
 }
 /** ../kindfold-library/ideas, on GitHub: the repository beside this one, of the same owner */
 export function beside(repo, path) {
   const [, name, ...rest] = path.split('/'); if (!/^[\w.-]+$/.test(name) || dots(name)) throw new Error(`"${name}" is no name of a repository`);
-  return { repo: `${repo.split('/')[0]}/${name}`, version: '', path: rest.join('/') };
+  return { repo: moved(`${repo.split('/')[0]}/${name}`), version: '', path: rest.join('/') };
 }
+/** our own libraries lived under another owner before; the old address and the new one are the same library, not two */
+const moved = repo => repo.replace(/^YoraiLeviAIAgentBot(?=\/kindfold-(?:library|example)$)/i, 'KindFoldMap');
 /** a place as one line */
 export const written = p => p.repo ? p.repo + (p.path && '/' + p.path) + (p.version && '@' + p.version) : p.path || '.';
 
@@ -100,16 +103,17 @@ export class Words {
   several(n) { return this.where(this.first, n)?.several || []; }
 }
 
-/** what a library gives, out of its texts: read(path) → Promise of the text, or null if nothing lies there */
-export async function given(read) {
+/** what a library gives, out of its texts: read(path) → Promise of the text, or null if nothing lies there. none: what to say when it has no about.toml. Its forms are looked for first where its about.toml lies, hidden or open */
+export async function given(read, none = 'is no library: there is no about.toml that says what it gives') {
   const get = async f => { const t = await read(f); if (t !== null && t.length > SIZE) throw new Error(`its ${f} is too big: more than ${SIZE / 1000} KB`); return t; };
   const parsed = (t, f) => { try { return toml(t); } catch (x) { throw new Error(`its ${f} cannot be read: ${x.message}`); } };
-  const about = await get('about.toml'), d = about === null ? table() : parsed(about, 'about.toml'), g = d.gives;
-  if (!names(g)) throw new Error('is no library: ' + (about === null ? 'there is no about.toml that says what it gives' : 'its about.toml doesn’t say gives = ["...", "..."], the names of its forms'));
+  const [hidden, open] = await Promise.all([get(`${HOME}/about.toml`), get('about.toml')]), about = hidden ?? open, places = hidden === null ? ['', `${HOME}/`] : [`${HOME}/`, '']; if (about === null) throw new Error(none);
+  const form = async f => { for (const at of places) { const t = await get(`${at}forms/${f}`); if (t !== null) return t; } return null; };
+  const d = parsed(about, 'about.toml'), g = d.gives; if (!names(g)) throw new Error('is no library: its about.toml doesn’t say gives = ["...", "..."], the names of its forms');
   if (g.length > FORMS_IN_ONE) throw new Error(`gives more than ${FORMS_IN_ONE} forms`);
   const forms = table(), L = [...new Set(g)]; for (const f of L) forms[f] = null; let i = 0;
   await Promise.all(Array.from({ length: Math.min(12, L.length) }, async () => {
-    while (i < L.length) { const f = L[i++]; if (!NAME.test(f)) continue; const t = await get(`forms/${f}.toml`); if (t === null) continue; forms[f] = parsed(t, `forms/${f}.toml`); if (forms[f].is === 'shape') { const c = await get(`forms/${f}.js`); if (c !== null) forms[f].code = c; } }
+    while (i < L.length) { const f = L[i++]; if (!NAME.test(f)) continue; const t = await form(f + '.toml'); if (t === null) continue; forms[f] = parsed(t, `forms/${f}.toml`); if (forms[f].is === 'shape') { const c = await form(f + '.js'); if (c !== null) forms[f].code = c; } }
   }));
   return { uses: isTable(d.uses) ? d.uses : table(), forms };
 }
@@ -120,7 +124,7 @@ export function libraries(files, has, text) {
   const kept = new Map(), here = /^github:([\w-]+\/[\w.-]+?)(?:@|\/tree\/|$)/.exec(files.at || '')?.[1] || files.origin;
   return place => { const k = written(place); if (!kept.has(k)) { const o = get(place, k); kept.set(k, o); o.catch(() => kept.delete(k)); } return kept.get(k); };         // what failed is tried again the next time
   async function get(place, k) {
-    if (!place.repo && !place.path.startsWith('..')) { const at = place.path ? place.path + '/' : ''; if (!has(at + 'about.toml')) throw new Error(`there is no folder ${k} with an about.toml`); return given(async f => has(at + f) ? text(at + f) : null); }
+    if (!place.repo && !place.path.startsWith('..')) { const at = place.path ? place.path + '/' : ''; if (!told(place.path, has)) throw new Error(`there is no folder ${k} with an about.toml`); return given(async f => has(at + f) ? text(at + f) : null); }
     if (files.libraries && Object.hasOwn(files.libraries, k)) return safe(files.libraries[k]);
     if (files.library) return safe(await files.library(k));
     if (!place.repo) { if (!here) throw new Error(`lies beside this folder, and a page can't look there: open the folder with "kindfold open", or write owner/repository${place.path.slice(place.path.indexOf('/', 3) < 0 ? place.path.length : place.path.indexOf('/', 3))}`); place = beside(here, place.path); }
@@ -129,9 +133,9 @@ export function libraries(files, has, text) {
     return given(async f => {
       const r = await publicFile(repo, version || 'HEAD', (path ? path + '/' : '') + f);
       if (r?.ok) return new TextDecoder('utf-8', { fatal: true }).decode(await r.arrayBuffer());
-      if (r?.status === 404) { if (f === 'about.toml') throw new Error(`${written(place)} is not on GitHub for everybody: the repository, the version or the folder has another name, or it is private`); return null; }
+      if (r?.status === 404) return null;
       throw new Error(r ? `GitHub answered ${r.status} for ${written(place)}` : `${written(place)} could not be fetched`);
-    });
+    }, `${written(place)} is not on GitHub for everybody: the repository, the version or the folder has another name, or it is private`);
   }
 }
 /** the same tables without a prototype, so that no word in them can touch the program */

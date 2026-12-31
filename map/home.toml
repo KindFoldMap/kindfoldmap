@@ -1,0 +1,4 @@
+is = "part"
+name = "Home"
+promise = "says where the words about a folder or a file lie, open or hidden, by the same rules as the program"
+order = 5.2

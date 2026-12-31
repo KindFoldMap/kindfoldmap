@@ -62,6 +62,10 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/github.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_a_kind_decides_its_sidebar(self):
+        o = subprocess.run([NODE, 'tests/side.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_lines_take_the_gaps(self):
         o = subprocess.run([NODE, 'tests/ways.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 

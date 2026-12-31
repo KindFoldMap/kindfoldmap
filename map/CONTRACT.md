@@ -14,7 +14,9 @@ The website opens any repository or folder in the browser and shows it as one ne
   `World = {name, at, files, root, nodes: [Node], forms: {kinds, links, views}, wrong: [[path, what]]}`
   `Node = {i, path, name, kind, colour, says, data, texts: [[file, text]], size, kids: [Node], up, links: [{name, to: Node, says, colour, dashed}]}`
 - EVERY repository works: a folder is a node (kind "folder"), a file a node (kind "file"), and in a code file each class and function a node (kind "class", "function"). `says` = `promise` from about.toml, else the first plain sentence of the README, else of the docstring or head comment.
-- With KindFold files (`about.toml`, `NAME.toml` with `is`) the same rules hold as in read.py, forms and colours too.
+- With KindFoldMap files (`about.toml`, `NAME.toml` with `is`) the same rules hold as in read.py, forms and colours too.
+- Hidden words (home.js, the one place with the folder's name): `HOME/about.toml`, `HOME/add.py.toml`, `HOME/forms/`. A described file is a concept whose `path` and `file` are those of its description, with the file itself as its only box inside; `node.of` is the path of that file. `describing(node)` is null where nothing can be written, also for a file called just `about`. To move, rename or remove it, propose that on `node.of`: the description goes along in the same step.
+- `describing(node)` → the path of the file where the words about a box lie, or would go; null if nothing can be written about it. Is it there already? `proposal.now().has(path)`: then `edit`, else `add`.
 - `links`: those written in TOML; and found ones: "imports" (between files of this repository), "mentions" (a Markdown link to a file here).
 - `node.load()` → Promise: texts and code pieces that were not fetched yet. A big repository is first shown from the list alone.
 

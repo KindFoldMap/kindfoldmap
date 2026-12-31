@@ -10,7 +10,7 @@ export function moved(key, box, store = safe()) { const L = lately(store), e = L
 export function forget(key, store = safe()) { shut(key); return keep(key ? lately(store).filter(x => x.key !== key) : [], store); }
 // What one wants at hand: pinned by the user, renamed, or taken off. Until something is changed there, three maps to begin with.
 //   pin = {key: 'github:owner/repo' or 'folder:name', name}
-const PINS = 'kindfold pins', FIRST = [['kindfold', 'KindFold'], ['kindfold-example', 'An evening out'], ['kindfold-library', 'Standard library']].map(([r, name]) => ({ key: 'github:YoraiLeviAIAgentBot/' + r, name }));
+const PINS = 'kindfold pins', FIRST = [['YoraiLeviAIAgentBot/kindfold', 'KindFoldMap'], ['KindFoldMap/kindfold-example', 'An evening out'], ['KindFoldMap/kindfold-library', 'Standard library']].map(([r, name]) => ({ key: 'github:' + r, name }));
 export function pins(store = safe()) { try { const L = JSON.parse(store.getItem(PINS)); return Array.isArray(L) ? L.filter(real).slice(0, 40) : FIRST; } catch { return FIRST; } }
 const keepPins = (L, store) => { try { store.setItem(PINS, JSON.stringify(L)); } catch { } return L; };
 export function pin(key, name, store = safe()) { const L = pins(store), i = L.findIndex(x => x.key === key), e = { key, name: String(name).slice(0, 80) }; return keepPins(i < 0 ? [...L, e] : L.map((x, j) => j === i ? e : x), store); }       // a second time: only the name is new

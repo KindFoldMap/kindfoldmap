@@ -2,6 +2,7 @@
 // a proposal leaves only as a patch, a link or a GitHub form that the person hands on themselves.
 // A link comes from a stranger: it can fill a proposal, or be refused with a sentence, and nothing else.
 
+import {beside} from './home.js';
 import {told} from './review.js';
 
 const MOST = {packed: 60000, open: 4e6, steps: 500, path: 1000, address: 7500, tries: 1500};
@@ -204,11 +205,15 @@ function step(now, s) {
   const mine = now.has(s.path) ? [s.path] : [...now.keys()].filter(p => p.startsWith(s.path + '/'));    // a folder is all that lies in it
   if (!mine.length) throw new Error(`there is no file or folder "${s.path}"`);
   if (s.do === 'edit') now.get(s.path).text = s.after;
-  if (s.do === 'remove') for (const p of mine) now.delete(p);
+  // the hidden words about a file go where it goes. What lies in the folder already (here) is told step by step as it is
+  const words = !s.here && now.has(s.path) && s.do !== 'edit' ? beside(s.path) : null, along = words && now.has(words);
+  if (s.do === 'remove') for (const p of along ? [...mine, words] : mine) now.delete(p);
   if (s.do === 'move') {
     const files = mine.map(p => [s.to + p.slice(s.path.length), now.get(p)]);
+    if (along && !beside(s.to)) throw new Error(`"${s.path}" has hidden words, and a file called just "about" can have none: choose another name`);
+    if (along) { files.push([beside(s.to), now.get(words)]); now.delete(words); }
     for (const p of mine) now.delete(p);
-    free(now, s.to);
+    for (const [p] of along ? files : [[s.to]]) free(now, p);
     for (const [p, f] of files) { good(p); now.set(p, f); }
   }
 }

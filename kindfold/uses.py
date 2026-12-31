@@ -1,8 +1,9 @@
 """The list of imports: [uses] in the first about.toml names libraries of forms, as code imports modules. map/uses.js follows the same rules.
 
-A library is any folder with forms/ in it whose about.toml says what it gives: gives = ["part", "talks_to"]. Only these forms are read; nothing in it is ever run.
+A library is any folder with forms/ in it, open or hidden (home.py), whose about.toml says what it gives: gives = ["part", "talks_to"]. Only these forms are read; nothing in it is ever run.
 Inside a library its own words hold, so another project can't bend it by accident: this is what makes several at once safe."""
 import os, re, shutil, subprocess, sys, tempfile, tomllib
+from .home import HOME
 
 DEEP, MANY, FORMS_IN_ONE, SIZE = 8, 60, 500, 200000        # libraries in libraries, libraries in all, forms in one, bytes of a file
 WHERE = re.compile(r'([\w-]+)/([\w.-]+)((?:/[\w. -]+)*)(?:@([\w.+-]+))?', re.A)
@@ -27,14 +28,19 @@ def step(at, written):
         return ('', '', '/'.join(L)) if not repo else beside(repo, '/'.join(L))
     m = WHERE.fullmatch(written)
     if not m or any(set(x) <= {'.'} for x in [m[2], m[4] or 'x', *m[3].split('/')[1:]]): raise ValueError('write owner/repository/folder@version, or a path that begins with ./ or ../')
-    return f'{m[1]}/{m[2].removesuffix(".git")}', m[4] or '', m[3][1:]
+    return moved(f'{m[1]}/{m[2].removesuffix(".git")}'), m[4] or '', m[3][1:]
 
 
 def beside(repo, path):
     """../kindfold-library/ideas, on GitHub: the repository beside this one, of the same owner"""
     _, name, *rest = path.split('/')
     if not re.fullmatch(r'[\w.-]+', name, re.A) or set(name) <= {'.'}: raise ValueError(f'"{name}" is no name of a repository')
-    return f'{repo.split("/")[0]}/{name}', '', '/'.join(rest)
+    return moved(f'{repo.split("/")[0]}/{name}'), '', '/'.join(rest)
+
+
+def moved(repo):
+    """our own libraries lived under another owner before; the old address and the new one are the same library, not two"""
+    return re.sub(r'(?i)^YoraiLeviAIAgentBot(?=/kindfold-(?:library|example)$)', 'KindFoldMap', repo)
 
 
 def listed(uses, wrong):
@@ -180,8 +186,11 @@ def named(url): m = re.search(r'github\.com[:/]([\w-]+/[\w.-]+?)(?:\.git)?/?$', 
 def calm(): return {**{k: v for k, v in os.environ.items() if not k.startswith('GIT_')}, 'GIT_TERMINAL_PROMPT': '0', 'GIT_SSH_COMMAND': 'ssh -o BatchMode=yes', 'GIT_NO_LAZY_FETCH': '1', 'LC_ALL': 'C'}
 
 
-def given(about, form):
-    """(its list, {name: form or None}) of a library: about is the text of its about.toml or None, form(name) the text of one form or None, form(name, '.js') what lies beside it; texts are bytes"""
+def given(read):
+    """(its list, {name: form or None}) of a library: read(path in it) gives the bytes of a file, or None if it isn't there. Its forms are looked for first where its about.toml lies, hidden or open"""
+    about = read(f'{HOME}/about.toml'); places = ('', f'{HOME}/') if about is None else (f'{HOME}/', '')
+    if about is None: about = read('about.toml')
+    def form(f, end='.toml'): return next((b for at in places if (b := read(f'{at}forms/{f}{end}')) is not None), None)
     def table(b, f):
         try: return tomllib.loads(b.decode())
         except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as x: raise LookupError(f'its {f} cannot be read: {x}')
@@ -220,7 +229,7 @@ def raw(place, top, fetch=False, tried=None, origin=None):
 
 def look(folder, f):
     p = os.path.join(folder, *f.split('/'))
-    if os.path.islink(os.path.dirname(p)) or not os.path.isfile(p) or os.path.islink(p): return None
+    if any(os.path.islink(os.path.join(folder, *f.split('/')[:i])) for i in range(1, f.count('/') + 1)) or not os.path.isfile(p) or os.path.islink(p): return None
     with open(p, 'rb') as o: b = o.read(SIZE + 1)
     if len(b) > SIZE: raise LookupError(f'its {f} is too big: more than {SIZE // 1000} KB')
     return b
@@ -234,7 +243,7 @@ def written(place):
 def texts(top, fetch=False, origin=None):
     """how Words gets the libraries of a folder; each repository is fetched at most once"""
     tried = {}
-    def of(place): read = raw(place, top, fetch, tried, origin); of.seen[place] = L = given(read('about.toml'), lambda f, end='.toml': read(f'forms/{f}{end}')); return L
+    def of(place): read = raw(place, top, fetch, tried, origin); of.seen[place] = L = given(read); return L
     of.seen = {}; return of
 
 
@@ -248,10 +257,10 @@ def bring(repo, version, at):
         git('init', '-q', '--bare')
         if not any(git('fetch', '-q', '--depth', '1', '--no-tags', f'--filter=blob:limit={SIZE}', '--', u.format(repo), r).returncode == 0 for u in FROM for r in refs): raise LookupError(f'git could not fetch {repo}{"@" + version if version else ""}')
         rows = [(h.split(), p.decode('utf8', 'surrogateescape')) for h, _, p in (r.partition(b'\t') for r in git('ls-tree', '-r', '-z', '-l', 'FETCH_HEAD').stdout.split(b'\0') if r)]
-        F = {p for (m, *_), p in rows if m.startswith(b'100') and re.fullmatch(r'(?:.*/)?forms/[^/]+\.(?:toml|js)', p, re.S)}; folders = {p.rsplit('/', 2)[0] if p.count('/') > 1 else '' for p in F}
+        F = {p for (m, *_), p in rows if m.startswith(b'100') and re.fullmatch(r'(?:.*/)?forms/[^/]+\.(?:toml|js)', p, re.S)}; folder = lambda p: re.sub(rf'(?:^|/)(?:{re.escape(HOME)}/)?(?:forms/[^/]+|about\.toml)$', '', p); folders = set(map(folder, F))
         new = os.path.join(t, 'new'); os.makedirs(new)
         for (m, kind, oid, size), p in rows:
-            if (p in F or p.endswith('about.toml') and m.startswith(b'100') and (p[:-10].rstrip('/') in folders)) and size.isdigit() and int(size) <= SIZE and '\\' not in p:
+            if (p in F or p.rsplit('/', 1)[-1] == 'about.toml' and m.startswith(b'100') and folder(p) in folders) and size.isdigit() and int(size) <= SIZE and '\\' not in p:
                 to = os.path.join(new, *p.split('/')); os.makedirs(os.path.dirname(to), exist_ok=True)
                 with open(to, 'wb') as f: f.write(git('cat-file', 'blob', oid.decode()).stdout)
         old = os.path.join(t, 'old')

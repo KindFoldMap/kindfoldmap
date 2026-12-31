@@ -2,10 +2,10 @@
 <html lang="en"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://data.jsdelivr.com https://cdn.jsdelivr.net; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>KindFold: a map of any repository</title>
+<title>KindFoldMap: a map of any repository</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="map.css">
 <header>
-  <button id="where" class="soft" aria-expanded="false" title="Open something else"><b id="what">KindFold</b></button>
+  <button id="where" class="soft" aria-expanded="false" title="Open something else"><b id="what">KindFoldMap</b></button>
   <button id="version" class="soft" title="Another branch or commit" hidden><span></span></button>
   <input id="find" placeholder="Find a box" aria-label="Find a box" autocapitalize="off" spellcheck="false">
   <button id="ask" class="soft" title="Questions this map can answer" hidden>Ask</button>
@@ -23,7 +23,7 @@
     <form id="open"><input id="repo" placeholder="owner/repository" aria-label="GitHub repository" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button>Open</button></form>
     <div class="row"><button type="button" id="folder" class="soft">A folder of mine</button><button type="button" id="private" class="soft">A private repository</button><input type="file" id="pick" webkitdirectory multiple hidden></div>
     <div id="lists"></div>
-    <p><a href="about.html">What is KindFold?</a></p>
+    <p><a href="about.html">What is KindFoldMap?</a></p>
   </div>
   <aside id="panel" hidden></aside>
 </main>

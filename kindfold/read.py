@@ -1,12 +1,16 @@
 """Reads a folder of concepts, and the forms that say what each kind of concept is."""
 import os, re, tomllib
-from .uses import Words, texts, top_of
+from . import home
+from .home import HOME, plain_file
+from .uses import Words, near, texts, top_of
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORMS = next(p for p in (os.path.join(HERE, 'kindfold', 'forms'), os.path.join(HERE, 'forms')) if os.path.isdir(p))     # packed along, or beside the program
 
 
 class Concept:
+    file = of = ''                                       # file: where its description lies, '' without one; of: the file that a hidden one speaks about
+
     def __init__(self, path, key, data, text=(), up=None, found=False):
         self.path, self.key, self.data, self.text = path, key, data, list(text)
         self.library = ''                                # where its kind comes from: the name of a library on the list, or '' for own forms and those of the language
@@ -29,11 +33,12 @@ class World:
     def __init__(self, folder, own, packed, fetch=False):
         """own, packed: folders with forms, the first place wins; own ones go before the libraries on the list, packed ones come after"""
         self.folder, self.wrong, self.remarks = folder, [], []           # wrong: (file, what); remarks: the same, but no broken promise
-        about = toml(os.path.join(folder, 'about.toml'), []) or {}; uses = about.get('uses')
-        top, at = top_of(folder); self.libraries = texts(top, fetch); mine = self._forms(own)
+        first = home.about(folder) or 'about.toml'; uses = (toml(os.path.join(folder, first), []) or {}).get('uses')
+        own = [*home.forms(folder)[:1], *own] if home.forms(folder)[:1] == [os.path.join(folder, HOME, 'forms')] else own
+        top, at = top_of(folder); self.libraries = texts(top, fetch); mine = self._forms(own); self.ways, self.apart = home.ways(folder) if home.speaks(folder) else ((), ())
         self.words = Words(mine, self._forms(packed), uses if isinstance(uses, dict) else {}, ('', '', at), self.libraries, lambda d, f: shaped(d, FORM, f, self.wrong))
-        for L, M in ((self.words.wrong, self.wrong), (self.words.remarks, self.remarks)): M += [('about.toml', f'uses.{n} {what}' if n else what) for n, what in L]
-        self.wrong += [(f'forms/{L[0]}.toml' if not at else 'about.toml', (f'uses.{at} ' if at else '') + round_(L)) for at, L in self.words.rounds]
+        for L, M in ((self.words.wrong, self.wrong), (self.words.remarks, self.remarks)): M += [(first, f'uses.{n} {what}' if n else what) for n, what in L]
+        self.wrong += [(self.form(L[0] + '.toml') if not at else first, (f'uses.{at} ' if at else '') + round_(L)) for at, L in self.words.rounds]
         A, here = self.words.all, sorted(self.words.open)                # A: with what a library keeps to itself
         self.kinds = {n: self._like(A, n, ()) for n in here if A[n].get('is') == 'kind'}
         self.links = {n: A[n] for n in here if A[n].get('is') == 'link'}
@@ -46,13 +51,20 @@ class World:
                 if f.endswith('.html'): self.templates[f[:-5]] = self._text(os.path.join(at, f))
         self.root = self._read(folder, '', None)
         self.by = {}
-        for c in self.all(): self.by.setdefault(c.key, []).append(c)
+        for c in self.all():                             # add.py is found as add, too, as if it were described in add.toml
+            for k in dict.fromkeys([c.key, *([c.key.split('.')[0]] if c.of else [])]): self.by.setdefault(k, []).append(c)
+
+    def form(self, f):
+        """where a file of one's own forms lies: part.toml → forms/part.toml"""
+        return next((f'{at}/{f}' for at in (f'{HOME}/forms', 'forms') if plain_file(os.path.join(self.folder, at, f))), f'forms/{f}')
 
     def _forms(self, places):
         F = {}
         for at in reversed(places):
-            for f in self._own(at, 'forms/'):
+            inner = at == os.path.join(self.folder, HOME, 'forms'); say = f'{HOME}/forms/' if inner else 'forms/'
+            for f in self._own(at, say):
                 if not f.endswith('.toml'): continue
+                if inner and plain_file(os.path.join(self.folder, 'forms', f)): self.wrong.append((f'forms/{f}', twice(say + f)))
                 if ':' in f: self.wrong.append((os.path.join(at, f), 'has a colon in its name; that stands between a library and its form')); continue
                 d = toml(os.path.join(at, f), self.wrong)
                 if d is not None: F[f[:-5]] = shaped(d, FORM, os.path.join(at, f), self.wrong)
@@ -90,22 +102,40 @@ class World:
 
     def _read(self, p, rel, up):
         names = self._own(p, rel + '/' if rel else '')
-        d = toml(os.path.join(p, 'about.toml'), self.wrong) or {} if 'about.toml' in names else {}
+        pre = rel + '/' if rel else ''; H = [f for f in self._own(os.path.join(p, HOME), f'{pre}{HOME}/') if f.endswith('.toml') and plain_file(os.path.join(p, HOME, f))] if HOME in names and os.path.isdir(os.path.join(p, HOME)) else []
+        about = f'{HOME}/about.toml' if 'about.toml' in H else 'about.toml' if 'about.toml' in names else ''
+        if about and 'about.toml' in names and 'about.toml' in H: self.wrong.append((pre + 'about.toml', twice(pre + about)))
+        d = toml(os.path.join(p, about), self.wrong) or {} if about else {}
         md = sorted((f for f in names if f.endswith('.md')), key=lambda f: (f != 'README.md', f))
-        shaped(d, SHAPE, os.path.join(p, 'about.toml'), self.wrong)
-        c = self.concept(rel, os.path.basename(os.path.abspath(p)), d, [(f, self._text(os.path.join(p, f))) for f in md], up)
-        own = set()
+        shaped(d, SHAPE, os.path.join(p, about), self.wrong)
+        c = self.concept(rel, os.path.basename(os.path.abspath(p)), d, [(f, self._text(os.path.join(p, f))) for f in md], up); c.file = about and pre + about
+        own, told = set(), {}                            # told: the files that the hidden folder speaks about
+        for f in H:
+            n = f[:-5]; q = os.path.join(p, n)
+            if f == 'about.toml': continue
+            if n in names and os.path.isfile(q): told[n] = f
+            else: self.wrong.append((f'{pre}{HOME}/{f}', f'speaks about "{n}", and that is a folder: a folder speaks for itself, in {n}/{HOME}/about.toml' if n in names else f'speaks about a file "{n}", and none lies beside {HOME}{near(n, names)}'))
         for f in names:
             q, r = os.path.join(p, f), (rel + '/' if rel else '') + f
-            if os.path.isdir(q) and plain_file(os.path.join(q, 'about.toml')): c.kids.append(self._read(q, r, c))
+            if os.path.isdir(q):
+                if f != HOME and (r in self.ways or home.speaks(q) and not home.apart(self.folder, r)): c.kids.append(self._read(q, r, c))
             elif f.endswith('.toml') and f != 'about.toml':
                 k = toml(q, self.wrong)
                 if k and 'is' in shaped(k, SHAPE, q, self.wrong):
-                    c.kids.append(self.concept(r, f[:-5], k, (), c)); own.add(f[:-5])
+                    B = [f] if f in told else [b for b in names if b.split('.')[0] == f[:-5] and body(b) and os.path.isfile(os.path.join(p, b))]
+                    if B and all(b in told for b in B): self.wrong.append((r, twice(', '.join(f'{pre}{HOME}/{told[b]}' for b in B)))); continue
+                    c.kids.append(self.concept(r, f[:-5], k, (), c)); c.kids[-1].file = r; own.add(f[:-5])
+        spoken = {}
+        for n, f in told.items():
+            q, r = os.path.join(p, HOME, f), f'{pre}{HOME}/{f}'; k = toml(q, self.wrong)
+            if k is None: continue
+            spoken[n] = o = self.concept(r, n, shaped(k, SHAPE, q, self.wrong), (), c); o.file, o.of = r, pre + n
+            if 'name' not in o.data: o.name = n
+            c.kids.append(o)
         for f in names:                                  # add.py beside add.toml belongs to add, every other file to the folder
             q = os.path.join(p, f); stem = f.split('.')[0]
-            if f.startswith('.') or f.endswith(('.md', '.toml', '.svg')) or not os.path.isfile(q): continue
-            who = next((k for k in c.kids if k.key == stem and stem in own), c)
+            if f not in spoken and not body(f) or not os.path.isfile(q): continue
+            who = spoken.get(f) or next((k for k in c.kids if k.key == stem and stem in own and not k.of), c)
             try: who.files.append((f, words(q)))
             except UnicodeDecodeError: pass
         self._find(c)
@@ -218,9 +248,12 @@ def words(p):
     with open(p, encoding='utf8') as f: return f.read()
 
 
-def plain_file(p):
-    """may this be opened? Not a link, which could lead anywhere, and not a pipe or device, which might never end"""
-    return os.path.isfile(p) and not os.path.islink(p)
+def body(f):
+    """can this file be the body of a concept, add.py of add.toml?"""
+    return not f.startswith('.') and not f.endswith(('.md', '.toml', '.svg'))
+
+
+def twice(other): return f'is not read, because {other} says the same thing; keep one of them'
 
 
 def toml(p, wrong):
@@ -237,8 +270,8 @@ IS = {TEXT: str, NUMBER: (int, float), YES: bool, NAMES: list, LIST: list}
 DRAW = {**dict.fromkeys(('columns', 'kid_width', 'size'), NUMBER), **dict.fromkeys(('as', 'kids', 'line', 'colour', 'shape', 'of', 'tick', 'chosen', 'unit'), TEXT), 'cells': NAMES}
 SHAPE = {'is': TEXT, 'name': TEXT, 'order': NUMBER, 'draw': DRAW}                       # the words every concept shares
 FIELD = {**dict.fromkeys(('says', 'show', 'label', 'unit'), TEXT), 'one_of': LIST}
-FORM = {**SHAPE, **dict.fromkeys(('like', 'says', 'asks', 'face', 'back', 'silent', 'starts'), TEXT), **dict.fromkeys(('above', 'missing', 'brief'), YES),
-        **dict.fromkeys(('must', 'drop', 'holds', 'to', 'of', 'look', 'words', 'shows', 'faces', 'lines'), NAMES),
+FORM = {**SHAPE, **dict.fromkeys(('like', 'says', 'why', 'asks', 'face', 'back', 'silent', 'starts'), TEXT), **dict.fromkeys(('above', 'missing', 'brief'), YES),
+        **dict.fromkeys(('must', 'drop', 'holds', 'to', 'of', 'look', 'words', 'shows', 'faces', 'lines', 'side'), NAMES),
         'fields': FIELD, 'found': {'in': NAMES, 'of': NAMES, 'pattern': TEXT}}
 
 
@@ -258,4 +291,4 @@ def shaped(d, shape, p, wrong, at=''):
 def load(folder, fetch=False):
     """fetch: may a library that isn't here yet be fetched from GitHub? 'again' fetches also those that can have changed"""
     own = os.path.join(folder, 'forms')
-    return World(folder, [own] if os.path.isdir(own) and not os.path.islink(own) else [], [FORMS], fetch)
+    return World(folder, [own] if home.plain_folder(own) else [], [FORMS], fetch)

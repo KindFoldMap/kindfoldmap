@@ -2,16 +2,18 @@
 import sys
 if __name__ == '__main__' and sys.path and sys.path[0] != __file__.rsplit('/kindfold/', 1)[0]: sys.path.pop(0)   # python3 -m looks into the current folder first: a json.py lying there would run
 import json, os
-from .read import FORMS, load
+from . import home
+from .home import HOME
+from .read import FORMS, load, toml
 
 HELP = '''python3 -m kindfold open  WHERE        the map of a folder, host:path or owner/repository in your browser, with everything not committed yet; --no-browser only tells the address, --port N chooses it; at most five tabs at once
 python3 -m kindfold check FOLDER       every broken promise, with file and field
 python3 -m kindfold draw  FOLDER OUT   one page: OUT/index.html; with --try behind it, what try sees stands in the picture
-python3 -m kindfold site  OUT          the website of this repository: the map, the README, KindFold itself, the vocabulary
+python3 -m kindfold site  OUT          the website of this repository: the map, the README, KindFoldMap itself, the vocabulary
 python3 -m kindfold try   FOLDER       runs each program against the examples of its idea (runs code from FOLDER)
 python3 -m kindfold get   FOLDER       fetches the libraries on its list, [uses], again; the others fetch only what isn't here yet
 python3 -m kindfold new                which kinds, links and views there are
-python3 -m kindfold new   KIND PATH    an empty concept: a folder, or one file if PATH ends with .toml'''
+python3 -m kindfold new   KIND PATH    an empty concept: a folder, or one file if PATH ends with .toml; for a file that is there already, its description in the hidden folder beside it'''
 
 
 OPEN = '''kindfold open WHERE [--no-browser] [--port N]     the map in your browser; what is not committed yet stands on it as proposed
@@ -24,11 +26,13 @@ To look from a phone or another computer: here  kindfold open . --no-browser --p
 
 def forms_for(path):
     """the forms that hold at this place: its own, from the nearest folder with forms/ above it, and the base forms"""
-    at = os.path.dirname(os.path.abspath(path)); has = lambda *x: os.path.exists(os.path.join(at, *x))
-    if os.path.basename(at) == 'forms': at = os.path.dirname(at)       # a form is being made
-    else:
-        while not (has('forms') and has('about.toml')) and at != os.path.dirname(at): at = os.path.dirname(at)
-        if not (has('forms') and has('about.toml')): at = FORMS
+    at = os.path.dirname(os.path.abspath(path)); has = lambda: home.about(at) and (home.forms(at) or 'uses' in (toml(os.path.join(at, home.about(at)), []) or {}))
+    form = os.path.basename(at) == 'forms'                             # a form is being made
+    if form: at = os.path.dirname(at)
+    if os.path.basename(at) == HOME: at = os.path.dirname(at)
+    if not form:
+        while not has() and at != os.path.dirname(at): at = os.path.dirname(at)
+        if not has(): at = FORMS
     return load(at if os.path.isdir(at) else FORMS, True)
 
 
@@ -42,17 +46,25 @@ def kinds():
     print('\nkindfold new KIND PATH makes one; kindfold new kind forms/NAME.toml makes a new kind (or link, or view)')
 
 
+def ordinary(path):
+    """a .toml that somebody else's program reads, such as pyproject.toml: something to speak about, no concept itself"""
+    d = toml(path, []); return d is not None and 'is' not in d and os.path.basename(path) != 'about.toml'
+
+
 def new(kind, path):
     w = forms_for(path)
     if kind not in w.kinds:
         from .check import unknown
         return f'{unknown(w, kind, w.kinds)}. kindfold new shows all there are'
-    k = w.kinds[kind]; f = path if path.endswith('.toml') else os.path.join(path, 'about.toml')
-    if os.path.exists(f): return f'{f} is there already; nothing was written'
+    k = w.kinds[kind]; f = path if path.endswith('.toml') and not ordinary(path) else home.place(path)
+    if not os.path.isfile(path) and os.path.isdir(path) and home.about(path): f = os.path.join(path, home.about(path))
+    if f is None: return f'{path}: a file called just "about" can have no hidden words, because {HOME}/about.toml speaks about the folder; nothing was written'
+    if os.path.lexists(f): return f'{f} is there already; nothing was written'
     empty = {'list': '[]', 'table': '[]', 'bars': '[]', 'count': '[]', 'pairs': '{}', 'files': '{}'}
     fields = k.get('fields', {}); must = k.get('must', []); more = k.get('starts', '').strip('\n')
     rows = [('is', json.dumps(kind), k.get('says', ''))]
-    if not more: rows.append(('name', json.dumps(os.path.basename(os.path.abspath(path)).removesuffix('.toml').replace('-', ' '), ensure_ascii=False), ''))
+    name = os.path.basename(os.path.abspath(path)); name = name if f == home.beside(path) else name.removesuffix('.toml').replace('-', ' ')
+    if not more: rows.append(('name', json.dumps(name, ensure_ascii=False), ''))
     for n in [*must, *(x for x in fields if x not in must and not more and fields[x].get('show') != 'hidden')]:
         s = fields.get(n, {}); rows.append((('' if n in must else '# ') + n, s.get('example') or empty.get(s.get('show'), '""'), s.get('says', '')))
     a = max(len(r[0]) for r in rows); b = max(len(r[1]) for r in rows)

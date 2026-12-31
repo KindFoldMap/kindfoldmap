@@ -1,6 +1,6 @@
-# KindFold
+# KindFoldMap
 
-KindFold opens any repository or folder as one map: boxes inside boxes, from the whole down to a single function, with the lines between them. You zoom in, look around, and propose changes on the map.
+KindFoldMap opens any repository or folder as one map: boxes inside boxes, from the whole down to a single function, with the lines between them. You zoom in, look around, and propose changes on the map.
 
 **Work in progress.** Everything here can still change. The map: https://yoraileviaiagentbot.github.io/kindfold/
 
@@ -20,9 +20,9 @@ Open https://yoraileviaiagentbot.github.io/kindfold/ and write `owner/repository
 
 It runs in your browser. There is no server of ours, and what you open goes nowhere. A public repository comes straight from GitHub, which answers about 60 questions an hour without a login; each opening takes two. When they are used up, the map takes the latest release from jsDelivr, a free public copy of GitHub, and says so.
 
-**You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://yoraileviaiagentbot.github.io/kindfold/#YoraiLeviAIAgentBot/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
+**You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://yoraileviaiagentbot.github.io/kindfold/#KindFoldMap/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
 
-On the map: tap a box and choose "down", "right" or "as a bag". The map obeys at once, and your choice is a proposal like any other. This works in every repository, also in one that knows nothing of KindFold. It writes that one line and nothing else.
+On the map: tap a box and choose "down", "right" or "as a bag". The map obeys at once, and your choice is a proposal like any other. This works in every repository, also in one that knows nothing of KindFoldMap. It writes that one line and nothing else.
 
 **You decide which libraries a project uses.** Tap its outermost box: under "Libraries on its list" you see what each one brings and how often it is used. Take one off, put one on, or leave out single words; the map obeys at once, and that, too, is only a proposal. A library that comes with somebody else's link waits for your "Load it" when a private repository or a folder of your own is open.
 
@@ -54,7 +54,7 @@ An idea stands once. It can have many bodies, in any language or technology, and
 
 ## The forms lie apart
 
-A project's own kinds lie side by side in one flat folder, `forms/`. More come from libraries: a project lists the ones it uses, as a program lists its imports, and [says which words it takes](LANGUAGE.md). A form says what this kind of thing is, what it must say, and how it is drawn. **The program knows no kind by name**, and no way of drawing beyond boxes, small tables and lines: swimlanes, a time scale or a choice side by side come from a [library](https://github.com/YoraiLeviAIAgentBot/kindfold-library), too. Such drawing code runs locked in: it reaches no file and no address, and after a few seconds it is stopped. Do you need a kind that nobody thought of? Add a file to `forms/`, and it is drawn. The forms are concepts, too, so the same program draws them.
+A project's own kinds lie side by side in one flat folder, `forms/`. More come from libraries: a project lists the ones it uses, as a program lists its imports, and [says which words it takes](LANGUAGE.md). A form says what this kind of thing is, what it must say, and how it is drawn. **The program knows no kind by name**, and no way of drawing beyond boxes, small tables and lines: swimlanes, a time scale or a choice side by side come from a [library](https://github.com/KindFoldMap/kindfold-library), too. Such drawing code runs locked in: it reaches no file and no address, and after a few seconds it is stopped. Do you need a kind that nobody thought of? Add a file to `forms/`, and it is drawn. The forms are concepts, too, so the same program draws them.
 
 ## On your own computer
 
@@ -81,10 +81,12 @@ name    = "our summer"
 promise = "everybody comes, and nobody plans alone"
 
 [uses]
-thinking = "YoraiLeviAIAgentBot/kindfold-library/thinking"
+thinking = "KindFoldMap/kindfold-library/thinking"
 ```
 
 The words "picture" and "idea" come from that library; the program fetches it once. Any other library, or your own `forms/`, does as well.
+
+In a repository of ordinary code none of this has to be seen: the same files may lie in a hidden folder, `.kindfoldmap/`, in each folder they speak about ([how](LANGUAGE.md#words-that-nobody-sees)). Only a file called just `about` can't be described so.
 
 To use it anywhere, not only inside this repository: `pip install .` here, and then `kindfold draw my-folder out`. Take this way for folders of other people, too: `python3 -m` looks for programs in the folder you stand in first, the installed command doesn't.
 
@@ -98,8 +100,8 @@ Own kinds, links and questions exist elsewhere: LikeC4 has them for software dia
 
 ## Maps to begin with
 
-- **KindFold itself** is this repository, and the map opens with it: what must stay true, what was weighed, the program, the website, and what is left to do. `read.toml` lies beside `read.py` and says what it is for.
-- [**An evening out**](https://yoraileviaiagentbot.github.io/kindfold/#YoraiLeviAIAgentBot/kindfold-example): 24 concepts, from friends who share a bill down to one function in two languages. Begin here. [Its repository](https://github.com/YoraiLeviAIAgentBot/kindfold-example)
+- **KindFoldMap itself** is this repository, and the map opens with it: what must stay true, what was weighed, the program, the website, and what is left to do. `read.toml` lies beside `read.py` and says what it is for.
+- [**An evening out**](https://yoraileviaiagentbot.github.io/kindfold/#KindFoldMap/kindfold-example): 24 concepts, from friends who share a bill down to one function in two languages. Begin here. [Its repository](https://github.com/KindFoldMap/kindfold-example)
 - [**Agents in rooms**](https://yoraileviaiagentbot.github.io/kindfold/#YoraiLeviAIAgentBot/agents-in-rooms): how an AI agent can take part in a chat or a call like everybody else. A design only; nothing of it is built or tried. It shows how far a folder carries: ideas, evenings told as stories, parts, contracts, experiments, a plan. [Its repository](https://github.com/YoraiLeviAIAgentBot/agents-in-rooms)
 
 Each lies in a repository of its own. The map opens them like any other.

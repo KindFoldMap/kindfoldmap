@@ -7,11 +7,11 @@ import collections, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal,
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlsplit
 from . import uses
+from .home import CLOSED
 from .read import HERE
 
 MAP = next((p for p in (os.path.join(os.path.dirname(os.path.abspath(__file__)), 'map'), os.path.join(HERE, 'map')) if os.path.isdir(p)), '')
 MOST, BIGGEST, WAIT = 60000, 8 << 20, 25            # files in a list; bytes of one text; seconds a question for changes may wait
-CLOSED = 'node_modules __pycache__ .venv venv .next .nuxt .cache .tox .mypy_cache .pytest_cache .gradle .terraform'.split()   # as in map/files.js
 MARK = b'kindfold-from-here\n'                      # a far shell may greet first; what counts comes after this
 # git is told to start nothing: a repository can name programs of its own in its settings
 CALM = {'GIT_OPTIONAL_LOCKS': '0', 'GIT_NO_LAZY_FETCH': '1', 'GIT_ALLOW_PROTOCOL': 'none', 'GIT_TERMINAL_PROMPT': '0', 'LC_ALL': 'C'}

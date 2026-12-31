@@ -8,6 +8,7 @@ import { plan, write } from './write.js';
 import { got } from './net.js';
 import { lately, opened, moved, forget, folder, keepFolder, pins, pin, unpin } from './lately.js';
 import { review } from './review.js';
+import { side } from './side.js';
 
 const $ = id => document.getElementById(id), plain = s => String(s).replace(/[_-]/g, ' ');
 const el = (tag, over = {}, ...kids) => { const { style, on, ...o } = over, e = Object.assign(document.createElement(tag), o); for (const [k, v] of Object.entries(style || {})) e.style.setProperty(k, v); if (on) e.addEventListener('click', on); e.append(...kids.filter(k => k !== null && k !== undefined && k !== false)); return e; };
@@ -15,7 +16,7 @@ const colour = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#8a8f9c';
 let wanted = '', withFolder = false, world = null, prop = null, stop = null, pane = '', shown = new Set(), asked = null, turn = 0, held = '', waiting = '';                   // waiting: a link to a proposal for a folder that is not open yet
 
 const map = new NestingMap($('map'), { onSelect: n => n ? box(n) : close(), onOpen: () => { }, moved: crumbs, covered: () => $('panel').hidden || innerWidth >= 900 ? 0 : $('panel').offsetHeight });
-window.kindfold = { map, open, get world() { return world; }, get proposal() { return prop; } };       // for whoever wants to try something in the browser's console
+window.kindfoldmap = { map, open, get world() { return world; }, get proposal() { return prop; } };       // for whoever wants to try something in the browser's console
 
 function say(text, bad) { $('say').textContent = text || ''; $('say').classList.toggle('bad', !!bad); }
 const mine = () => prop ? prop.list.filter(s => !s.here) : [];                                 // what was proposed here on the map; the others are changes in the folder that are not committed yet
@@ -29,7 +30,7 @@ async function open(get, hash = '', handle = null) {
     let files = await get(t => now === turn && say(t)); if (now !== turn) return; if (!files.closed) token = null;
     files = await from.openSubs(files, { say }); if (now !== turn) return; let w = await reading(files, now); if (now !== turn) return;
     if (waiting && Proposal.where(waiting) === files.at) hash = waiting;
-    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; shown = new Set(); map.lines(null); $('changes').hidden = true; $('lines').classList.remove('on'); $('find').value = ''; document.title = `${w.name} · KindFold`;
+    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; shown = new Set(); map.lines(null); $('changes').hidden = true; $('lines').classList.remove('on'); $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
     await map.prepare(w); if (now !== turn) return; map.show(w); say(''); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); asked = null; $('ask').classList.remove('on'); $('ask').hidden = !questions(w).length;
     const h = new URLSearchParams(hash.replace(/^#/, '')), b = h.get('b'), n = b ? w.nodes.find(n => n.path === b) : files.start ? w.nodes.find(n => n.path === files.start) : null;
     if (prop.list.length) await changed();
@@ -199,24 +200,32 @@ const link = (n, among) => el('button', { className: 'to', textContent: named(n,
 const files_of = n => [...new Set([n.file, ...(n.md || []), n.readme].filter(Boolean))];
 function box(n, again) {
   if (n.ghost) { proposal(); return; } if (!again && !prop.list.length) address(n);
-  const out = new Map(), back = new Map(), put = (M, k, x, l) => { const o = M.get(k) || { l, L: new Map() }; o.L.set(x, l.says); M.set(k, o); };
-  for (const l of n.links) put(out, l.name, l.to, l); for (const m of world.nodes) for (const l of m.links) if (l.to === n) put(back, l.name, m, l);
-  const strings = (M, a) => [...M].map(([k, { l, L }]) => el('div', { className: 'one', style: { '--l': colour(l.colour) } }, el('b', { textContent: a ? `${plain(k)} → ` : `${plain(k)} ← ` }), ...[...L].slice(0, 60).flatMap(([x, s]) => [link(x, [...L.keys()]), s ? ` ${s} ` : ' ']), L.size > 60 ? `… ${L.size} in all` : ''));
-  const facts = Object.entries(n.data || {}).filter(([k, v]) => !['is', 'name', 'promise', 'order', 'draw', '_body', ...(n.scope?.forms.words?.first.uses.size && isList(n) ? ['uses'] : [])].includes(k) && !world.forms?.links?.[k] && v !== '' && v !== null), text = el('div');
+  const text = el('div');
   panel(el('h2', { textContent: n.name }), el('small', { textContent: `${plain(n.kind)}${n.path ? ' · ' + n.path : ''}` }), n.says && el('p', { textContent: n.says }), asked?.on.get(n)?.text && el('div', { className: 'one', style: { '--l': asked.on.get(n).yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: asked.asks + ' ' }), asked.on.get(n).text),
     el('div', { className: 'row' }, el('button', { textContent: 'Go there', on: () => map.go(n) }), n.up && el('button', { className: 'soft', textContent: 'One box up', on: () => visit(n.up) })), ...editing(n),
-    n.shape && !n.plain && el('p', {}, el('small', { textContent: `Drawn by "${n.shape.name}"${n.shape.library ? ` of the library "${n.shape.library}"` : ''}. What the drawing says is that program's word.` })),
-    n.kids.filter(k => !k.ghost).length > 1 && where_lay(n) && lying(n),
-    ...libraries(n),
-    out.size + back.size > 0 && el('h3', { textContent: 'Hangs together with' }), ...strings(out, true), ...strings(back, false),
-    ...facts.map(([k, v]) => el('p', {}, el('b', { textContent: plain(k) + ': ' }), typeof v === 'object' && !(Array.isArray(v) && v.every(x => typeof x !== 'object')) ? el('pre', { textContent: told(v) }) : [].concat(v).join(' · '))),
-    n.kids.length > 0 && el('h3', { textContent: `Inside: ${n.kids.length}` }), n.kids.length > 0 && el('div', { className: 'row' }, ...n.kids.slice(0, 80).map(k => el('button', { className: 'to', textContent: k.name, title: k.path, on: () => visit(k) })), n.kids.length > 80 && `… ${n.kids.length - 80} more on the map`), text);
+    ...told_side(n, text),
+    n.shape && !n.plain && el('p', {}, el('small', { textContent: `Drawn by "${n.shape.name}"${n.shape.library ? ` of the library "${n.shape.library}"` : ''}. What the drawing says is that program's word.` })));
   const texts = () => text.replaceChildren(...(n.texts || []).map(([f, t]) => el('div', {}, el('h3', { textContent: f }), el('pre', { textContent: t.length > 60000 ? t.slice(0, 60000) + '\n… the rest is longer than this panel shows' : t }))));
   texts(); if (n.load && !n.got && !again) Promise.resolve(n.load()).then(() => { map.changed(n); if (map.here === n && $('panel').contains(text)) box(n, true); }, x => text.append(el('p', { textContent: x.message }))); address(n); pane = 'box';
 }
+/** the rows that the box's kind asks for (side.js), as the page shows them */
+function told_side(n, text) {
+  const S = side(n, world), i = S.findIndex(r => r.rest), out = [];
+  const one = r => {
+    if (r.part === 'libraries') return libraries(n); if (r.part === 'lay') return n.kids.filter(k => !k.ghost).length > 1 && where_lay(n) ? [lying(n)] : []; if (r.part === 'texts') return [text];
+    if (r.part === 'inside') return n.kids.length ? [el('h3', { textContent: `Inside: ${n.kids.length}` }), el('div', { className: 'row' }, ...n.kids.slice(0, 80).map(k => el('button', { className: 'to', textContent: k.name, title: k.path, on: () => visit(k) })), n.kids.length > 80 && `… ${n.kids.length - 80} more on the map`)] : [];
+    if (r.part === 'link') return [el('div', { className: 'one', style: { '--l': colour(r.colour) } }, el('b', { textContent: r.title }), r.says && el('small', { textContent: r.says }), el('div', { className: 'ties' }, ...r.links.slice(0, 60).map(([x, s]) => el('div', {}, link(x, r.links.map(y => y[0])), s ? ` ${s}` : '')), r.links.length > 60 && `… ${r.links.length} in all`))];
+    if (r.part === 'question') return [el('div', { className: 'one', style: { '--l': r.yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: r.title + ' ' }), r.value)];
+    if (r.part === 'kind') return [el('p', {}, el('small', { textContent: `${/^[aeiou]/i.test(r.title) ? 'An' : 'A'} ${r.title}: ${r.value}` })), r.why && el('p', {}, el('small', { textContent: r.why }))].filter(Boolean);
+    const v = r.value; if (r.show === 'count') return [el('p', {}, el('b', { textContent: r.title + ': ' }), String([].concat(v).length))];
+    if (Array.isArray(v) && v.every(x => x && typeof x === 'object' && !Array.isArray(x))) { const C = [...new Set(v.flatMap(x => Object.keys(x)))]; return [el('h3', { textContent: r.title, title: r.says }), el('div', { className: 'table' }, el('table', {}, el('tr', {}, ...C.map(c => el('th', { textContent: plain(c) }))), ...v.slice(0, 200).map(x => el('tr', {}, ...C.map(c => el('td', { textContent: Array.isArray(x[c]) && x[c].every(y => typeof y !== 'object') ? x[c].join(' · ') : told(x[c] ?? '') }))))))]; }
+    return [el('p', { title: r.says }, r.title && el('b', { textContent: r.title + ': ' }), typeof v === 'object' && !(Array.isArray(v) && v.every(x => typeof x !== 'object')) ? el('pre', { textContent: told(v) }) : [].concat(v).join(' · '))];
+  };
+  S.forEach((r, j) => { const L = one(r); if (j >= i && i >= 0 && L.length && !out.rest && L[0] !== text) { out.rest = true; out.push(el('h3', { className: 'rest', textContent: 'Also in here' })); } out.push(...L); }); return out;
+}
 // the list of libraries stands in the first about.toml of a project: what each one brings, and how often it is used here
-const isList = n => n.data?.uses && typeof n.data.uses === 'object' && !Array.isArray(n.data.uses), may_list = n => n.concept && n.scope && n.path === (n.scope.at || '') && !n.closed, about_of = n => (n.path ? n.path + '/' : '') + 'about.toml';
-const LIBRARY = 'YoraiLeviAIAgentBot/kindfold-library/', OURS = [['thinking', 'pictures, ideas, questions, choices'], ['doing', 'actions, steps, tasks, people'], ['telling', 'a day on a time scale, a talk'], ['software', 'projects, parts, classes, functions'], ['shapes', 'swimlanes, tables and other ways of drawing']];
+const isList = n => n.data?.uses && typeof n.data.uses === 'object' && !Array.isArray(n.data.uses), may_list = n => n.concept && n.scope && n.path === (n.scope.at || '') && !n.closed, about_of = n => from.describing(n);
+const LIBRARY = 'KindFoldMap/kindfold-library/', OURS = [['thinking', 'pictures, ideas, questions, choices'], ['doing', 'actions, steps, tasks, people'], ['telling', 'a day on a time scale, a talk'], ['software', 'projects, parts, classes, functions'], ['shapes', 'swimlanes, tables and other ways of drawing']];
 function libraries(n) {
   const W = n.scope?.forms.words, list = isList(n) ? n.data.uses : {}; if (!may_list(n) || !W) return []; const sorts = [['kind', 'Kinds'], ['link', 'Relationships'], ['shape', 'Ways of drawing'], ['view', 'Questions']], here = world.nodes.filter(m => m.concept && m.scope === n.scope);
   const all = Object.entries(list).map(([a, v]) => {
@@ -268,7 +277,7 @@ $('lines').addEventListener('click', () => {
 
 // ---- proposing: nothing is changed in the folder; what one proposes is collected, and handed on or written by oneself
 // how the inside of a box lies is chosen on the box itself; the choice is a proposal like any other, one line in the file that speaks for the box
-const where_lay = n => n.closed ? null : n.dir !== undefined ? (n.dir ? n.dir + '/' : '') + 'about.toml' : n.concept && /\.toml$/.test(n.file || '') ? n.file : null;
+const where_lay = from.describing;                             // the file that speaks for a box, or where its words would go (home.js)
 const lying = n => el('div', { className: 'row', role: 'group', ariaLabel: 'How the inside lies' }, el('b', { textContent: 'Inside runs' }), ...[['down', '↓ down'], ['right', '→ right'], ['bag', 'as a bag']].map(([k, t]) => el('button', { className: 'to' + ((n.lay || 'bag') === k ? ' on' : ''), textContent: t, ariaPressed: String((n.lay || 'bag') === k), on: () => lie(n.path, k) })));
 function lie(path, k) {
   return next = next.then(() => trying(async () => {
@@ -287,10 +296,17 @@ async function lay() {
 function editing(n) {
   if (n.sub?.open) return [el('p', {}, 'This is another repository, opened inside this one. ', el('button', { className: 'to', textContent: 'Open it by itself to change it', on: () => { const m = /^github:([^@]+)/.exec(n.sub.open.at); if (m) open(github(m[1], { branch: n.sub.id })); } }))];
   if (n.closed) return [el('p', { textContent: n.sub?.why || 'What lies in here is not opened.' }), n.sub && !n.sub.open && el('button', { textContent: 'Open this repository here', on: () => trying(async () => { say('opening …'); const f = await from.openSub(world.files, n.path); await open(async () => f, '#' + new URLSearchParams({ b: n.path })); }) })].filter(Boolean);
-  const F = files_of(n).filter(f => prop.now && world.files.list.some(x => x.path === f) || prop.now().has(f)), folder = n.dir !== undefined, dir = folder ? n.path : (n.file || '').split('/').slice(0, -1).join('/'), self = folder || n.path === n.file ? n.path : '', pre = dir ? dir + '/' : '', b = (textContent, on, title) => el('button', { className: 'soft', textContent, title, on });
-  return [el('div', { className: 'row edit', role: 'group', ariaLabel: 'Change it' }, ...F.slice(0, 5).map(f => b(F.length > 1 ? `✎ ${f.split('/').pop()}` : '✎ Edit', () => edit(f), `Edit ${f}`)), folder && b('+ New in here', () => ask('A new file', pre, 'What stands in it', async (p, t) => prop.add(p, t), true)),
+  const F = files_of(n).filter(f => prop.now && world.files.list.some(x => x.path === f) || prop.now().has(f)), folder = n.dir !== undefined, dir = folder ? n.path : (n.file || '').split('/').slice(0, -1).join('/'), self = n.of || (folder || n.path === n.file ? n.path : ''), pre = dir ? dir + '/' : '', b = (textContent, on, title) => el('button', { className: 'soft', textContent, title, on });
+  return [el('div', { className: 'row edit', role: 'group', ariaLabel: 'Change it' }, ...F.slice(0, 5).map(f => b(F.length > 1 ? `✎ ${f.split('/').pop()}` : '✎ Edit', () => edit(f), `Edit ${f}`)), !n.concept && from.describing(n) && !prop.now().has(from.describing(n)) && b('✎ Say what this is', () => describe(n), 'Give it a name and a sentence; they lie in a file of their own'), folder && b('+ New in here', () => ask('A new file', pre, 'What stands in it', async (p, t) => prop.add(p, t), true)),
     self && b('Rename or move', () => ask('Its new place and name', self, null, async p => prop.move(self, p))), self && b('Take away', () => done(() => prop.remove(self))), b('Note', () => ask(null, null, 'Your note', async (_, t) => prop.note(self || n.file || world.files.list[0].path, t)))),
     prop.list.length ? null : el('p', {}, el('small', { textContent: 'Try it: nothing is changed for real. Each change shows on the map, can be undone, and can be handed on.' }))].filter(Boolean);
+}
+/** the first words about an ordinary file or folder: what it is called and what it is good for. They go where describing() says, and the file itself stays as it is */
+function describe(n) {
+  const name = el('input', { value: n.name, ariaLabel: 'Name' }), what = el('input', { placeholder: 'in one sentence, what it is good for', ariaLabel: 'What it is good for' }), K = Object.keys(n.scope?.forms?.kinds || world.forms?.kinds || {}).filter(k => k !== 'kind' && k !== 'thing'), is = el('select', { ariaLabel: 'Kind' }, el('option', { value: 'thing', textContent: 'no special kind' }), ...K.map(k => el('option', { value: k, textContent: plain(k) }))), q = v => JSON.stringify(v);
+  panel(el('h2', { textContent: `What is ${n.name}?` }), el('h3', { textContent: 'Name' }), name, el('h3', { textContent: 'What it is good for' }), what, K.length > 0 && el('h3', { textContent: 'Kind' }), K.length > 0 && is,
+    el('div', { className: 'row' }, el('button', { textContent: 'Show it on the map', on: () => done(async () => { if (!what.value.trim()) { say('One sentence is needed: what is it good for?', true); return false; } await prop.add(from.describing(n), `is = ${q(is.value)}\nname = ${q(name.value.trim() || n.name)}\npromise = ${q(what.value.trim())}\n`); }) }), el('button', { className: 'soft', textContent: 'Never mind', on: () => box(n) })));
+  $('panel').classList.add('big'); what.focus();
 }
 async function edit(path) { await trying(async () => { const t = await prop.text(path), crs = (t.match(/\r\n/g) || []).length, ends = (t.match(/\r|\n/g) || []).length - crs; if (crs && ends !== crs || t.replace(/\r\n/g, '').includes('\r')) throw new Error(`${path} mixes two kinds of line ends; changing it here would change every line`); const a = el('textarea', { value: t, spellcheck: false, ariaLabel: path }), crlf = t.includes('\r\n'); panel(el('h2', { textContent: path }), a, el('div', { className: 'row' }, el('button', { textContent: 'Show it on the map', on: () => done(async () => { if (await prop.text(path) !== t) { say(`${path} was changed meanwhile, so this is not proposed yet. Copy your text, then open the file again.`, true); return false; } await prop.edit(path, crlf ? a.value.replace(/\n/g, '\r\n') : a.value); }) }), el('button', { className: 'soft', textContent: 'Never mind', on: () => map.here ? box(map.here) : close() }))); $('panel').classList.add('big'); }); }
 function ask(one, value, two, go, end) {

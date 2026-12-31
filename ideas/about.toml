@@ -1,6 +1,6 @@
 is = "picture"
 name = "What must stay true"
-promise = "write KindFold anew in another language, and these still hold"
+promise = "write KindFoldMap anew in another language, and these still hold"
 order = 1
 
 [draw]

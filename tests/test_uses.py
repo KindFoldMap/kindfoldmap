@@ -25,6 +25,12 @@ def about(*lines): return {'here/about.toml': 'is = "thing"\npromise = "x"\n[use
 
 
 class Uses(unittest.TestCase):
+    def test_our_libraries_have_moved(self):
+        from kindfold.uses import step, written
+        at = lambda repo, w: written(step((repo, '', ''), w)); n = 'KindFoldMap/kindfold-library/thinking'
+        for repo, w in (('', 'YoraiLeviAIAgentBot/kindfold-library/thinking'), ('', n), ('YoraiLeviAIAgentBot/kindfold', '../kindfold-library/thinking')): self.assertEqual(at(repo, w), n)
+        for w in ('ann/kindfold-library/thinking', 'YoraiLeviAIAgentBot/other/x', 'YoraiLeviAIAgentBot/kindfold-library-2/x'): self.assertEqual(at('', w), w)
+
     def setUp(self):
         t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); self.t = t.name; self.here = os.path.join(self.t, 'here')
         p = mock.patch.dict(os.environ, KINDFOLD_KEPT=os.path.join(self.t, 'kept')); p.start(); self.addCleanup(p.stop)

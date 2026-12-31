@@ -2,7 +2,7 @@
 
 Work in progress. Everything here can still change.
 
-KindFold is a language with two faces.
+KindFoldMap is a language with two faces.
 
 - **A concept** is anything worth a name: a big picture, a thing somebody does, a question, a task, a part of a program, one function.
 - **Its body** is a folder or a file. That is where the concept lies, what it holds, and what it says about itself.
@@ -26,6 +26,26 @@ talks_to = ["notice-who-is-speaking"]     # a link: the folder or file name of a
 - **The body in a technology** is any other file: `add.py` beside `add.toml` belongs to `add`; every other file belongs to the folder it lies in. It is shown as code, word by word.
 - **Long text** stands in `.md` files in the same folder. README.md comes first.
 - `order` sorts brothers; without it, by name.
+
+## Words that nobody sees
+
+A folder of ordinary code can have all of this without one more file to be seen. In any folder, `.kindfoldmap/` may hold:
+
+| File | What it speaks about |
+|---|---|
+| `.kindfoldmap/about.toml` | this folder |
+| `.kindfoldmap/add.py.toml` | the file `add.py` beside `.kindfoldmap/`; always the whole file name |
+| `.kindfoldmap/forms/` | the project's own kinds, as in `forms/` |
+
+- **Where it lies.** In the folder it speaks about, not in one place at the top: what changes together lies together. A folder speaks for itself, in its own `.kindfoldmap/about.toml`, never from the folder above.
+- **What stands in it** is the same as in the open files, `[uses]` too. A file without `is` is a `thing`.
+- **Links** find such a file by its name, `add.py`, and as `add` where only one is meant.
+- **Folders on the way** need no words. When the first folder has some, `src/api/.kindfoldmap/` is found, and `src` is drawn as a plain box.
+- **A project inside a project.** Below a folder that says nothing about itself, a folder with its own kinds or its own `[uses]` begins anew: it keeps its own words, hidden or open, as if it were opened alone. One that only describes stays a part of the outer project.
+- **One name is taken.** A file called just `about`, without an ending, can have no hidden description: `.kindfoldmap/about.toml` is the folder's.
+- **Safari's folder chooser** hands over no hidden files, so these words are missing there, and the map says so. `kindfold open` and GitHub show them.
+- **Both ways go together.** A `.toml` that *is* the thing, an idea or a task, stays open: there the file is the content. If an open and a hidden file say the same thing, the hidden one counts, and `check` names the other. It also names words about a file that is gone.
+- **`kindfold new KIND src/add.py`** writes `src/.kindfoldmap/add.py.toml`. For a folder it does as the nearest folder above does, open or hidden.
 
 ## A form
 
@@ -55,6 +75,12 @@ columns = 3                      # at most so many side by side, fewer where it 
 **Bars.** `show = "bars"` draws rows of `{who, from, to, what, why}` on one scale, one line for each `who`; `unit = "s"` writes the unit beside the numbers.
 
 **Being like another one.** `must` adds up (`drop = [...]` takes one away), `fields` join one by one, `draw` is overwritten value by value. Wherever a form names kinds (`holds`, `to`, `of`, `shows`), every kind that is like them counts, too. So a new kind never changes an old file.
+
+**The sidebar.** `side = ["chosen", "because", "links", "inside"]` says what one reads beside the map after a tap on a box of this kind, and in which order. Each word is a field, a relationship (both ends of it) or a question, or one of these: `fields`, `links` and `questions` for all of them, `inside`, `texts`, `lay`, `libraries`, and `kind` for what the form itself says about the kind. What the list leaves out stands below it under "Also in here"; only a field with `show = "hidden"` stays away. A form of your own with `like` and another `side` changes the order that a library gives.
+
+**Why.** `why = "..."` in a form says once, for every concept of that kind, why the kind is worth having. The sidebar shows it where `kind` stands.
+
+**The other end.** `back = "comes before"` in the form of a link is what the sidebar calls it when one looks from the other side.
 
 **A good start.** `example = '...'` in a field shows `new` the shape of its value. `starts = '''...'''` is what `new` writes into an empty concept of that kind.
 
@@ -91,7 +117,7 @@ telling  = {from = "ada/words/telling@v1.2", leave = ["timeline"]}         # all
 - **Versions.** `@v1.2` is a tag, or write a whole commit. Without one you get the newest, and `check` remarks that it can change under you.
 - **Beside.** `../more-words/thinking` is the folder beside your repository on a computer, and where it isn't there, or on GitHub, the repository `more-words` of the same owner. Further away no path leads.
 
-**A library** is a folder with `forms/` in it, whose `about.toml` says what it gives. What isn't named there, nobody else sees:
+**A library** is a folder with `forms/` in it, open or hidden, whose `about.toml` says what it gives. What isn't named there, nobody else sees:
 
 ```toml
 gives = ["part", "talks_to"]
@@ -158,7 +184,7 @@ makes_real = "split-evenly"
 # calls    = "shares"                       # the function's name; left out: the name of the file
 ```
 
-`forms/python.toml` and `forms/javascript.toml` say how a program in that language is called (`is = "technology"`: `files`, `run`, `call`). A further language is one more file there, never a change in KindFold. Three answers are possible: *right*, *wrong* with the example that didn't come out, and *not tried* with the reason, such as "no node on this computer". *Right* means right for these examples, no more. If several programs lie in the folder, `calls` names the one that is meant, and the others are its helpers. `check` and `draw` never run anything; `try`, and `draw FOLDER OUT --try`, which shows the results in the picture, do run the code that lies in FOLDER, so use it on folders you trust.
+`forms/python.toml` and `forms/javascript.toml` say how a program in that language is called (`is = "technology"`: `files`, `run`, `call`). A further language is one more file there, never a change in KindFoldMap. Three answers are possible: *right*, *wrong* with the example that didn't come out, and *not tried* with the reason, such as "no node on this computer". *Right* means right for these examples, no more. If several programs lie in the folder, `calls` names the one that is meant, and the others are its helpers. `check` and `draw` never run anything; `try`, and `draw FOLDER OUT --try`, which shows the results in the picture, do run the code that lies in FOLDER, so use it on folders you trust.
 
 ## What the program does
 
@@ -168,7 +194,7 @@ python3 -m kindfold try   FOLDER          runs each program against the examples
 python3 -m kindfold draw  FOLDER OUT      one page, no server, no network
 python3 -m kindfold get   FOLDER          fetches the libraries on its list again, and says what each gives
 python3 -m kindfold new                    which kinds, links and views there are
-python3 -m kindfold new   KIND PATH       an empty concept of that kind, with everything it must say
+python3 -m kindfold new   KIND PATH       an empty concept of that kind, with everything it must say; for a file that is there already, hidden beside it
 ```
 
 It needs Python 3.11 or newer, and nothing else. A form in FOLDER wins over a library, and a library over nothing: the words of the language stay.
@@ -177,6 +203,6 @@ It needs Python 3.11 or newer, and nothing else. A form in FOLDER wins over a li
 
 `kindfold.read.load(folder)` gives a `World`; with `fetch=True` it may fetch libraries:
 
-- `world.root`: the first concept. Each concept: `path` (relative), `key` (folder or file name), `kind`, `name`, `library` (which one its kind comes from, or ""), `data` (all fields as written; links under the names they have here), `text` (list of (file name, text)), `files` (the same for its body in a technology), `kids`, `up`.
+- `world.root`: the first concept. Each concept: `path` (relative), `key` (folder or file name), `kind`, `name`, `library` (which one its kind comes from, or ""), `data` (all fields as written; links under the names they have here), `text` (list of (file name, text)), `files` (the same for its body in a technology), `kids`, `up`, `file` (where its words lie, or ""), `of` (the file that hidden words speak about, or "").
 - `world.kinds`, `world.links`, `world.views`: the forms by name, `like` already worked in.
 - `world.find(name, from_concept)`: the concept a link means, or None; `world.ends(concept)`: its links as (link, form, name as written, concept or None, what it says); `world.is_a(kind, [kinds])`; `world.wrong`: what can't be read; `world.remarks`: what is worth a look; `world.all()`: every concept.

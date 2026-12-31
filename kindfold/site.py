@@ -1,4 +1,4 @@
-"""The website of this repository: the map as first page, README.md as about.html, and KindFold itself and its forms as one long page each."""
+"""The website of this repository: the map as first page, README.md as about.html, and KindFoldMap itself and its forms as one long page each."""
 import json, os, re, shutil, subprocess
 from . import text
 from .draw import CSS, draw, e, only, q
@@ -31,7 +31,7 @@ def site(out, folder=HERE):
     has_map = os.path.isfile(os.path.join(folder, 'map', 'index.html'))
     if has_map: the_map(out, folder, libraries)
     with open(os.path.join(out, 'about.html' if has_map else 'index.html'), 'w', encoding='utf8') as f:
-        f.write(page(B[0][0], f'<h1>{e(B[0][0])}</h1>' + ('<p><a href="index.html">← to the map</a></p>' if has_map else '') + f'<div class="piece">{B[0][1]}</div><h2>KindFold itself, each as one long page</h2><div class="cards">{cards}</div>' + ''.join(piece(t, x) for t, x in B[1:])))
+        f.write(page(B[0][0], f'<h1>{e(B[0][0])}</h1>' + ('<p><a href="index.html">← to the map</a></p>' if has_map else '') + f'<div class="piece">{B[0][1]}</div><h2>KindFoldMap itself, each as one long page</h2><div class="cards">{cards}</div>' + ''.join(piece(t, x) for t, x in B[1:])))
     with open(os.path.join(out, 'language.html'), 'w', encoding='utf8') as f:
         L = text.md(open(os.path.join(folder, 'LANGUAGE.md'), encoding='utf8').read(), folder)
         f.write(page(L[0][0], '<p><a href="about.html">← back</a></p>' + ''.join(piece(t, x) for t, x in L)))
@@ -52,4 +52,4 @@ def the_map(out, folder, libraries):
     at = f'github:{os.environ["GITHUB_REPOSITORY"]}@{git("rev-parse", "HEAD").strip()}' if os.environ.get('GITHUB_REPOSITORY') else 'folder:kindfold'
     here = os.environ.get('GITHUB_REPOSITORY'); name = lambda p: written(beside(here, p[2]) if here and p[2].startswith('../') else p)
     L = {name(p): {'uses': uses, 'forms': forms} for p, (uses, forms) in libraries.items() if p[0] or p[2].startswith('../')}      # the others lie in this repository
-    with open(os.path.join(out, 'own.json'), 'w', encoding='utf8') as f: json.dump({'name': 'KindFold', 'at': at, 'files': F, 'libraries': L}, f, ensure_ascii=False, default=str)
+    with open(os.path.join(out, 'own.json'), 'w', encoding='utf8') as f: json.dump({'name': 'KindFoldMap', 'at': at, 'files': F, 'libraries': L}, f, ensure_ascii=False, default=str)

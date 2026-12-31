@@ -89,7 +89,7 @@ def one(world, c, examples, techs):
     if E is None: return NOT, f'“takes” says {c.data.get("takes") or "nothing"}, and that doesn’t leave exactly one value of each example to come out'
     try: json.dumps(E)
     except TypeError: return NOT, 'an example holds something that can’t be handed over, such as a date'
-    here = os.path.join(world.folder, c.path); here = os.path.dirname(here) if here.endswith('.toml') else here
+    here = os.path.join(world.folder, c.path if not c.path.endswith('.toml') else os.path.dirname(c.of or c.path))
     got, why = call(tech, os.path.abspath(os.path.join(here, f)), c.data.get('calls', os.path.splitext(os.path.basename(f))[0]), [a for a, _ in E])
     if got is None: return NOT, why
     if why: return WRONG, why

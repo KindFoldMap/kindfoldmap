@@ -1,6 +1,8 @@
 """Says every broken promise: what a form asks for and a concept does not keep, with the file and the field."""
 import difflib, os, re
-from .read import listed, toml, plain_file
+from . import home
+from .home import HOME, plain_file
+from .read import listed, toml
 from .uses import NAME, near
 
 SHOWS = ('text', 'list', 'count', 'pairs', 'files', 'table', 'bars', 'code', 'hidden')
@@ -12,7 +14,7 @@ REMARK = 'remark'                                       # worth a look, but no b
 HOLES = {'name', 'kind', 'fields', 'links', 'text', 'inside'}
 
 
-def file_of(c): return c.path if c.path.endswith('.toml') or c.found else os.path.join(c.path, 'about.toml')
+def file_of(c): return c.file or (c.path if c.found else os.path.join(c.path, 'about.toml'))
 
 
 def a(kind): return f'{"an" if kind[:1] in "aeiou" else "a"} {kind}'
@@ -59,9 +61,9 @@ def lying(w):
     if not hasattr(w, 'lying'):
         w.lying = {}
         for p, dirs, files in os.walk(w.folder):
-            dirs[:] = sorted(d for d in dirs if not d.startswith('.')); at = os.path.dirname(os.path.relpath(p, w.folder))
-            if at and os.path.basename(p) == 'forms':
-                for f in files:
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.')); at = os.path.relpath(p, w.folder)
+            for q in home.forms(p) if at != '.' else ():
+                for f in os.listdir(q):
                     if f.endswith('.toml'): w.lying.setdefault(f[:-5], []).append(at.replace(os.sep, '/'))
     return w.lying
 
@@ -70,10 +72,10 @@ def libraries(w):
     """a folder with forms/ in it can be a library: what its about.toml gives has to lie there, and what lies there can be given"""
     for c in w.all():
         if c.found or c.path.endswith('.toml'): continue
-        f = file_of(c); at = os.path.join(w.folder, c.path, 'forms'); has = os.path.isdir(at) and not os.path.islink(at); g = c.data.get('gives')
+        f = file_of(c); has = home.forms(os.path.join(w.folder, c.path)); g = c.data.get('gives')
         if isinstance(c.data.get('uses'), dict) and c.up is not None and not has: yield f, 'uses', 'counts only in the first about.toml, and in that of a library', REMARK
         if not has or not isinstance(g, list): continue
-        L = {x[:-5] for x in os.listdir(at) if x.endswith('.toml') and plain_file(os.path.join(at, x))}
+        L = {x[:-5] for at in has for x in os.listdir(at) if x.endswith('.toml') and plain_file(os.path.join(at, x))}
         for x in g:
             if not isinstance(x, str) or not NAME.fullmatch(x): yield f, 'gives', 'is a list of names of forms'
             elif x not in L: yield f, 'gives', f'there is no forms/{x}.toml{near(x, L)}'
@@ -83,6 +85,7 @@ def libraries(w):
 def concepts(w):
     for c in w.all():
         f, k = file_of(c), w.kinds.get(c.kind)
+        if c.up is not None and not c.file and not c.found: continue                       # a folder on the way to a hidden description says nothing, and need not
         if k is None:
             yield f, 'is', unknown(w, c.kind, w.kinds); continue
         if c.up is not None:
@@ -130,7 +133,7 @@ def forms(w):
         for n, words in may.items():
             if n in d and d[n] not in words: yield f, 'draw.' + n, f'"{d[n]}" is none of: {", ".join(words)}'
     for n in w.own:                                         # those of a library are its own matter: check the library
-        d = w.forms[n]; f = f'forms/{n}.toml'; i = d.get('is')
+        d = w.forms[n]; f = w.form(n + '.toml'); i = d.get('is')
         if i not in FORMS: yield f, 'is', 'a form is a kind, a link, a view, a shape or a technology'; continue
         if i == 'view':
             if not d.get('asks'): yield f, 'asks', 'a view must ask something'
@@ -140,7 +143,7 @@ def forms(w):
             continue
         if not d.get('says'): yield f, 'says', f'a {i} must say what it means'
         if i == 'shape':
-            if not plain_file(os.path.join(w.folder, 'forms', n + '.js')): yield f, '', f'a shape is drawn by its code, and there is no forms/{n}.js'
+            if not plain_file(os.path.join(w.folder, w.form(n + '.js'))): yield f, '', f'a shape is drawn by its code, and there is no forms/{n}.js'
             continue
         if i == 'link':
             yield from known(d.get('to', []), w.kinds, f, 'to', 'kind'); yield from drawn(d.get('draw', {}), f, line=LINES); continue
@@ -161,7 +164,7 @@ def forms(w):
 
 def templates(w):
     for n, t in w.templates.items():
-        f = f'forms/{n}.html'
+        f = w.form(n + '.html')
         if n not in w.kinds: yield f, '', f'no kind is called "{n}"{near(n, w.kinds)}'; continue
         fields = w.kinds[n].get('fields', {})
         for x in dict.fromkeys(re.findall(r'\{(\w+)\}', t)):
@@ -170,13 +173,14 @@ def templates(w):
 
 def lost(w):
     """what lies in the folder but is not in the picture, and links in texts that lead nowhere"""
-    here = {c.path for c in w.all() if not c.found}
+    here = {c.path for c in w.all() if not c.found}; named = {p for p, _ in w.wrong}
     for p, dirs, files in os.walk(w.folder):
         rel = os.path.relpath(p, w.folder); rel = '' if rel == '.' else rel
         dirs[:] = sorted(d for d in dirs if not d.startswith('.') and not (rel == '' and d == 'forms'))
+        if rel not in here and not home.speaks(w.folder) and home.hidden(p): yield os.path.join(rel, HOME), '', 'is not in the picture: the first folder has no about.toml, open or hidden'
         for f in sorted(files):
             r = os.path.join(rel, f)
-            if not f.endswith('.toml') or r in here or (f == 'about.toml' and rel in here): continue
+            if not f.endswith('.toml') or r in here or r in named or (f == 'about.toml' and rel in here): continue
             if not plain_file(os.path.join(p, f)):
                 if rel not in here: yield r, '', 'is a symbolic link, a pipe or a device, and is never opened'      # in a drawn folder it is named already
                 continue
@@ -185,6 +189,7 @@ def lost(w):
             if os.path.basename(p) == 'forms' and d.get('is') in FORMS: continue      # a library that lies in this folder: see libraries()
             if 'is' not in d and 'promise' in d: yield r, 'is', 'has a promise but no kind, so it is not in the picture', REMARK
             elif isinstance(d.get('is'), str) and w.words.called(d['is']) in w.kinds: yield r, '', f'is not in the picture: {rel or "the folder"} or a folder above it has no about.toml'
+    for r in sorted(w.apart): yield r, '', 'is a project of its own, with its own kinds or its own list: check it by itself', REMARK
     for c in w.all():
         for f, t in c.text:
             for x in re.findall(r'\]\((?!\w+:|#)([^)\s#]+)', re.sub(r'```.*?```', '', t, flags=re.S)):

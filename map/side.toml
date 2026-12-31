@@ -1,0 +1,5 @@
+is = "part"
+name = "The sidebar"
+promise = "says about a box what its kind wants said, in the order of that kind; what the kind doesn't name stands below it"
+talks_to = [{ to = "ask", says = "an answer to one of the questions" }]
+order = 9.5
