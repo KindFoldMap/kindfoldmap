@@ -102,6 +102,22 @@ class Live(Repo):
         git(f, 'submodule', '--quiet', 'add', self.t + '/our/code', 'late'); git(f, 'submodule', '--quiet', 'deinit', '-f', 'in/part'); w = self.open(f).fresh()
         self.assertEqual(sorted(self.ways(w)), ['', 'in/side', 'late']); self.assertIn('not committed yet', dict(w['wrong'])['late']); self.assertIn('git submodule update', self.why(w)['in/part']); self.assertEqual(self.how(w), {'.gitmodules': 'changed'})
 
+    def test_a_library_beside_the_outer_folder(self):
+        """a project in here finds it as it will on GitHub: beside the repositories of the same owner. Nobody is asked for it, and another owner's folder isn't taken for it"""
+        from kindfold import uses
+        f, git = self.nest(); self.put('about.toml', 'gives = ["w"]\n', self.t + '/words'); self.put('forms/w.toml', 'is = "kind"\nsays = "w"\n', self.t + '/words'); was, uses.FROM = uses.FROM, ('file:///nowhere/{}',); self.addCleanup(setattr, uses, 'FROM', was)
+        for p in ('', '/in/part', '/in/part/in/code'): self.assertEqual(list(uses.texts(f + p)(('', '', '../words'))[1]), ['w'], p)
+        git(f, 'remote', 'set-url', 'origin', 'https://github.com/else/mega'); self.assertRaises(LookupError, uses.texts(f + '/in/part'), ('', '', '../words'))
+
+    def test_a_library_checked_out_inside(self):
+        """a project in here names ../words, and that repository is checked out somewhere in the opened folder: it is taken from there, whatever its folder is called; another repository of that name isn't"""
+        from kindfold import uses
+        d = self.t + '/our/words'; self.put('about.toml', 'gives = ["w"]\n', d); self.put('forms/w.toml', 'is = "kind"\nsays = "w"\n', d); f, git = self.nest(); git(d, 'init', '-q'); git(d, 'add', '-A'); git(d, 'commit', '-qm', 'x')
+        was, uses.FROM = uses.FROM, ('file:///nowhere/{}',); self.addCleanup(setattr, uses, 'FROM', was); at = ('', '', '../words'); self.assertRaises(LookupError, uses.texts(f + '/in/part'), at)
+        git(f, 'submodule', '--quiet', 'add', d, 'deep/called-otherwise')
+        for p in ('', '/in/part', '/in/part/in/code'): self.assertEqual(list(uses.texts(f + p)(at)[1]), ['w'], p)
+        git(f + '/deep/called-otherwise', 'remote', 'set-url', 'origin', 'https://github.com/else/words'); self.assertRaises(LookupError, uses.texts(f + '/in/part'), at)
+
     def test_no_repository_inside_leads_out(self):
         f, git = self.nest(); out = self.t + '/private'; self.put('secret.md', 'SECRET\n', out); git(out, 'init', '-q'); git(out, 'add', '-A'); git(out, 'commit', '-qm', 'x'); g = f + '/in/side/.git'; own = open(g).read(); real = f + '/.git/modules/in/side'
         def closed(says):

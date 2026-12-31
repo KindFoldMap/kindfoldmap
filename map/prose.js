@@ -3,8 +3,15 @@
 //   A piece: {k, pre, body, post, cont, …}   k: 'gap' empty lines | 'head' (n: 1 to 6) | 'text' | 'item' | 'quote' | 'field' (label) one text of a .toml file | 'raw' everything else, shown as it is written
 //   cont: what each further line of the body begins with. source(piece) = pre + body + post, with cont put back
 
-const HEAD = /^( {0,3}(#{1,6})[ \t]+)(.*?)((?:[ \t]+#+)?[ \t]*)$/, FENCE = /^ {0,3}(`{3,}|~{3,})/, RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/, ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(?:(\[[ xX]\])([ \t]+))?(?=\S|$)/, QUOTE = /^ {0,3}> ?/, HTML = /^ {0,3}<[a-zA-Z!/?]/, ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/, DEF = /^ {0,3}\[[^\]]+\]:[ \t]/, EMPTY = /^[ \t]*$/, UNDER = /^ {0,3}(=+|-+)[ \t]*$/;
-const TURN = /[\u202a-\u202e\u2066-\u2069]/, sign = c => `⟨${c.charCodeAt(0).toString(16).toUpperCase()}⟩`;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/, RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/, ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(?:(\[[ xX]\])([ \t]+))?(?=\S|$)/, QUOTE = /^ {0,3}> ?/, HTML = /^ {0,3}<[a-zA-Z!/?]/, DEF = /^ {0,3}\[[^\]]+\]:[ \t]/, EMPTY = /^[ \t]*$/, UNDER = /^ {0,3}(=+|-+)[ \t]*$/;
+export const TURN = /[\u202a-\u202e\u2066-\u2069]/; const sign = c => `⟨${c.charCodeAt(0).toString(16).toUpperCase()}⟩`;
+/** a text whose turning signs are written out, so that nobody reads another order than the one in the file */
+export const plain = s => s.replace(/[\u202a-\u202e\u2066-\u2069]/g, sign);
+// a heading and the line under a table's head are looked at from their ends, not by one pattern: a line of 60,000 spaces must not hold the page up
+const blank = c => c === ' ' || c === '\t', back = (s, i, is) => { while (i && is(s[i - 1])) i--; return i; };
+/** [everything, the signs before, #, the words, the signs after], or null */
+function heading(l) { const m = /^( {0,3}(#{1,6})[ \t]+)/.exec(l); if (!m || /[\r\u2028\u2029]/.test(l)) return null; const s = l.slice(m[1].length); let e = back(s, s.length, blank); const h = back(s, e, c => c === '#'); if (h < e && h && blank(s[h - 1])) e = back(s, h, blank); return [l, m[1], m[2], s.slice(0, e), s.slice(e)]; }
+const ruled = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').every(c => /^:?-+:?$/.test(c.trim()));
 const piece = (k, pre, body, post = '', more = {}) => ({ k, pre, body, post, cont: '', ...more }), raw = L => piece('raw', '', L.join('\n'));
 export const source = p => p.pre + (p.k === 'field' ? closed(p.body, p.many) : p.cont ? p.body.replace(/\n/g, '\n' + p.cont) : p.body) + p.post;
 export const together = P => P.map(source).join('\n');
@@ -14,7 +21,7 @@ export function split(text, toml = false) { return toml ? fields(text) : markdow
 
 function markdown(text) {
   const L = text.split('\n'), out = []; let i = 0;
-  const begins = j => { const l = L[j], m = ITEM.exec(l); return EMPTY.test(l) || HEAD.test(l) || FENCE.test(l) || RULE.test(l) || QUOTE.test(l) || HTML.test(l) || !!m && (!/\d/.test(m[2]) || /^1[.)]$/.test(m[2])); };
+  const begins = j => { const l = L[j], m = ITEM.exec(l); return EMPTY.test(l) || !!heading(l) || FENCE.test(l) || RULE.test(l) || QUOTE.test(l) || HTML.test(l) || !!m && (!/\d/.test(m[2]) || /^1[.)]$/.test(m[2])); };
   if (/^(---|\+\+\+)[ \t]*$/.test(L[0])) { const end = L.findIndex((l, j) => j && l.trim() === L[0].trim()); if (end > 0) { out.push(raw(L.slice(0, end + 1))); i = end + 1; } }
   // several lines of one piece: each further line begins with the same signs, or the piece is shown as it is written
   const lines = (k, pre, from, to, cont, more) => { const B = L.slice(from, to); if (B.slice(1).every(l => l.startsWith(cont) && !/^[ \t]/.test(l.slice(cont.length)))) out.push(piece(k, pre, [B[0].slice(pre.length), ...B.slice(1).map(l => l.slice(cont.length))].join('\n'), '', { cont, ...more })); else out.push(raw(B)); };
@@ -22,10 +29,10 @@ function markdown(text) {
     const l = L[i], from = i; let m;
     if (EMPTY.test(l)) { while (i < L.length && EMPTY.test(L[i])) i++; out.push(piece('gap', '', L.slice(from, i).join('\n'))); continue; }
     if (m = FENCE.exec(l)) { const end = RegExp(`^ {0,3}${m[1][0]}{${m[1].length},}[ \\t]*$`); i++; while (i < L.length && !end.test(L[i])) i++; if (i < L.length) i++; out.push(raw(L.slice(from, i))); continue; }
-    if (m = HEAD.exec(l)) { out.push(piece('head', m[1], m[3], m[4], { n: m[2].length })); i++; continue; }
+    if (m = heading(l)) { out.push(piece('head', m[1], m[3], m[4], { n: m[2].length })); i++; continue; }
     if (RULE.test(l) || DEF.test(l)) { out.push(raw([l])); i++; continue; }
-    if (HTML.test(l) || l.includes('|') && i + 1 < L.length && L[i + 1].includes('-') && ROW.test(L[i + 1]) && L[i + 1].includes('|')) { while (i < L.length && !EMPTY.test(L[i])) i++; out.push(raw(L.slice(from, i))); continue; }
-    if (m = QUOTE.exec(l)) { while (i < L.length && QUOTE.test(L[i])) i++; const B = L.slice(from, i).map(x => x.slice(m[0].length)); if (B.some(x => EMPTY.test(x) || ITEM.test(x) || HEAD.test(x) || QUOTE.test(x) || FENCE.test(x))) out.push(raw(L.slice(from, i))); else lines('quote', m[0], from, i, m[0]); continue; }
+    if (HTML.test(l) || l.includes('|') && i + 1 < L.length && L[i + 1].includes('-') && ruled(L[i + 1]) && L[i + 1].includes('|')) { while (i < L.length && !EMPTY.test(L[i])) i++; out.push(raw(L.slice(from, i))); continue; }
+    if (m = QUOTE.exec(l)) { while (i < L.length && QUOTE.test(L[i])) i++; const B = L.slice(from, i).map(x => x.slice(m[0].length)); if (B.some(x => EMPTY.test(x) || ITEM.test(x) || !!heading(x) || QUOTE.test(x) || FENCE.test(x))) out.push(raw(L.slice(from, i))); else lines('quote', m[0], from, i, m[0]); continue; }
     if (m = ITEM.exec(l)) { i++; while (i < L.length && !begins(i) && !ITEM.test(L[i])) i++; const c = i > from + 1 ? /^[ \t]*/.exec(L[from + 1])[0] : ''; lines('item', m[0], from, i, c, { deep: wide(m[1]), mark: m[2], tick: m[4] }); continue; }
     const pre = /^[ \t]*/.exec(l)[0]; if (wide(pre) > 3 && !out.some(p => p.k === 'item')) { while (i < L.length && wide(/^[ \t]*/.exec(L[i])[0]) > 3 && !EMPTY.test(L[i])) i++; out.push(raw(L.slice(from, i))); continue; }
     i++; while (i < L.length && !begins(i) && !UNDER.test(L[i])) i++;
@@ -41,14 +48,14 @@ const opened = s => s.replace(/\\(u[\da-fA-F]{4}|U[\da-fA-F]{8}|.)/gs, (a, x) =>
 const closed = (s, many) => { const t = s.replace(/[\\\b\f\r]/g, c => BACK[c]).replace(/[\x00-\x07\x0b\x0e-\x1f\x7f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); return many ? t.replace(/"""/g, '""\\"').replace(/"$/, '\\"') : t.replace(/["\t\n]/g, c => BACK[c]); };
 /** the texts of a .toml file: key = "…" on a line of its own, and key = """…""" */
 function fields(text) {
-  const L = text.split('\n'), out = []; let rest = [], i = 0; const put = p => { if (rest.length) out.push(raw(rest)); rest = []; if (p) out.push(p); };
+  const L = text.split('\n'), at = [0], out = []; for (const l of L) at.push(at.at(-1) + l.length + 1); let rest = [], i = 0; const put = p => { if (rest.length) out.push(raw(rest)); rest = []; if (p) out.push(p); };
   const field = (pre, inner, post, label, many) => { const body = opened(inner); if (closed(body, many) !== inner) return false; put(piece('field', pre, body, post, { label, many })); return true; };
   while (i < L.length) {
     const l = L[i], m = /^([ \t]*([\w-]+)[ \t]*=[ \t]*)(.*)$/.exec(l); let s;
     if (EMPTY.test(l)) { put(); const from = i; while (i < L.length && EMPTY.test(L[i])) i++; out.push(piece('gap', '', L.slice(from, i).join('\n'))); continue; }
     if (m && (s = /^("""|''')/.exec(m[3]))) {                // a long text goes to the next three signs that are not written out
-      const all = L.slice(i).join('\n').slice(m[1].length + 3), end = s[1] === '"""' ? /^(?:[^\\]|\\[^])*?"""(?!")/.exec(all) : /^[^]*?'''(?!')/.exec(all); if (!end) { rest.push(...L.slice(i)); break; }
-      const n = end[0].split('\n').length, tail = L.slice(i, i + n).join('\n').slice(m[1].length + 3 + end[0].length), first = end[0].startsWith('\n') ? '\n' : '', body = end[0].slice(first.length, -3), last = body.endsWith('\n') ? '\n' : '';
+      const from = at[i] + m[1].length + 3, rx = s[1] === '"""' ? /(?:[^\\]|\\[^])*?"""(?!")/y : /[^]*?'''(?!')/y; rx.lastIndex = from; const end = rx.exec(text); if (!end) { rest.push(...L.slice(i)); break; }
+      const n = end[0].split('\n').length, tail = text.slice(from + end[0].length, at[i + n] - 1), first = end[0].startsWith('\n') ? '\n' : '', body = end[0].slice(first.length, -3), last = body.endsWith('\n') ? '\n' : '';
       if (s[1] !== '"""' || !/^[ \t]*(#.*)?$/.test(tail) || !field(m[1] + '"""' + first, body.slice(0, body.length - last.length), last + '"""' + tail, m[2], true)) rest.push(...L.slice(i, i + n));
       i += n; continue;
     }
@@ -96,5 +103,5 @@ function pair(s, i, sg) {
   return -1;
 }
 /** what one sees of it */
-export const shown = T => T.map(x => x.c ? shown(x.c) : x.s).join('');
+export const shown = T => T.map(x => x.c ? shown(x.c) : x.t === 'c' ? plain(x.s) : x.s).join('');
 export const signs = T => T.map(x => x.t === 's' ? x.s : x.t === 'r' ? x.raw : x.t === 'c' ? x.m + x.s + x.m : x.t === 'a' ? '[' + signs(x.c) + x.tail : x.m + signs(x.c) + x.m).join('');

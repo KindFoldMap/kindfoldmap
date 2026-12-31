@@ -1,26 +1,29 @@
 // The sheet: a text shown as one reads it, and written in the same place. prose.js cuts it into pieces and knows their signs; here they become paragraphs, headings and dots on the page.
 //   Each piece turns by itself to the side its own words are written from, so a Hebrew line and an English one stand right in the same text.
 //   Nothing in a text becomes HTML: every word goes in as text, a link shows its address and leads nowhere, a picture is a word.
-import { parse, shown, source, split, together } from './prose.js';
+import { TURN, parse, plain, shown, source, split, together } from './prose.js';
 
 const TAG = { b: 'strong', i: 'em', x: 's', c: 'code', a: 'a' }, SIGN = { STRONG: '**', B: '**', EM: '*', I: '*', S: '~~', STRIKE: '~~', DEL: '~~', CODE: '`' };
 const made = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.append(document.createTextNode(text)); return e; };
 function put(e, T) {
   for (const x of T) {
     if (x.t === 's') { e.append(document.createTextNode(x.s)); continue; }
-    if (x.t === 'r') { const r = made('span', x.chip ? 'chip' : '', x.s); r.dataset.raw = x.raw; r.dataset.seen = x.s; if (x.chip) { r.contentEditable = 'false'; r.title = x.raw.slice(0, 300); } e.append(r); continue; }
-    const k = made(TAG[x.t]); if (x.t === 'a') { k.dataset.tail = x.tail; k.title = x.tail.slice(2, 300); } else k.dataset.m = x.m; if (x.t === 'c') k.append(document.createTextNode(x.s)); else put(k, x.c); e.append(k);
+    if (x.t === 'r') { const r = made('span', x.chip ? 'chip' : '', x.s); r.dataset.raw = x.raw; r.dataset.seen = x.s; if (x.chip) { r.contentEditable = 'false'; r.title = plain(x.raw.slice(0, 300)); } e.append(r); continue; }
+    const k = made(TAG[x.t]); if (x.t === 'a') { k.dataset.tail = x.tail; k.title = plain(x.tail.slice(2, 300)); } else k.dataset.m = x.m; if (x.t === 'c') put(k, plainly(x.s)); else put(k, x.c); e.append(k);
   }
 }
+/** the text of an element, letter by letter: a sign that is only shown written out counts as itself */
+const bare = e => [...e.childNodes].map(n => n.nodeType === 3 ? n.data : n.nodeType !== 1 ? '' : n.dataset.raw !== undefined && n.textContent === n.dataset.seen ? n.dataset.raw : bare(n)).join('');
+const line = s => { const L = s.split('\n'), n = L.length - 1; return n ? L.map((x, i) => i === n ? x.trimStart() : i ? x.trim() : x.trimEnd()).filter((x, i) => x || !i || i === n).join(' ') : s; };      // several lines as one
 /** what stands in an element of the page, with the signs of Markdown. careful: signs that somebody typed as signs are written so that they stay signs */
 export function written(e, careful = false) {
   let out = ''; for (const n of e.childNodes) {
     if (n.nodeType === 3) { out += careful && parse(n.data).some(x => x.t !== 's') ? n.data.replace(/[\\`*_~[\]<]/g, '\\$&') : n.data; continue; } if (n.nodeType !== 1) continue; const t = n.tagName;
     if (t === 'BR') { if (n.nextSibling) out += '\n'; continue; }
     if (n.dataset.raw !== undefined && n.textContent === n.dataset.seen) { out += n.dataset.raw; continue; }
-    const s = t === 'CODE' ? n.textContent : written(n, careful); if (t === 'DIV' || t === 'P') { out += (out ? '\n' : '') + s; continue; }
+    const s = t === 'CODE' ? bare(n) : written(n, careful); if (t === 'DIV' || t === 'P') { out += (out ? '\n' : '') + s; continue; }
     const m = t === 'A' ? n.dataset.tail && '[' : n.dataset.m || SIGN[t]; if (!m) { out += s; continue; } if (!s.trim()) { out += s; continue; }
-    const [, a, w, z] = /^(\s*)([^]*?)(\s*)$/.exec(s); out += t === 'CODE' ? m + s + m : a + m + w + (t === 'A' ? n.dataset.tail : m) + z;      // a sign beside a space would be no sign
+    const w = s.trim(), i = s.indexOf(w), a = s.slice(0, i), z = s.slice(i + w.length); out += t === 'CODE' ? m + s + m : a + m + w + (t === 'A' ? n.dataset.tail : m) + z;      // a sign beside a space would be no sign
   } return out;
 }
 const seen = e => [...e.childNodes].map(n => n.nodeType === 3 ? n.data : n.nodeType === 1 ? seen(n) : '').join(''), even = s => s.replace(/\s+/g, ' ').trim();
@@ -32,7 +35,7 @@ export function reading(text, toml = false) {
 const plainly = s => s.split(/([\u202a-\u202e\u2066-\u2069])/).filter(Boolean).map(x => /^[\u202a-\u202e\u2066-\u2069]$/.test(x) ? parse(x)[0] : { t: 's', s: x });
 /** a table as a table, everything else as it is written */
 function rawly(s) {
-  const L = s.split('\n'); if (!(L.length > 1 && L[0].includes('|') && /^[\s|:-]+$/.test(L[1]) && L[1].includes('-'))) return made('pre', '', s);
+  const L = s.split('\n'); if (!(L.length > 1 && L[0].includes('|') && /^[\s|:-]+$/.test(L[1]) && L[1].includes('-'))) { const e = made('pre'); put(e, plainly(s)); return e; }
   const row = l => l.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1').split(/(?<!\\)\|/), w = made('div', 'table'), t = made('table'); [L[0], ...L.slice(2)].slice(0, 300).forEach((l, i) => { const r = made('tr'); for (const c of row(l)) { const d = made(i ? 'td' : 'th'); d.dir = 'auto'; put(d, parse(c.trim())); r.append(d); } t.append(r); }); w.append(t); return w;
 }
 /** the element of a piece; its text goes into the last child */
@@ -53,15 +56,15 @@ export function sheet(text, { toml = false, change = () => { } } = {}) {
   const node = made('div', 'sheet write'), bar = made('div', 'bar'); let P = split(text, toml), cur = null; node.setAttribute('role', 'group');
   const at = e => { const b = e?.nodeType === 1 ? e.closest('.bit') : e?.parentElement?.closest('.bit'); return b && node.contains(b) ? P.find(p => p.e === b) : null; }, body = (p, e = p.e) => e.querySelector('.say');
   function draw(p) {
-    const e = shell(p); if (p.k === 'raw' || p.many) { if (p.many) e.lastChild.remove(); const a = made('textarea', p.many ? 'say' : 'say raw'); a.value = p.body; a.spellcheck = !!p.many; a.dir = 'auto'; a.ariaLabel = p.many ? p.label : 'as it is written in the file'; a.rows = Math.min(40, p.body.split('\n').length + (p.many ? 1 : 0)); if (!p.many) a.wrap = 'off'; e.append(a); }
+    const e = shell(p); if (p.k === 'raw' || p.many) { if (p.many) e.lastChild.remove(); const a = made('textarea', p.many ? 'say' : 'say raw'); a.value = p.body; a.spellcheck = !!p.many; a.dir = 'auto'; a.ariaLabel = p.many ? p.label : 'as it is written in the file'; a.rows = Math.min(40, p.body.split('\n').length + (p.many ? 1 : 0)); if (!p.many) a.wrap = 'off'; e.append(a); if (p.k === 'raw' && TURN.test(p.body)) { e.classList.add('turns'); e.append(made('small', '', 'Turning signs stand in here: they show words in another order than the file has them. The file has: ' + p.body.split('\n').filter(l => TURN.test(l)).slice(0, 3).map(l => plain(l.trim().slice(0, 120))).join(' … '))); } }
     else { const b = body(p, e); put(b, p.k === 'field' ? plainly(p.body) : parse(p.body)); b.contentEditable = 'true'; b.spellcheck = true; b.ariaLabel = p.label || SORTS.find(s => s[0] === sort(p))?.[1]; b.setAttribute('role', 'textbox'); p.was = written(b); const c = e.querySelector('.mark input'); if (c) { c.disabled = false; c.addEventListener('change', () => { p.pre = p.pre.replace(/\[[ xX]\]/, c.checked ? '[x]' : '[ ]'); p.tick = c.checked ? '[x]' : '[ ]'; change(); }); } }
     p.e = e; return e;
   }
   /** takes over what was written in a piece. A piece in which nothing was written keeps its source */
   function take(p) {
     if (!p?.e || p.k === 'gap') return; const b = body(p); if (b.tagName === 'TEXTAREA') { p.body = b.value; return; } let w = written(b); if (w === p.was) return; const v = seen(b);
-    if (p.k === 'field') w = [...b.childNodes].map(n => n.dataset?.raw && n.textContent === n.dataset.seen ? n.dataset.raw : n.textContent).join(''); else if (even(shown(parse(w))) !== even(v)) w = written(b, true);
-    if (!p.body.includes('\u00a0')) w = w.replace(/\u00a0/g, ' '); p.was = written(b); p.body = p.k === 'head' ? w.replace(/\s*\n\s*/g, ' ') : w.replace(/\n[ \t]*(?=\n)|\n+$/g, '').replace(/\n[ \t]+/g, '\n');
+    if (p.k === 'field') w = bare(b); else if (even(shown(parse(w))) !== even(v)) w = written(b, true);
+    if (!p.body.includes('\u00a0')) w = w.replace(/\u00a0/g, ' '); p.was = written(b); p.body = p.k === 'head' ? line(w) : w.replace(/\n[ \t]*(?=\n)|\n+$/g, '').replace(/\n[ \t]+/g, '\n');
   }
   const gap = () => ({ k: 'gap', pre: '', body: '', post: '', cont: '' }), close = (a, b) => a && b && a.k !== 'gap' && b.k !== 'gap' && !(a.k === 'item' && b.k === 'item') && !(a.k === 'head') && !(b.k === 'head' && !b.under);
   /** other pieces in the place of one; between two that would run into each other comes an empty line */
@@ -109,7 +112,7 @@ export function sheet(text, { toml = false, change = () => { } } = {}) {
   // what is pasted comes as plain text; several lines become pieces of their own
   node.addEventListener('paste', e => {
     const p = at(e.target); if (!p || e.target.tagName === 'TEXTAREA') return; e.preventDefault(); const t = (e.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n'); if (!t) return;
-    if (p.k === 'field' || p.k === 'head' || !t.trim().includes('\n')) { document.execCommand('insertText', false, t.replace(/\s*\n\s*/g, ' ')); return; }
+    if (p.k === 'field' || p.k === 'head' || !t.trim().includes('\n')) { document.execCommand('insertText', false, line(t)); return; }
     const [a, z] = halves(p), N = split(source({ ...p, body: a + t.trim() + z })).filter((n, i, L) => n.k !== 'gap' || i && i < L.length - 1), M = swap(p, N); focus(M.at(-1), true);
   });
   for (const p of P) if (p.k !== 'gap') node.append(draw(p)); let first = null; if (!node.childNodes.length) { first = fresh('text', ''); P = [first, ...P]; node.append(draw(first)); } state();

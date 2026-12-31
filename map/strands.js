@@ -5,6 +5,9 @@ import { cables, outline } from './cables.js';
 const TOGETHER = 'cable', FULL = 7;                       // what holds when nobody says it; and so many strands fill a street as wide as it is laid
 const INK = '#16161a', NONE = new Set(), holds = (a, b) => { while (b && b !== a) b = b.up; return !!b; };      // a box and what lies in it: the nesting shows that, a line would only cross it
 const up = (a, b) => { while (a.deep > b.deep) a = a.up; while (b.deep > a.deep) b = b.up; while (a !== b) { a = a.up; b = b.up; } return a; };
+export const home = n => { while (n && !n.sub && n.border === undefined) n = n.up; return n || null; };         // the repository around a box; null: the opened one
+/** a line between two repositories, seen from outside: it runs from border to border, and all of one sort are one line. The outermost repository around each end; an end that lies in none is the largest box that holds it and not the other */
+export const outside = (a, b) => { const r = up(a, b), end = n => { let kid = n, own = null; for (let x = n; x && x !== r; x = x.up) { kid = x; if (home(x) === x) own = x; } return own || kid; }; return [end(a), end(b)]; };
 const plain = s => String(s).replace(/_/g, ' ');
 
 export class Strands {
@@ -46,9 +49,9 @@ export class Strands {
 
   /** the pairs of boxes that are connected now. Two relationships of one sort between the same two boxes are one line */
   pairs_of() {
-    const { here, names, ghosts } = this.map, L = [], seen = new Map(), mine = n => { while (n) { if (n === here) return true; n = n.up; } return false; };
-    const add = (a, b, l, own) => { const k = a.path + '\n' + b.path, key = k + '\n' + l.name, o = seen.get(key); if (o) { if (l.says && !o.says.includes(l.says)) o.says.push(l.says); return; } const p = { a, b, link: l, own, road: k, key, sort: l.name, says: l.says ? [l.says] : [], colour: this.map.colour(l.colour || INK), together: this.together(up(a, b), l) }; seen.set(key, p); L.push(p); };
-    if (here || names) for (const n of this.map.each()) for (const l of n.links) { const a = !!here && mine(n), b = !!here && mine(l.to), own = a !== b && !(a && this.map.told_by(n).has(l)) && !holds(n, l.to) && !holds(l.to, n); if (own || names?.has(l.name)) add(n, l.to, l, own); }
+    const { here, names, ghosts, across } = this.map, wanted = (n, l) => (names ? names.has(l.name) : across && !l.found) && (!across || home(n) !== home(l.to)), L = [], seen = new Map(), mine = n => { while (n) { if (n === here) return true; n = n.up; } return false; };
+    const add = (a, b, l, own) => { if (across && !own) [a, b] = outside(a, b); const k = a.path + '\n' + b.path, key = k + '\n' + l.name, o = seen.get(key); if (o) { o.count++; if (l.says && !o.says.includes(l.says)) o.says.push(l.says); return; } const p = { a, b, link: l, own, road: k, key, sort: l.name, count: 1, says: l.says ? [l.says] : [], colour: this.map.colour(l.colour || INK), together: this.together(up(a, b), l) }; seen.set(key, p); L.push(p); };
+    if (here || names || across) for (const n of this.map.each()) for (const l of n.links) { const a = !!here && mine(n), b = !!here && mine(l.to), own = a !== b && !(a && this.map.told_by(n).has(l)) && !holds(n, l.to) && !holds(l.to, n); if (own || wanted(n, l)) add(n, l.to, l, own); }
     for (const x of ghosts || []) if (x.from) add(x.from, x, { name: 'moves', colour: x.ink, dashed: true, says: '' }, true); return L.sort((p, q) => p.own - q.own);
   }
   /** looks for the ways and lays the strands, as far as the time allows; true when all is there. Nothing waits for it. Each way is found once */
@@ -122,8 +125,8 @@ export class Strands {
   /** what the lifted strand says, on the map beside the place that was tapped */
   label(g) {
     const t = this.thread, m = this.map; if (!t) return; const { x: X, y: Y, s } = m.cam, L = t.lines, p = L[0], w = Math.min(m.W - 24, 340), px = 14, T = []; const say = (text, bold, most) => { for (const l of m.wrap(text, px, w - 22, most, bold)) T.push([l, bold]); };
-    if (L.length === 1) { say(`${p.a.name} → ${p.b.name}`, true, 2); say(plain(p.sort) + (p.says.length ? ': ' + p.says.join('; ') : ''), false, 4); }
-    else { const by = new Map(); for (const p of L) by.set(p.sort, (by.get(p.sort) || 0) + 1); say(`${L.length} lines side by side`, true, 1); say([...by].map(([n, k]) => `${k} ${plain(n)}`).join(', '), false, 3); say('Go closer to follow a single one.', false, 2); }
+    if (L.length === 1) { say(`${p.a.name} → ${p.b.name}`, true, 2); say(plain(p.sort) + (this.map.across && !p.own && p.count > 1 ? `, ${p.count} times` : '') + (p.says.length ? ': ' + p.says.join('; ') : ''), false, 4); }
+    else { const by = new Map(); for (const p of L) by.set(p.sort, (by.get(p.sort) || 0) + (this.map.across && !p.own ? p.count : 1)); say(this.map.across && L.every(q => q.a === p.a && q.b === p.b) ? `${p.a.name} → ${p.b.name}` : this.map.across && L.every(q => q.a === p.a && q.b === p.b || q.a === p.b && q.b === p.a) ? `${p.a.name} ↔ ${p.b.name}` : `${L.length} lines side by side`, true, 2); say([...by].map(([n, k]) => `${plain(n)} ×${k}`).join(', '), false, 3); say('Go closer to follow a single one.', false, 2); }
     const W = Math.max(...T.map(([l, b]) => m.long(l, px, b))) + 22, H = T.length * px * 1.35 + 14, x = X + t.at[0] * s, y = Y + t.at[1] * s; if (x < -40 || y < -40 || x > m.W + 40 || y > m.H + 40) return; const low = m.H - (m.on.covered?.() || 0), l = Math.max(8, Math.min(m.W - W - 8, x - W / 2)), o = y - H - 14 > 8 ? y - H - 14 : Math.min(low - H - 8, y + 16);
     g.globalAlpha = 1; g.fillStyle = '#fff'; g.strokeStyle = L.length === 1 ? p.colour : INK; g.lineWidth = 2; g.beginPath(); if (g.roundRect) g.roundRect(l, o, W, H, 8); else g.rect(l, o, W, H); g.fill(); g.stroke(); g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'middle'; T.forEach(([t, b], i) => { m.write(t, l + 11, o + 7 + px * (.68 + i * 1.35), px, b, false, g); });
   }

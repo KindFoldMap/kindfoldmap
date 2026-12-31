@@ -11,6 +11,7 @@ import { look } from './review.js';
 import { commands, folders, reaches, reaching, together } from './pick.js';
 import { side } from './side.js';
 import { reading as asRead, sheet } from './sheet.js';
+import { home } from './strands.js';
 import { isMarkdown } from './code.js';
 
 const $ = id => document.getElementById(id), plain = s => String(s).replace(/[_-]/g, ' ');
@@ -18,7 +19,7 @@ const $ = id => document.getElementById(id), plain = s => String(s).replace(/[_-
 const straight = t => typeof t === 'string' ? t.replace(/[\u202a-\u202e\u2066-\u2069]/g, c => `⟨${c.charCodeAt(0).toString(16).toUpperCase()}⟩`) : t;
 const el = (tag, over = {}, ...kids) => { const { style, on, ...o } = over; for (const k of ['textContent', 'title', 'ariaLabel']) if (k in o) o[k] = straight(o[k]); const e = Object.assign(document.createElement(tag), o); for (const [k, v] of Object.entries(style || {})) e.style.setProperty(k, v); if (on) e.addEventListener('click', on); e.append(...kids.filter(k => k !== null && k !== undefined && k !== false).map(straight)); return e; };
 const colour = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#8a8f9c';
-let wanted = '', ticks = new Map(), opened_rows = new Set(), world = null, prop = null, stop = null, pane = '', shown = new Set(), asked = null, turn = 0, held = '', waiting = '';                   // waiting: a link to a proposal for a folder that is not open yet
+let wanted = '', ticks = new Map(), opened_rows = new Set(), world = null, prop = null, stop = null, pane = '', shown = new Set(), beyond = false, asked = null, turn = 0, held = '', waiting = '';                   // waiting: a link to a proposal for a folder that is not open yet
 
 const map = new NestingMap($('map'), { onSelect: n => n ? box(n) : close(), onOpen: () => { }, moved: crumbs, covered: () => $('panel').hidden || innerWidth >= 900 ? 0 : $('panel').offsetHeight });
 window.kindfoldmap = { map, open, get world() { return world; }, get proposal() { return prop; } };       // for whoever wants to try something in the browser's console
@@ -35,7 +36,7 @@ async function open(get, hash = '', handle = null) {
     let files = await get(t => now === turn && say(t)); if (now !== turn) return; if (!files.closed) token = null;
     files = await from.openSubs(files, { say }); if (now !== turn) return; let w = await reading(files, now); if (now !== turn) return;
     if (waiting && Proposal.where(waiting) === files.at) hash = waiting;
-    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; shown = new Set(); ticks = new Map(); opened_rows = new Set(); map.lines(null); $('changes').hidden = true; $('lines').classList.remove('on'); $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
+    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; shown = new Set(); beyond = false; ticks = new Map(); opened_rows = new Set(); map.lines(null); $('changes').hidden = true; $('lines').classList.remove('on'); $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
     await map.prepare(w); if (now !== turn) return; map.show(w); say(''); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); asked = null; $('ask').classList.remove('on'); $('ask').hidden = !questions(w).length;
     const h = new URLSearchParams(hash.replace(/^#/, '')), b = h.get('b'), n = b ? w.nodes.find(n => n.path === b) : files.start ? w.nodes.find(n => n.path === files.start) : null;
     if (prop.list.length) await changed(!!h.get('p'));                                   // the address stays as it came until its changes are taken
@@ -221,8 +222,11 @@ $('map').addEventListener('pointerdown', () => { $('found').hidden = true; shut(
 function visit(n) { map.select(n); box(n); map.go(n); }
 
 // ---- the panel: what a box says, and what one can do with it
-function panel(...kids) { const p = $('panel'), was = p.hidden; p.replaceChildren(el('button', { className: 'x soft', textContent: '✕', ariaLabel: 'close', on: () => { map.select(null); close(); } }), ...kids.filter(Boolean)); p.hidden = false; p.scrollTop = 0; pane = p.querySelector('textarea,input') ? 'write' : ''; $('map').parentElement.classList.add('side'); return was; }
-function close() { pane = ''; $('panel').hidden = true; $('panel').classList.remove('big'); $('map').parentElement.classList.remove('side'); $('lines').classList.toggle('on', shown.size > 0); }
+// what somebody is writing and has not applied: another box, the cross or another map takes the panel away, not the words
+let penned = null; const drafts = new Map();                // penned: {path, key, t, get}   drafts: key → {t, text}
+function put_by() { const w = penned; penned = null; if (!w) return; const text = w.get(); if (text === w.now) return; drafts.set(w.key, { t: w.t, text }); say(`What you wrote in ${w.path} is kept: tap Edit there to go on.`); }
+function panel(...kids) { put_by(); const p = $('panel'), was = p.hidden; p.replaceChildren(el('button', { className: 'x soft', textContent: '✕', ariaLabel: 'close', on: () => { map.select(null); close(); } }), ...kids.filter(Boolean)); p.hidden = false; p.scrollTop = 0; pane = p.querySelector('textarea,input') ? 'write' : ''; $('map').parentElement.classList.add('side'); return was; }
+function close() { put_by(); pane = ''; $('panel').hidden = true; $('panel').classList.remove('big'); $('map').parentElement.classList.remove('side'); $('lines').classList.toggle('on', shown.size > 0); }
 // README.md, five times over, says nothing: a name that several boxes carry, or that every folder has, stands with its folder
 const EVERYWHERE = /^(readme|index|about|license|changelog|contributing|makefile|dockerfile|package|__init__|main|mod)(\.\w+)?$/i;
 function named(n, among = []) { if (!n.up || !EVERYWHERE.test(n.name) && !among.some(m => m !== n && m.name === n.name)) return n.name; return `${n.up.name} / ${n.name}`; }
@@ -302,12 +306,14 @@ $('ask').addEventListener('click', () => {
 
 // ---- lines
 $('lines').addEventListener('click', () => {
-  if (!world) return; const N = new Map(); for (const n of world.nodes) for (const l of n.links) { const o = N.get(l.name) || { l, c: 0, says: '' }; o.c++; o.says ||= n.scope?.forms.links[l.name]?.says || ''; N.set(l.name, o); }
-  const rows = [], show = () => { map.lines(shown.size ? shown : null); $('lines').classList.toggle('on', shown.size > 0); for (const f of rows) f(); }, all = on => { for (const k of N.keys()) on ? shown.add(k) : shown.delete(k); show(); };
+  if (!world) return; const N = new Map(); for (const n of world.nodes) for (const l of n.links) { const o = N.get(l.name) || { l, c: 0, out: 0, says: '' }; o.c++; if (home(n) !== home(l.to)) o.out++; o.says ||= n.scope?.forms.links[l.name]?.says || ''; N.set(l.name, o); }
+  const rows = [], out = [...N.values()].reduce((s, o) => s + o.out, 0), show = () => { map.lines(shown.size ? shown : null, { across: beyond && shown.size > 0 }); $('lines').classList.toggle('on', shown.size > 0); for (const f of rows) f(); }, all = on => { for (const k of N.keys()) on ? shown.add(k) : shown.delete(k); show(); };
   panel(el('h2', { textContent: 'Lines' }), el('p', { textContent: N.size ? 'A line joins two boxes that have to do with each other, and its word says how. Tick a sort to see all its lines on the map. A tap on a box shows only the lines of that box.' : 'Nothing in here points at anything else, as far as the map can tell.' }),
     N.size > 1 && el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Show all', on: () => all(true) }), el('button', { className: 'soft', textContent: 'Hide all', on: () => all(false) })),
-    ...[...N].sort((a, b) => b[1].c - a[1].c).map(([k, { l, c, says }]) => { const i = el('input', { type: 'checkbox', ariaLabel: `Lines: ${plain(k)}` }), f = () => { i.checked = shown.has(k); }; rows.push(f); f(); i.addEventListener('change', () => { i.checked ? shown.add(k) : shown.delete(k); show(); });
-      return el('label', { className: 'line sort', style: { '--l': colour(l.colour) } }, i, el('span', {}, el('b', { textContent: plain(k) }), ` ${c}`, says && el('small', { textContent: visible(String(says)) }))); }));
+    out > 0 && (() => { const i = el('input', { type: 'checkbox', checked: beyond, ariaLabel: 'Only between repositories' }); i.addEventListener('change', () => { beyond = i.checked; if (beyond && ![...shown].some(k => N.get(k)?.out)) for (const [k, o] of N) if (o.out) shown.add(k); show(); });
+      return el('label', { className: 'line sort', style: { '--l': '#1c1c22' } }, i, el('span', {}, el('b', { textContent: 'Only between repositories' }), ` ${out}`, el('small', { textContent: 'What the repositories have to do with each other, from border to border. Tap a line: it says how, and how often.' }))); })(),
+    ...[...N].sort((a, b) => b[1].c - a[1].c).map(([k, { l, c, out, says }]) => { const i = el('input', { type: 'checkbox', ariaLabel: `Lines: ${plain(k)}` }), many = el('span', {}), f = () => { i.checked = shown.has(k); many.textContent = ` ${beyond ? out : c}`; }; rows.push(f); f(); i.addEventListener('change', () => { i.checked ? shown.add(k) : shown.delete(k); show(); });
+      return el('label', { className: 'line sort', style: { '--l': colour(l.colour) } }, i, el('span', {}, el('b', { textContent: plain(k) }), many, says && el('small', { textContent: visible(String(says)) }))); }));
 });
 
 // ---- proposing: nothing is changed in the folder; what one proposes is collected, and handed on or written by oneself
@@ -360,15 +366,15 @@ if (globalThis.visualViewport) for (const w of ['resize', 'scroll']) visualViewp
 /** a text is written where one reads it (sheet.js); "As in the file" shows the same text with all its signs, and so does every file that is neither Markdown nor .toml */
 async function edit(path) {
   await trying(async () => {
-    const t = await prop.text(path), crs = (t.match(/\r\n/g) || []).length, ends = (t.match(/\r|\n/g) || []).length - crs; if (crs && ends !== crs || t.replace(/\r\n/g, '').includes('\r')) throw new Error(`${path} mixes two kinds of line ends; changing it here would change every line`);
-    const crlf = crs > 0, toml = path.endsWith('.toml'), can = (toml || isMarkdown(path)) && t.length < 200000; let now = t.replace(/\r\n/g, '\n'), get;
+    const key = world.name + ' ' + path, old = drafts.get(key), t = old ? old.t : await prop.text(path), crs = (t.match(/\r\n/g) || []).length, ends = (t.match(/\r|\n/g) || []).length - crs; if (crs && ends !== crs || t.replace(/\r\n/g, '').includes('\r')) throw new Error(`${path} mixes two kinds of line ends; changing it here would change every line`);
+    const crlf = crs > 0, toml = path.endsWith('.toml'), can = (toml || isMarkdown(path)) && t.length < 200000; const file = t.replace(/\r\n/g, '\n'); let now = old ? old.text : file, get; drafts.delete(key); if (old) say('');
     const show = plain => {
       const S = plain ? null : sheet(now, { toml }), a = plain && el('textarea', { value: now, spellcheck: false, ariaLabel: path }); get = () => S ? S.text() : a.value;
-      panel(el('h2', { textContent: path }), S?.bar, S ? S.node : a, el('div', { className: 'row foot' }, el('button', { textContent: 'Apply to the map', on: () => done(async () => {
+      panel(el('h2', { textContent: path }), old && el('p', {}, 'What you wrote here before is still in it. ', el('button', { className: 'soft', textContent: 'Begin again from the file', on: () => { penned = null; edit(path); } })), S?.bar, S ? S.node : a, el('div', { className: 'row foot' }, el('button', { textContent: 'Apply to the map', on: () => done(async () => {
         const text = get(), whole = crlf ? text.replace(/\n/g, '\r\n') : text; if (whole === t) { say('Nothing was changed.'); return false; }
-        if (await prop.text(path) !== t) { say(`${path} was changed meanwhile, so this is not proposed yet. Copy your text, then open the file again.`, true); return false; } await prop.edit(path, whole);
-      }) }), el('button', { className: 'soft', textContent: 'Cancel', on: () => map.here ? box(map.here) : close() }), can && el('button', { className: 'soft', textContent: plain ? 'As one reads it' : 'As in the file', title: plain ? 'Headings, lists and bold words as they look' : 'With every sign that stands in the file', on: () => { now = get(); show(!plain); } })));
-      $('panel').classList.add('big'); pane = 'write';
+        if (await prop.text(path) !== t) { say(`${path} was changed meanwhile, so this is not proposed yet. Copy your text, then open the file again.`, true); return false; } await prop.edit(path, whole); penned = null;
+      }) }), el('button', { className: 'soft', textContent: 'Cancel', title: 'Leaves the file as it is; what you wrote here goes', on: () => { penned = null; map.here ? box(map.here) : close(); } }), can && el('button', { className: 'soft', textContent: plain ? 'As one reads it' : 'As in the file', title: plain ? 'Headings, lists and bold words as they look' : 'With every sign that stands in the file', on: () => { now = get(); penned = null; show(!plain); } })));
+      $('panel').classList.add('big'); pane = 'write'; penned = { path, key, t, now: file, get };
     };
     show(!can);
   });

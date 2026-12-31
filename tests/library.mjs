@@ -43,4 +43,8 @@ const f = finder(30); await assert.rejects(f.seek('slow', ['x']), /takes too lon
 { const { step, written } = await import('../map/uses.js'), at = (repo, w) => written(step({ repo, version: '', path: '' }, w)), N = 'KindFoldMap/kindfold-library/thinking';
   for (const w of ['YoraiLeviAIAgentBot/kindfold-library/thinking', N]) assert.equal(at('', w), N); assert.equal(at('YoraiLeviAIAgentBot/kindfold', '../kindfold-library/thinking'), N); assert.equal(at('', 'YoraiLeviAIAgentBot/kindfold-library/thinking@v1'), N + '@v1');
   for (const w of ['ann/kindfold-library/thinking', 'YoraiLeviAIAgentBot/other/x', 'YoraiLeviAIAgentBot/kindfold-library-2/x']) assert.equal(at('', w), w); }
+// several repositories in one map name the same library: GitHub is asked once, and again only after it failed
+{ let n = 0, ok = false; const real = globalThis.fetch; globalThis.fetch = async u => { n++; return !ok ? new Response('', { status: 403 }) : /\/about\.toml$/.test(u) && !/kindfoldmap\/about/.test(u) ? new Response('gives = []') : new Response('', { status: 404 }); };
+  const all = new Map(), L = ['a', 'b', 'c'].map(x => libraries({ at: `github:o/${x}@${'1'.repeat(40)}` }, () => false, null, all)), p = { repo: '', version: '', path: '../words' };
+  for (const l of L) await assert.rejects(l(p)); ok = true; n = 0; await Promise.all(L.map(l => l(p))); const once = n; await L[0]({ repo: 'o/words', version: '', path: '' }); assert.equal(n, once); assert.equal(once, 2); globalThis.fetch = real; }
 console.log('ok');

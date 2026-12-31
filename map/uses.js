@@ -119,8 +119,8 @@ export async function given(read, none = 'is no library: there is no about.toml 
 }
 
 /** the libraries that a folder may name: those inside it are read like its other files; the rest come with the page, from "kindfold open", or straight from GitHub.
-    To GitHub goes only the address of the library itself, never a token and never a word of the folder. */
-export function libraries(files, has, text) {
+    To GitHub goes only the address of the library itself, never a token and never a word of the folder. shared: what came from GitHub already, for all repositories of one map */
+export function libraries(files, has, text, shared = new Map()) {
   const kept = new Map(), here = /^github:([\w-]+\/[\w.-]+?)(?:@|\/tree\/|$)/.exec(files.at || '')?.[1] || files.origin;
   return place => { const k = written(place); if (!kept.has(k)) { const o = get(place, k); kept.set(k, o); o.catch(() => kept.delete(k)); } return kept.get(k); };         // what failed is tried again the next time
   async function get(place, k) {
@@ -129,13 +129,15 @@ export function libraries(files, has, text) {
     if (files.library) return safe(await files.library(k));
     if (!place.repo) { if (!here) throw new Error(`lies beside this folder, and a page can't look there: open the folder with "kindfold open", or write owner/repository${place.path.slice(place.path.indexOf('/', 3) < 0 ? place.path.length : place.path.indexOf('/', 3))}`); place = beside(here, place.path); }
     if (files.libraries && Object.hasOwn(files.libraries, written(place))) return safe(files.libraries[written(place)]);      // one that lies beside us comes with the page under its full name
-    const { repo, version, path } = place;
+    const { repo, version, path } = place, name = written(place); if (!shared.has(name)) { const o = hub(repo, version, path, name); shared.set(name, o); o.catch(() => shared.delete(name)); } return shared.get(name);
+  }
+  function hub(repo, version, path, name) {
     return given(async f => {
       const r = await publicFile(repo, version || 'HEAD', (path ? path + '/' : '') + f);
       if (r?.ok) return new TextDecoder('utf-8', { fatal: true }).decode(await r.arrayBuffer());
       if (r?.status === 404) return null;
-      throw new Error(r ? `GitHub answered ${r.status} for ${written(place)}` : `${written(place)} could not be fetched`);
-    }, `${written(place)} is not on GitHub for everybody: the repository, the version or the folder has another name, or it is private`);
+      throw new Error(r ? `GitHub answered ${r.status} for ${name}` : `${name} could not be fetched`);
+    }, `${name} is not on GitHub for everybody: the repository, the version or the folder has another name, or it is private`);
   }
 }
 /** the same tables without a prototype, so that no word in them can touch the program */

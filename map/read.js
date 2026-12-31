@@ -85,7 +85,7 @@ export function strange(world, text) {
 
 class Reader {
   constructor(files, say, changed, old, asked = new Map()) {
-    this.files = files; this.say = say; this.changed = changed; this.texts = old?.texts || new Map(); this.pictures = old?.pictures || new Map(); this.packed = old?.packed; this.library = old?.library; this.within = old?.within; this.asked = asked; this.at = new Map();                 // path → node, folders and files alike
+    this.files = files; this.say = say; this.changed = changed; this.texts = old?.texts || new Map(); this.pictures = old?.pictures || new Map(); this.packed = old?.packed; this.library = old?.library; this.within = old?.within; this.hub = old?.hub || new Map(); this.asked = asked; this.at = new Map();                 // path → node, folders and files alike
     this.world = { name: files.name, at: files.at, files, nodes: [], wrong: [...files.wrong || []], remarks: [], forms: null, root: null };
     Object.defineProperty(this.world, 'reader', { value: this });
   }
@@ -103,8 +103,8 @@ class Reader {
     await this.whose();
 
     // which folders speak KindFoldMap: the opened one, and every topmost folder with an about.toml or a hidden description; each with its own forms
-    const has = p => this.sizes.has(p), tomls = [], tops = [], inside = d => (this.dirs.get((d ? d + '/' : '') + HOME)?.files || []).filter(f => f.endsWith('.toml'));
-    this.about = d => about(d, has); this.inside = inside; this.speaks = d => !!this.about(d) || inside(d).length > 0;
+    const has = p => this.sizes.has(p), tomls = [], tops = [], mute = d => !d && !!this.files.owner, inside = d => mute(d) ? [] : (this.dirs.get((d ? d + '/' : '') + HOME)?.files || []).filter(f => f.endsWith('.toml'));      // mute: the top of an organisation is no folder, so a repository in it that is called forms speaks for itself alone
+    this.about = d => mute(d) ? null : about(d, has); this.inside = inside; this.speaks = d => !!this.about(d) || inside(d).length > 0;
     // on the way to a hidden description a folder is in the picture, though it says nothing: but only below a folder that speaks, and not across the border of another repository
     // Below a folder that says nothing about itself (words about a file in it don't count), one that brings its own kinds or its own list begins anew, hidden as well as open: a project copied into this one keeps its words
     const T = new Map(), silent = d => d !== '' && !this.about(d), maybe = [...this.dirs.keys()].filter(d => d && this.speaks(d) && silent(dirOf(d))), fresh = new Set();
@@ -112,9 +112,9 @@ class Reader {
     for (const d of maybe) { const a = this.about(d), [inner, outer] = homes(d).map(f => (this.dirs.get(f)?.files || []).some(p => p.endsWith('.toml'))); if (inner || a && outer || isTable(T.get(a)?.uses)) fresh.add(d); }
     const ways = new Set(); for (const h of this.dirs.keys()) if (base(h) === HOME && inside(dirOf(h)).length) for (let p = dirOf(h); p && !ways.has(p) && !fresh.has(p) && !this.subs.get(p)?.open; p = dirOf(p)) ways.add(p);
     const quiet = d => { const x = this.dirs.get(d); x.scope = null; x.dirs.forEach(quiet); };
-    const mark = (d, scope) => { const x = this.dirs.get(d); if (this.subs.get(d)?.open) scope = null; if (!scope && this.speaks(d)) { scope = { at: d }; tops.push(scope); } x.scope = scope; const wide = scope && this.speaks(scope.at); for (const k of x.dirs) if (base(k) === HOME) quiet(k); else mark(k, scope && !fresh.has(k) && (this.speaks(k) || wide && ways.has(k)) ? scope : null); if (scope) tomls.push(...x.files.filter(f => f.endsWith('.toml')), ...inside(d)); };
+    const mark = (d, scope) => { const x = this.dirs.get(d); if (this.subs.get(d)?.open) scope = null; if (!scope && this.speaks(d)) { scope = { at: d }; tops.push(scope); } x.scope = scope; const wide = scope && this.speaks(scope.at); for (const k of x.dirs) if (base(k) === HOME && !this.subs.has(k)) quiet(k); else mark(k, scope && !fresh.has(k) && (this.speaks(k) || wide && ways.has(k)) ? scope : null); if (scope) tomls.push(...x.files.filter(f => f.endsWith('.toml')), ...inside(d)); };
     const top = { at: '' }; tops.push(top); mark('', top);
-    const own = d => { const seen = new Set(); return homes(d).flatMap(f => (this.dirs.get(f)?.files || []).filter(p => p.endsWith('.toml'))).filter(p => { if (!seen.has(base(p))) return seen.add(base(p)); w.wrong.push([p, twice(homes(d)[0] + '/' + base(p))]); return false; }); };
+    const own = d => { const seen = new Set(); return (mute(d) ? [] : homes(d)).flatMap(f => (this.dirs.get(f)?.files || []).filter(p => p.endsWith('.toml'))).filter(p => { if (!seen.has(base(p))) return seen.add(base(p)); w.wrong.push([p, twice(homes(d)[0] + '/' + base(p))]); return false; }); };
     const words = new Map(tops.map(s => [s, own(s.at)])), first = s => this.about(s.at) || (s.at ? s.at + '/' : '') + 'about.toml';
     const need = [...new Set([...tomls, ...[...words.values()].flat()])].filter(p => !T.has(p)); let n = 0;
     await pool(need, AT_ONCE, async p => { T.set(p, await this.toml(p)); this.say(`${++n} of ${need.length} KindFoldMap files …`); });
@@ -122,9 +122,9 @@ class Reader {
     this.lists = new Map(); for (const s of tops) { const a = first(s), d = T.get(a); if (d) this.lists.set(a, isTable(d.uses) ? d.uses : null); }       // as they stand in the files
     for (const [a, u] of this.asked) if (T.get(a)) { if (u) T.get(a).uses = u; else delete T.get(a).uses; }                                                                       // as they are proposed
     const packed = shape(this.packed ??= forms || await got(new URL('forms.json', import.meta.url)).then(r => r.json()), w.wrong);
-    const library = this.library ??= libraries(this.files, p => this.sizes.has(p), p => this.text(p));
+    const library = this.library ??= libraries(this.files, p => this.sizes.has(p), p => this.text(p), this.hub);
     // a repository inside this one names its libraries from where it lies by itself, not from here
-    const within = this.within ??= new Map(), home = d => { for (let p = d; p; p = dirOf(p)) if (this.subs.get(p)?.open) { if (!within.has(p)) { const f = this.subs.get(p).open, pre = p + '/'; within.set(p, libraries(f, q => this.sizes.has(pre + q), q => this.text(pre + q))); } return [within.get(p), d.slice(p.length + 1)]; } return [library, d]; };
+    const within = this.within ??= new Map(), home = d => { for (let p = d; p; p = dirOf(p)) if (this.subs.get(p)?.open) { if (!within.has(p)) { const f = this.subs.get(p).open, pre = p + '/'; within.set(p, libraries(f, q => this.sizes.has(pre + q), q => this.text(pre + q), this.hub)); } return [within.get(p), d.slice(p.length + 1)]; } return [library, d]; };
     await Promise.all(tops.map(async s => {
       const a = first(s), uses = T.get(a)?.uses, mine = table(); s.form = n => words.get(s).find(p => base(p) === n + '.toml') || `${s.at ? s.at + '/' : ''}forms/${n}.toml`;
       for (const p of words.get(s)) {

@@ -13,6 +13,7 @@ const HUES = ['#1f5fbf', '#0b6b3a', '#a63a00', '#6b2fa0', '#8a5a10', '#0a6f86', 
 const MARK = { add: '#0b6b3a', edit: '#c77700', remove: '#b3261e', move: '#6b2fa0', note: '#1f5fbf' };
 const T = 13, ROW = 1.32, WIDE = 82, COL = WIDE * T * .602 + 18;      // a text on the poster: the size of its signs, its rows, how many signs side by side, a column
 
+const LEGAL = /^(licen[cs]e|copying|unlicense|notice)([.-][\w.-]+)?$/i;      // everybody knows what stands in it
 const NONE = new Set(), TURNED = 1.6, SIGN = 20;             // so much wider or higher, and the boxes are laid out anew. SIGN: the one size of letters that is ever asked for, see write()
 export class NestingMap {
   constructor(canvas, on = {}) {
@@ -22,13 +23,13 @@ export class NestingMap {
   }
 
   // ---- where things lie: each box has its place (X, Y, w, h) and the scale of what is in it (z) on the poster, once and for all
-  show(world) { this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.strands.other(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); if (theirs(world.files).length) this.marks([]); this.whole(false); }
+  show(world) { this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.across = false; this.strands.other(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); if (theirs(world.files).length) this.marks([]); this.whole(false); }
   // the same folder read anew: one stays where one was, on the same box at the same size, as long as that box is still there
   swap(world) {
     if (!this.world || this.untouched) { const h = this.here; this.show(world); this.here = h && world.nodes.find(n => n.path === h.path) || null; return; }
-    let n = this.around(); const cam = this.fly ? this.fly.b : this.cam, by = new Map(world.nodes.map(x => [x.path, x])), here = this.here, names = this.names; while (n.up && !by.has(n.path)) n = n.up;
+    let n = this.around(); const cam = this.fly ? this.fly.b : this.cam, by = new Map(world.nodes.map(x => [x.path, x])), here = this.here, names = this.names, across = this.across; while (n.up && !by.has(n.path)) n = n.up;
     const a = this.box(n, cam); this.show(world); this.fly = null; this.fly = null; const b = this.box(by.get(n.path) || world.root, { x: 0, y: 0, s: 1 }), s = Math.sqrt(a.w * a.h / (b.w * b.h));
-    this.cam = { s, x: a.x + a.w / 2 - (b.x + b.w / 2) * s, y: a.y + a.h / 2 - (b.y + b.h / 2) * s }; this.untouched = false; this.here = here && by.get(here.path) || null; this.names = names; this.hold(); this.draw();
+    this.cam = { s, x: a.x + a.w / 2 - (b.x + b.w / 2) * s, y: a.y + a.h / 2 - (b.y + b.h / 2) * s }; this.untouched = false; this.here = here && by.get(here.path) || null; this.names = names; this.across = across; this.hold(); this.draw();
   }
   size() {
     const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 3), old = this.W;
@@ -76,13 +77,17 @@ export class NestingMap {
     if (K.length) {
       if (!n.shape?.code) for (const k of K) this.big(k);
       if (!n.up && this.world.files.owner) { const most = Math.max(...K.map(k => k.w * k.h)); for (const k of K) { const f = Math.max(1, Math.sqrt(most / (k.w * k.h)) / 6); k.w *= f; k.h *= f; k.g *= f; } }      // how big a repository is nobody knows before it is opened: so each is large enough beside the largest that its name can be read
+      if (!code && !n.shape?.code) {
+        for (const k of K) if (!k.concept && k.file && k.file === k.path && LEGAL.test(k.name)) { k.w /= 3; k.h /= 3; k.g /= 3; k.legal = true; }      // a licence is long and says nothing about this project: it stands small, so that the project's own words are read first
+        const most = Math.max(0, ...K.filter(k => !k.sub).map(k => k.w * k.h)); for (const k of K) if (k.sub) { const f = Math.max(1, Math.sqrt(most / (k.w * k.h)) / 3); k.w *= f; k.h *= f; k.g *= f; }      // a repository with little in it yet is still one of the large things here
+      }
       const L = K.filter(k => !k.ghost), G = K.filter(k => k.ghost), flow = n.lay === 'down' || n.lay === 'right';
       if (flow || code) {
         const [kw, kh] = flow ? this.row(n, [...L, ...G]) : this.pack(n, [...L, ...G], like);
         if (code) { const a = Math.max(1, Math.round(Math.sqrt(R * T * ROW * 1.25 / col))), area = a * col * z * (Math.ceil(R / a) * T * ROW * z + 40) * 1.25; n.inner = Math.sqrt(area / (kw * kh)); }
         const top = own ? n.own.h + 14 : 0; for (const k of K) k.ry += top; iw = Math.max(iw, kw * n.inner); ih = top + kh * n.inner;
       } else {                                              // a bag: the largest first, its own text at the top left, and of several widths the one that leaves the least empty
-        const S = L.map((k, i) => [k, i]).sort((a, b) => b[0].h - a[0].h || a[1] - b[1]).map(x => x[0]); let best = null;
+        const S = L.map((k, i) => [k, i]).sort((a, b) => !!a[0].legal - !!b[0].legal || b[0].h - a[0].h || a[1] - b[1]).map(x => x[0]); let best = null;
         for (const o of own ? [...new Set([1, c, c + 1, Math.ceil(c / 2)])].map(block) : [null]) { const r = this.pack(n, [...(o ? [o] : []), ...S, ...G], like); if (!best || r[2] < best[0][2]) best = [r, o]; }
         if (best[1]) { n.own = best[1]; } [iw, ih] = this.pack(n, [...(best[1] ? [n.own] : []), ...S, ...G], like);
       }
@@ -95,7 +100,7 @@ export class NestingMap {
     n.more = ih > 0 || !!B; if (n.fig) { const f = n.fig, below = f.h + (ih ? 14 : 0); n.own.ry += below; for (const k of K) k.ry += below; iw = Math.max(iw, f.w); ih += below; }
     const size = n.g = n.concept || n.dir !== undefined ? Math.max(1, Math.min(9, +n.draw?.size || 1)) : 1;
     let w = Math.max(iw, n.kids.length ? 200 : 170), h = Math.max(ih, 6); if (n.concept) w = Math.max(w, Math.min(560, this.long(n.name, 15, true) * 1.08 + (n.front ? n.front.w * 1.2 : 0)), Math.min(860, this.long(String(n.says || '').slice(0, 400), T) / 3 * 1.15));      // the name and the sentence of a concept are never cut
-    const m = Math.max(9, Math.sqrt(w * h) * .012), says = n.says ? String(n.says).slice(0, 400) : '';
+    const m = Math.max(9, Math.sqrt(w * h) * .012) * (n.sub ? 3 : 1), says = n.says ? String(n.says).slice(0, 400) : '';
     // the name: as large as the box can bear, and never wider than it
     const px = Math.max(15, Math.min(Math.sqrt(w * h) * (n.kids.length ? .068 : .05), (w - 2 * m) * .94 / Math.max(1, this.long(n.name, 1, true) + (n.front ? n.front.w / T : 0)))), q = Math.max(T, px * .36), at = n.front ? n.front.w * px / T : 0, rows = n.rows ??= says ? Math.min(3, Math.ceil(this.long(says, q) / (w - 2 * m - at) * 1.08)) : n.concept || n.got || n.ghost ? 0 : 1;      // a file or folder that isn't read yet keeps a row free for its sentence
     n.head = { px, q, rows, h: px * 1.25 + rows * q * 1.3 + px * .22, m }; n.w = (w + 2 * m) * size; n.h = (h + n.head.h + 2 * m) * size;
@@ -163,7 +168,8 @@ export class NestingMap {
 
   // ---- what the page asks for
   select(n) { this.here = n; this.strands.other(); this.draw(true); }
-  lines(names) { this.names = names && new Set(names); this.strands.other(); this.draw(true); }
+  /** names: the sorts to be shown, or null. across: of these only what crosses the border of a repository; without names every sort that stands in the files */
+  lines(names, { across = false } = {}) { this.names = names && new Set(names); this.across = !!across; this.strands.other(); this.draw(true); }
   // the answers to a question: Map node → {yes, text}. What lies around an answer stays bright, too, or one wouldn't see where it is
   answers(on) { this.told = on; this.path = on && new Set(); for (let n of on ? on.keys() : []) for (; n; n = n.up) this.path.add(n); this.draw(); }
   changed(n) { this.strands.pairs = null; if (n) { this.strands.changed(n); this.stands.clear(); n.cut = null; this.inks(n); if (n.kids.length && n.dir === undefined && !n.concept && n.w) { const { w, h } = n; this.big(n); if (!n.first) this.fit(n, w, h); this.put(n, n.X, n.Y, n.z); } } this.draw(); }
@@ -229,12 +235,20 @@ export class NestingMap {
     if (least < 2.5) { g.fillStyle = pin ? MARK[pin] : this.tint(ink, .55); g.fillRect(r.x, r.y, r.w, r.h); return; }                  // smaller than a grain: only its colour is left of it
     const x = Math.max(r.x, -20), y = Math.max(r.y, -20), w = Math.min(r.x + r.w, this.W + 20) - x, h = Math.min(r.y + r.h, this.H + 20) - y, R = Math.min(9, least * .05), line = Math.max(.4, Math.min(2.2, least * .012));
     g.beginPath(); if (R > 1.5 && g.roundRect) g.roundRect(x, y, w, h, R); else g.rect(x, y, w, h);
+    if (n.sub) this.border(x, y, w, h, R, Math.max(1.3, Math.min(10, n.head.m * s * .3)), pin ? MARK[pin] : INK);
     g.fillStyle = this.tint(ink, n.kids.length ? (n.deep % 2 ? .84 : .91) : .965); g.fill(); g.lineWidth = pin ? Math.max(3, line) : line; g.strokeStyle = pin ? MARK[pin] : this.tint(ink, .2); if (n.ghost || n.border !== undefined || pin === 'remove') g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]);
-    this.name(n, r, s, ink); if (n.fig) { const X = r.x + n.head.m * s, Y = r.y + (n.head.h + n.head.m) * s; this.within(r.x, r.y, r.w, r.h, () => paint(this, n.fig.marks, X, Y, s, ink)); }
+    if (n.sub && !n.head.line) this.strip(n, x, y, w, h, R, r, s, pin ? MARK[pin] : INK); this.name(n, r, s, n.sub && !n.head.line ? '#ffffff' : ink); if (n.fig) { const X = r.x + n.head.m * s, Y = r.y + (n.head.h + n.head.m) * s; this.within(r.x, r.y, r.w, r.h, () => paint(this, n.fig.marks, X, Y, s, ink)); }
      if (n.own.h || !n.fig && n.dir === undefined && !n.kids.length) this.words(n, r, s, ink);
     if (n.kids.length > 1 && (n.lay === 'down' || n.lay === 'right')) this.way(n, s, ink);
     if (said) todo.push([n, veil, said]); for (let i = n.kids.length - 1; i >= 0; i--) todo.push([n.kids[i], veil]);      // the last one laid down is taken first
   }
+  /** another repository: a dark frame, and a white one inside it, like a piece of its own laid on the map. They lie in its margin, which is wider for that, so they cover nothing and move nothing. Leaves the way for what lies within */
+  border(x, y, w, h, R, b, ink) {
+    const g = this.g, way = i => { g.beginPath(); if (R > 1.5 && g.roundRect) g.roundRect(x + i, y + i, w - 2 * i, h - 2 * i, Math.max(0, R - i)); else g.rect(x + i, y + i, w - 2 * i, h - 2 * i); };
+    if (Math.min(w, h) < 8 * b) b = Math.min(w, h) / 8; way(0); g.fillStyle = ink; g.fill(); way(b); g.fillStyle = '#fff'; g.fill(); way(2 * b);
+  }
+  /** and its name stands white on a dark strip, as nothing else on the map does: that is seen even where the frame is as thin as a line and no name can be read */
+  strip(n, x, y, w, h, R, r, s, ink) { const g = this.g, low = Math.min(y + h, r.y + (n.head.m * .8 + n.head.h) * s); if (low <= y) return; const i = Math.min(w, h) < 24 ? 0 : Math.max(1.3, R * .3, Math.min(10, n.head.m * s * .3)); g.fillStyle = ink; g.fillRect(x + i, y + i, w - 2 * i, Math.max(1.5, low - y - i)); }
   /** marks that come from a library are cut off at the edge of what is theirs, whatever numbers they carry */
   within(x, y, w, h, f) { const g = this.g; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); try { f(); } finally { g.restore(); } }
   // the strip with the name, the kind and the sentence: part of the poster like everything else
@@ -244,8 +258,8 @@ export class NestingMap {
     if (at) this.within(r.x, r.y, m * s + at, n.head.h * s, () => paint(this, n.front.marks, r.x + m * s, y - p * .5, p / T, ink));
     if (p < 3) { g.fillStyle = this.tint(ink, .25); g.fillRect(l, y - p * .25, Math.min(a, w), p * .5); return; }
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = ink; this.write(a > w * 1.01 ? this.short(n.name, p, w, true) : n.name, l, y, p, true);
-    const k = Math.max(9, px * .4) * s, kind = String(n.kind || '').replace(/[_-]/g, ' '); if (k > 3 && kind && kind !== 'folder' && kind !== 'file' && kind !== 'thing' && a + this.long(kind, k) + k * 1.4 < w) { g.fillStyle = '#4a4a55'; this.write(kind, l + a + k, y + p * .12, k); }
-    if (rows) { const f = q * s; y += (px * .55 + q * .75) * s; if (f < 3) { g.fillStyle = this.tint(ink, .5); for (let i = 0; i < rows; i++) g.fillRect(l, y - f * .25 + i * f * 1.3, w * (i === rows - 1 ? .7 : .97), f * .5); return; } g.fillStyle = INK; const L = n.said?.k === n.says + rows ? n.said.L : (n.said = { k: n.says + rows, L: this.wrap(String(n.says).slice(0, 400), q, n.w / (n.g || 1) - 2 * m - at / s, rows) }).L; L.forEach((x, i) => this.write(x, l, y + i * f * 1.3, f)); }
+    const k = Math.max(9, px * .4) * s, word = String(n.kind || '').replace(/[_-]/g, ' '), kind = [['folder', 'file', 'thing'].includes(word) ? '' : word, n.sub && 'repository'].filter(Boolean).join(' · '); if (k > 3 && kind && a + this.long(kind, k) + k * 1.4 < w) { g.fillStyle = n.sub ? '#d5d5de' : '#4a4a55'; this.write(kind, l + a + k, y + p * .12, k); }
+    if (rows) { const f = q * s; y += (px * .55 + q * .75) * s; if (f < 3) { g.fillStyle = n.sub ? '#9a9aa6' : this.tint(ink, .5); for (let i = 0; i < rows; i++) g.fillRect(l, y - f * .25 + i * f * 1.3, w * (i === rows - 1 ? .7 : .97), f * .5); return; } g.fillStyle = n.sub ? '#fff' : INK; const L = n.said?.k === n.says + rows ? n.said.L : (n.said = { k: n.says + rows, L: this.wrap(String(n.says).slice(0, 400), q, n.w / (n.g || 1) - 2 * m - at / s, rows) }).L; L.forEach((x, i) => this.write(x, l, y + i * f * 1.3, f)); }
   }
   // its text, whole, in columns; from afar the rows are only strokes, as on a real poster
   words(n, r, s, ink) {

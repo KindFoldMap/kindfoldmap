@@ -42,7 +42,7 @@ export async function openSub(files, path) {
   catch (x) { return { ...files, subs: files.subs.map(s => s.path === path ? { ...s, why: x.message } : s) }; }
 }
 /** opens the first ones by itself, side by side. Each costs a question to GitHub, so not all of many; the others wait for a tap */
-export async function openSubs(files, { most = 4, say = () => { } } = {}) {
+export async function openSubs(files, { most = 8, say = () => { } } = {}) {
   if (files.owner || files.near) return files;             // a whole organisation: each one waits for its tap; near: openNear() has done it
   const L = (files.subs || []).filter(s => !s.open && !s.why).slice(0, most); if (!L.length) return files;
   say(L.length === 1 ? 'opening the repository inside it …' : `opening ${L.length} repositories inside it …`);

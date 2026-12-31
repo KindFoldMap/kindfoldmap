@@ -16,4 +16,9 @@ let seed = 7; const some = n => (seed = seed * 48271 % 2147483647) % n, S = ['*'
 for (let i = 0; i < 20000; i++) { const t = Array.from({ length: 1 + some(14) }, () => S[some(S.length)]).join(''); same(t, false, JSON.stringify(t)); same(t, true, JSON.stringify(t)); assert.equal(signs(parse(t)), t, JSON.stringify(t)); }
 // every text of this repository
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(f => /\.(md|toml)$/.test(f)); let n = 0; for (const f of files) if (fs.existsSync(f)) { same(fs.readFileSync(f, 'utf8'), f.endsWith('.toml'), f); n++; } assert.ok(n > 50, 'files ' + n);
+// a line made to hold the page up: many spaces, many signs
+const sp = ' '.repeat(59000); for (const [t, x] of [['# a' + sp + 'b'], ['# a ' + '#'.repeat(59000) + 'b'], ['# a' + ' #'.repeat(30000) + 'b'], ['a|b\n-' + sp + 'x|'], ['a|b\n' + sp + '-|'], ['a|b\n' + '-|'.repeat(30000) + 'x'], ['*' + ' *'.repeat(30000) + 'x'], ['a = """x"""\n'.repeat(15000), true]]) { const t1 = Date.now(); assert.equal(together(split(t, x)), t); assert.ok(Date.now() - t1 < 1500, 'slow: ' + t.slice(0, 9) + ' ' + (Date.now() - t1)); }
+assert.equal(split('# a #  ')[0].post, ' #  '); assert.equal(split('# #')[0].body, '#'); assert.equal(split('# a#')[0].body, 'a#');
+// a turning sign is written out wherever a word is shown, also in code
+assert.equal(see('`a\u202eb` [c\u2066](x) \u202e'), 'a⟨202E⟩b c⟨2066⟩ ⟨202E⟩');
 const long = 'word *a '.repeat(20000), t0 = Date.now(); same(long); same('['.repeat(3000)); same('`a'.repeat(5000)); assert.ok(Date.now() - t0 < 8000, 'slow: ' + (Date.now() - t0)); if (process.argv[2]) console.log('ms', Date.now() - t0);

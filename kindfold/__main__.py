@@ -112,10 +112,11 @@ def main(a):
         from .live import Trouble
         from .site import the_map
         if not os.path.isdir(a[2]): print(f'there is no folder {a[2]}', file=sys.stderr); return 2
-        try: n, k, (first, rest), shut, loose = the_map(a[1], a[2])
+        try: n, k, (first, rest), shut, loose, other = the_map(a[1], a[2])
         except Trouble as x: print(x, file=sys.stderr); return 1
         print(f'{os.path.join(a[1], "index.html")}: {k} files in {n} {"repository" if n == 1 else "repositories"}, {(first + rest) / 1e6:.1f} MB; the page itself {first / 1e6:.1f}')
         for p, why in shut: print(f'closed: {p} {why}', file=sys.stderr)
+        for p, named, taken in other: print(f'{p} stands at commit {taken[:7]}, and the repository around it names {named[:7]}: the page shows {taken[:7]}', file=sys.stderr)
         if loose: print(f'{loose} files are not committed as they lie in the folder: the page shows the committed ones', file=sys.stderr)
         return 0
     if a == ['new']: kinds(); return 0

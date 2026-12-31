@@ -180,6 +180,37 @@ def owner(top):
     except (OSError, subprocess.TimeoutExpired): return None
 
 
+def around(top):
+    """the repositories that this one is checked out in, the nearest first, as long as they have the same owner or say none: what lies beside them is beside this one, too"""
+    from .border import origin
+    own = origin(top).split('/')[0].lower()
+    while True:
+        up, _ = top_of(os.path.dirname(top))
+        if not own or not os.path.lexists(os.path.join(up, '.git')) or origin(up).split('/')[0].lower() not in ('', own): return
+        yield up; top = up
+
+
+def lies(top, path):
+    """where the library ../name/... of this repository is checked out: beside a repository around this one, or anywhere inside the outermost of them. What counts is which repository it is, as its own origin and .gitmodules say; None if it isn't here"""
+    from .border import modules, origin, same
+    own = origin(top)
+    if not own: return None
+    try: want, _, rest = beside(own, path)
+    except ValueError: return None
+    last = top; name = path.split('/')[1]
+    for up in around(top):
+        last, r = up, os.path.join(os.path.dirname(up), name)
+        if os.path.isdir(r) and same(origin(r) or want, want) and os.path.isdir(d := os.path.normpath(os.path.join(r, rest))): return d
+    todo = [last]
+    while todo:
+        at = todo.pop(0)
+        for p, repo in sorted(modules(at, origin(at)).items()):
+            r = os.path.join(at, p)
+            if not os.path.lexists(os.path.join(r, '.git')) or os.path.realpath(r) != os.path.join(os.path.realpath(at), p): continue
+            if same(repo, want) and same(origin(r) or want, want) and os.path.isdir(d := os.path.normpath(os.path.join(r, rest))): return d
+            todo.append(r)
+
+
 def named(url): m = re.search(r'github\.com[:/]([\w-]+/[\w.-]+?)(?:\.git)?/?$', url.strip(), re.A); return m and m[1]
 
 
@@ -204,15 +235,22 @@ def given(read):
     return d['uses'] if isinstance(d.get('uses'), dict) else {}, F
 
 
+def found(top, path):
+    """the folder of a library that this repository names by a path, or None; not through a symbolic link"""
+    real = os.path.normpath(os.path.join(top, path))
+    if path.startswith('../') and not os.path.isdir(real): real = lies(top, path) or real
+    if not os.path.isdir(real): return None
+    if os.path.realpath(real) != real: raise LookupError(f'{path} is a symbolic link, or lies behind one; links are not followed')
+    return real
+
+
 def raw(place, top, fetch=False, tried=None, origin=None):
     """the folder of a library, as a function: path in it → bytes, or None if nothing lies there. fetch: from GitHub if it isn't here yet; 'again': also when it is, and has no fixed version.
     top: the repository around the opened folder, or None if that one lies on another computer; origin: its owner/repository there"""
     repo, version, path = place; tried = {} if tried is None else tried
     if not repo:
-        real = os.path.normpath(os.path.join(top, path)) if top else ''
-        if top and os.path.isdir(real):
-            if os.path.realpath(real) != real: raise LookupError(f'{path} is a symbolic link, or lies behind one; links are not followed')
-            return lambda f: look(real, f)
+        real = found(top, path) if top else None
+        if real: return lambda f: look(real, f)
         O = path.startswith('../') and (owner(top) if top else origin)
         if not O: raise LookupError(f'there is no folder {path}')
         repo, version, path = beside(O, path)
