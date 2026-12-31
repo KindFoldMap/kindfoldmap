@@ -35,5 +35,5 @@ total = 100; assert.equal((await fromOwner('one')).says, '100 public repositorie
 await assert.rejects(fromOwner('nobody'), /knows no account "nobody"/); await assert.rejects(fromOwner('empty'), /no public repository/);
 globalThis.fetch = async () => J({}, 403, { 'x-ratelimit-remaining': '0' }); await assert.rejects(fromOwner('one'), /60 questions/);
 // pinned and opened lately like any other
-{ const M = new Map(), S = { getItem: k => M.get(k) ?? null, setItem: (k, v) => M.set(k, v) }; opened({ key: 'github:One', name: 'One', box: 'plan' }, S); assert.equal(lately(S)[0].key, 'github:One'); pin('github:One', 'All of ours', S); assert.equal(pins(S).at(-1).name, 'All of ours'); }
+{ const M = new Map(), S = { getItem: k => M.get(k) ?? null, setItem: (k, v) => M.set(k, v) }; opened({ key: 'github:One', name: 'One', box: 'plan' }, S); assert.equal(lately(S)[0].key, 'github:One'); pin({ key: 'github:One', name: 'All of ours' }, S); assert.equal(pins(S).at(-1).name, 'All of ours'); }
 console.log('ok');

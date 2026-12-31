@@ -23,6 +23,11 @@ talks_to = ["notice-who-is-speaking"]     # a link: the folder or file name of a
 - **Inside** = lies in its folder. Nesting is never written down a second time.
 - **Links** go across: one name, or a list of names. A name that stands twice in the tree is written with its parent, `parent/name`.
 - **A link can speak:** `{to = "oven", says = "if the dough is too wet"}` instead of the bare name. It can say more, if its form knows the fields: `{to = "adapter", says = "messages", over = "a socket"}`. And a link may stand inside a link: `keeps = "the-agreement"` in there says which agreement holds for *this* connection.
+- **A link can cross the border of a repository:** `"our-shared-world/room//door"` is the box `door` in the repository `our-shared-world/room`; behind the `//` stands a name as above, `parent/name` too, and with nothing behind it the whole repository is meant. `"../room//door"` is the same for the repository of the same owner beside this one: written so, a design in several repositories never names its owner.
+  ```toml
+  talks_to = [{ to = "../room//door", says = "somebody wants to come in" }]
+  ```
+  In a map that holds both, each as a git submodule, the line runs to the box itself. Opened alone, a project shows the other one at its edge as a dashed box. No version stands in the link: the outer repository says which commit is meant. `kindfold check` follows such a link into every repository that lies inside this one or beside it.
 - **The body in a technology** is any other file: `add.py` beside `add.toml` belongs to `add`; every other file belongs to the folder it lies in. It is shown as code, word by word.
 - **Long text** stands in `.md` files in the same folder. README.md comes first.
 - `order` sorts brothers; without it, by name.

@@ -3,10 +3,11 @@
 WHERE is a folder, host:path or ssh://host/path, or owner/repository on GitHub. Git and ssh are the ones of the person who calls it,
 so what they may read, the map can show, and no key ever comes near the page. It only looks: nothing of the folder is run, nothing in it is changed.
 The page talks to this program alone, on 127.0.0.1, and only who knows the word in the address gets an answer."""
-import collections, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socketserver, stat, subprocess, sys, tempfile, threading, time
+import collections, concurrent.futures, copy, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socketserver, stat, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlsplit
 from . import uses
+from .border import repo_at
 from .home import CLOSED
 from .read import HERE
 
@@ -16,6 +17,15 @@ MARK = b'kindfold-from-here\n'                      # a far shell may greet firs
 # git is told to start nothing: a repository can name programs of its own in its settings
 CALM = {'GIT_OPTIONAL_LOCKS': '0', 'GIT_NO_LAZY_FETCH': '1', 'GIT_ALLOW_PROTOCOL': 'none', 'GIT_TERMINAL_PROMPT': '0', 'LC_ALL': 'C'}
 SET = [('core.fsmonitor', 'false'), ('core.hooksPath', '/dev/null')]
+
+
+# why a repository inside the opened one stays a closed box; the page puts "it" before
+ABSENT = 'is another repository, and it is not fetched into this folder yet ("git submodule update --init" does it)'
+OUT = 'is another repository, and its .git lies outside this folder'
+LINK = 'is another repository, and it lies behind a symbolic link; links are not followed'
+ELSE = 'is another repository, and its .git takes its content from another place'
+HUB = 'is another repository, and only the outer one was fetched; the website opens it from GitHub'
+DOORS = {b'absent': ABSENT, b'out': OUT, b'link': LINK, b'else': ELSE}
 
 
 class Trouble(Exception): pass
@@ -33,6 +43,7 @@ def utf8(b):
 
 class Here:
     """a folder of this computer"""
+    also, border = (), None                               # also: where git finds the objects of the repositories inside; border: nothing outside this folder is ever read for one of them
     def __init__(self, where):
         self.where = os.path.realpath(where); self.top, self.gitdir = self.where, None; p = self.where
         while True:
@@ -45,7 +56,8 @@ class Here:
         self.name = os.path.basename(self.top) or 'folder'
 
     def close(self): pass
-    def env(self, more): return {**{k: v for k, v in os.environ.items() if not k.startswith('GIT_')}, **CALM, **settings(more)}
+    def env(self, more): return {**{k: v for k, v in os.environ.items() if not k.startswith('GIT_')}, **self.calm(more)}
+    def calm(self, more): return {**CALM, **settings(more), **({'GIT_ALTERNATE_OBJECT_DIRECTORIES': os.pathsep.join('"' + d.replace('\\', '\\\\').replace('"', '\\"') + '"' for d in self.also)} if self.also else {})}
     def line(self, args): return ['git', '--no-pager', '--git-dir', self.gitdir, *(() if self.bare else ('--work-tree', self.top)), *args]
     def begin(self, args, more=()): return subprocess.Popen(self.line(args), cwd=self.top, env=self.env(more), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     def git(self, *args, more=(), give=b'', may=(0,)):
@@ -87,6 +99,31 @@ class Here:
         with os.fdopen(f, 'rb') as o:
             if not stat.S_ISREG(os.fstat(f).st_mode): raise OSError
             return o.read(BIGGEST + 1)
+
+    def door(self, path):
+        """where the .git of the repository checked out at path lies, or a Trouble: it is not there, or something in it leads out of the opened folder"""
+        at, top = os.path.join(self.top, path), os.path.realpath(self.border or self.top); g = os.path.join(at, '.git')
+        if not self.plain(path + '/x'): raise Trouble(LINK)
+        if not os.path.lexists(g): raise Trouble(ABSENT)
+        if os.path.islink(g): raise Trouble(OUT)
+        if os.path.isfile(g):
+            with open(g, 'rb') as f: m = re.match(rb'gitdir: ([^\r\n]+)', f.read(4096))
+            if not m: raise Trouble(ABSENT)
+            g = os.path.join(at, os.fsdecode(m[1]))
+        g = os.path.realpath(g)
+        if g != top and not g.startswith(top.rstrip(os.sep) + os.sep): raise Trouble(OUT)
+        if not os.path.isdir(os.path.join(g, 'objects')): raise Trouble(ABSENT)
+        if any(os.path.lexists(os.path.join(g, x)) for x in ('commondir', 'objects/info/alternates')): raise Trouble(ELSE)
+        for d in ('', 'objects', 'objects/pack', 'objects/info'):
+            try:
+                with os.scandir(os.path.join(g, d)) as L:
+                    if any(e.is_symlink() for e in L): raise Trouble(ELSE)
+            except OSError: pass
+        return g
+
+    def inner(self, path, gitdir):
+        """the repository checked out at path, as a place of its own; the way to it is this one's"""
+        c = copy.copy(self); c.border = self.border or self.top; c.top = c.where = f'{self.top}/{path}'; c.gitdir, c.bare, c.start, c.name, c.also = gitdir, False, '', path.rpartition('/')[2], (); c.close = lambda: None; return c
 
     def walk(self):
         """without git: [(path as bytes, size, stamp)], and the closed folders"""
@@ -144,7 +181,7 @@ if [ -e "$p/.git" ]; then printf 'git\\0%s\\0%s\\0' "$p" "$w"; elif [ -e HEAD ] 
         if o.returncode not in may: raise Trouble(says.get(o.returncode) or (f'the connection to {self.host} is lost' if o.returncode == 255 else o.stderr.decode('utf8', 'replace').strip()[:600] or f'ended with {o.returncode}'))
         return o.stdout.partition(MARK)[2]
 
-    def call(self, args, more): return ' '.join(['unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_CONFIG_PARAMETERS;', 'cd', shlex.quote(self.top), '&&', 'exec env', *(shlex.quote(f'{k}={v}') for k, v in {**CALM, **settings(more)}.items()), *map(shlex.quote, self.line(args))])
+    def call(self, args, more): return ' '.join(['unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_CONFIG_PARAMETERS;', 'cd', shlex.quote(self.top), '&&', 'exec env', *(shlex.quote(f'{k}={v}') for k, v in self.calm(more).items()), *map(shlex.quote, self.line(args))])
     def begin(self, args, more=()):
         p = subprocess.Popen([*self.ssh, '--', self.host, 'exec sh -c ' + shlex.quote(f'echo {MARK.decode().strip()}; ' + self.call(args, more))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         for line in p.stdout:
@@ -172,6 +209,25 @@ if [ -e "$p/.git" ]; then printf 'git\\0%s\\0%s\\0' "$p" "$w"; elif [ -e HEAD ] 
 
     def bytes(self, path):
         q = shlex.quote(path); return self.sh(f'cd {shlex.quote(self.top)} && {{ {self.WAY}k {q} && [ ! -h ./{q} ] && [ -f ./{q} ] || exit 7; }} && head -c {BIGGEST + 1} ./{q}', {7: 'is not there'})
+
+    def door(self, path):
+        q = shlex.quote(path)
+        o = self.sh(f'''cd {shlex.quote(self.top)} || exit 1
+{self.WAY}no() {{ printf '%s\\0' "$1"; exit 0; }}
+k {q}/x || no link
+cd ./{q} 2>/dev/null || no absent
+[ -h .git ] && no out
+if [ -f .git ]; then g=$(sed -n '1s/^gitdir: //p' .git | tr -d '\\r'); else g=.git; fi
+case $g in '') no absent;; /*) ;; *) g=./$g;; esac
+cd "$g" 2>/dev/null && [ -d objects ] || no absent
+printf 'git\\0%s\\0' "$(pwd -P)"
+for x in commondir objects/info/alternates; do if [ -e "$x" ] || [ -h "$x" ]; then no else; fi; done
+[ -z "$(find . objects objects/pack objects/info -maxdepth 1 -type l 2>/dev/null | head -n 1)" ] || no else''').split(b'\0')
+        if o[0] != b'git': raise Trouble(DOORS.get(o[0], ABSENT))
+        g, top = utf8(o[1]), (self.border or self.top).rstrip('/')
+        if g is None or not g.startswith(top + '/'): raise Trouble(OUT)
+        if o[2]: raise Trouble(ELSE)
+        return g
 
     def walk(self):
         shut = ' -o '.join(f'-name {x}' for x in ['.git', *CLOSED])
@@ -218,6 +274,16 @@ class Texts:
     """committed texts, through one git that stays open; many can ask at once, the answers come in the same order"""
     def __init__(self, at): self.at, self.p, self.lock, self.line = at, None, threading.Lock(), []
 
+    def add(self, gitdir):
+        """the objects of a repository inside, too: a text is asked for by what is in it, so one git serves them all"""
+        with self.lock:
+            d = gitdir + '/objects'
+            if d in self.at.also: return
+            self.at.also = (*self.at.also, d); p, self.p = self.p, None
+            if p:
+                try: p.stdin.close()                       # what was asked is still answered; then it ends
+                except OSError: pass
+
     def get(self, oid):
         box = {'done': threading.Event()}
         with self.lock:
@@ -235,31 +301,34 @@ class Texts:
                 w = head.split(); b = p.stdout.read(int(w[2]) + 1)[:-1] if len(w) == 3 and w[1] == b'blob' else None
                 x = line.pop(0); x['bytes'] = b; x['done'].set()
         except (OSError, ValueError, IndexError): pass
-        p.alive = False; p.stdout.close()
+        p.alive = False; p.stdout.close(); p.wait()
         with self.lock:
             for x in line: x['done'].set()
 
     def close(self):
-        if self.p: self.p.kill(); self.p.wait(); self.p.stdin.close()
+        if self.p:
+            self.p.kill(); self.p.wait()
+            try: self.p.stdin.close()
+            except OSError: pass
 
 
 class Live:
     """what the page sees: the committed state, and what lies differently in the folder. rev goes up with every change"""
-    def __init__(self, at): self.fetching = threading.Lock(); self.at, self.texts, self.lock, self.rev, self.key, self.kept, self.sums, self.world, self.seen, self.took = at, Texts(at), threading.Lock(), 0, None, {}, {}, None, 0, 0
+    def __init__(self, at, texts=None): self.fetching = threading.Lock(); self.inside, self.origin = {}, None; self.at, self.texts, self.lock, self.rev, self.key, self.kept, self.sums, self.world, self.seen, self.took = at, texts or Texts(at), threading.Lock(), 0, None, {}, {}, None, 0, 0
 
     def tree(self, commit):
         if commit not in self.kept:
-            files, links, wrong = {}, set(), []
+            files, links, wrong, subs = {}, set(), [], {}
             for row in self.at.git('ls-tree', '-r', '-z', '-l', '--full-tree', commit).split(b'\0') if commit else ():
                 if not row: continue
                 head, _, b = row.partition(b'\t'); mode, kind, oid, size = head.decode().split(); p = utf8(b)
                 if p is None: wrong.append([b.decode('utf8', 'replace'), 'has a name that is not UTF-8'])
-                elif kind == 'commit': links.add(p); wrong.append([p, 'is another repository inside this one; it is not opened'])
+                elif kind == 'commit': links.add(p); subs[p] = oid
                 elif mode == '120000': links.add(p); wrong.append([p, 'is a symbolic link; links are not followed'])
                 elif len(files) < MOST: files[p] = (oid, int(size) if size.isdigit() else 0, mode)
                 else: links.add(p)
             while len(self.kept) > 3: del self.kept[next(iter(self.kept))]
-            self.kept[commit] = files, links, wrong
+            self.kept[commit] = files, links, wrong, subs
         return self.kept[commit]
 
     def touched(self):
@@ -273,6 +342,33 @@ class Live:
             if r[:1] == b'2': next(rows)
         return dict.fromkeys(out)
 
+    def repositories(self, subs, has_list):
+        """the repositories inside this one: [{path, id: the commit named here, world: as of its own folder, or why: it stays closed}], and what is to be said about them. The checked-out state counts, as for every other file"""
+        a, wrong, ids = self.at, [], dict(subs)
+        if has_list and not a.bare:                            # one that was added, but is not committed yet
+            for row in a.git('ls-files', '--stage', '-z').split(b'\0'):
+                h, _, b = row.partition(b'\t'); p = utf8(b)
+                if h.startswith(b'160000') and p and p not in ids: ids[p] = h.split()[1].decode(); wrong.append([p, 'is another repository, and that it belongs in here is not committed yet'])
+        def look(p):
+            if a.bare: return HUB
+            try:
+                g = a.door(p); v = self.inside.get(p)
+                if not isinstance(v, Live) or v.at.gitdir != g: v = Live(a.inner(p, g), self.texts); self.texts.add(g)
+                v.scan(); return v
+            except (Trouble, OSError) as x: return str(x) if str(x).startswith('is ') else f'is another repository, and git can’t read it: {x}'
+        with concurrent.futures.ThreadPoolExecutor(4 if isinstance(a, Far) else 8) as pool: self.inside = dict(zip(sorted(ids), pool.map(look, sorted(ids))))
+        out = []
+        for p, v in self.inside.items():
+            if not isinstance(v, Live): out.append({'path': p, 'id': ids[p], 'why': v}); continue
+            out.append({'path': p, 'id': ids[p], 'world': v.world})
+            if v.world['commit'] != ids[p]: wrong.append([p, f'stands at another commit ({v.world["commit"][:7]}) than the one named here ({ids[p][:7]}); the map shows what lies in the folder'])
+        return out, wrong
+
+    def within(self, way):
+        """the repository at this way inside, or this one itself"""
+        if not way: return self
+        return next((w for p, v in self.inside.items() if isinstance(v, Live) and (way + '/').startswith(p + '/') and (w := v.within(way[len(p) + 1:]))), None)
+
     def sum(self, path, seen, oid):
         k = path, seen, len(oid)
         if k not in self.sums:
@@ -283,17 +379,19 @@ class Live:
         return self.sums[k]
 
     def scan(self):
-        a, wrong, was = self.at, [], time.monotonic()
+        a, wrong, was, subs = self.at, [], time.monotonic(), []
+        if self.origin is None: self.origin = repo_at(a.git('config', '--get', 'remote.origin.url', may=(0, 1)).decode('utf8', 'replace').strip()) if a.gitdir else ''
         if not a.gitdir:
             L, shut = a.walk(); key = tuple(L); commit, changed = '', []
             files = {utf8(p): ('', n, '') for p, n, _ in L if utf8(p) is not None}; wrong += [[p.decode('utf8', 'replace'), 'has a name that is not UTF-8'] for p, _, _ in L if utf8(p) is None]; cut = len(L) >= MOST
         else:
-            shut = []; commit = a.git('rev-parse', '--verify', '--quiet', 'HEAD^{commit}', may=(0, 1)).decode().strip(); files, links, w = self.tree(commit); wrong += w; cut = len(files) >= MOST; paths = []
+            shut = []; commit = a.git('rev-parse', '--verify', '--quiet', 'HEAD^{commit}', may=(0, 1)).decode().strip(); files, links, w, ids = self.tree(commit); wrong += w; cut = len(files) >= MOST; paths = []
             for b in () if a.bare else self.touched():
                 p = utf8(b)
                 if p is None: wrong.append([b.decode('utf8', 'replace'), 'has a name that is not UTF-8'])
                 elif p.endswith('/'): wrong.append([p[:-1], 'is another repository inside this one; it is not opened'])
                 elif p not in links: paths.append(p)
+            if ids or '.gitmodules' in files or '.gitmodules' in paths: subs, w = self.repositories(ids, not commit or '.gitmodules' in files or '.gitmodules' in paths); wrong += w; new = {s['path'] for s in subs}; paths = [p for p in paths if p not in new]
             if len(paths) > MOST: paths = paths[:MOST]; cut = True
             now = a.look(paths); wrong += [[p, 'is a symbolic link; links are not followed'] for p in paths if now[p] == 'link']
             there = {p: s for p, s in now.items() if s and s != 'link'}; gone = [p for p in paths if p in files and p not in there]; by = {}
@@ -307,10 +405,10 @@ class Live:
                     same = by.get(s[0]) if s[0] else None; h = same and self.sum(p, s, files[same[0]][0]); f = next((g for g in sorted(same or (), key=lambda g: g.rpartition('/')[2] != p.rpartition('/')[2]) if files[g][0] == h), None)
                     if f: same.remove(f); gone.remove(f)
                     changed.append({'path': p, 'how': 'moved', 'from': f, 'size': s[0]} if f else {'path': p, 'how': 'new', 'size': s[0]})
-            changed += [{'path': p, 'how': 'gone'} for p in gone]; changed.sort(key=lambda c: c['path']); key = commit, tuple(now.items()), json.dumps([changed, wrong])
+            changed += [{'path': p, 'how': 'gone'} for p in gone]; changed.sort(key=lambda c: c['path']); key = commit, tuple(now.items()), json.dumps([changed, wrong, [[s['path'], s['id'], s.get('why') or s['world']['rev']] for s in subs]])
         if key != self.key:
             self.key = key; self.rev += 1; self.known = {*files, *(c['path'] for c in changed)} - {c['path'] for c in changed if c['how'] == 'gone'} - {c.get('from') for c in changed}
-            self.world = {'name': a.name, 'at': f'github:{a.repo}@{commit}' if isinstance(a, Hub) and commit else 'folder:' + a.name, 'start': a.start, 'commit': commit, 'cut': cut, 'rev': self.rev, 'changed': changed, 'wrong': wrong, 'left': shut,
+            self.world = {'name': a.name, 'at': f'github:{a.repo}@{commit}' if isinstance(a, Hub) and commit else 'folder:' + a.name, 'origin': self.origin, 'start': a.start, 'commit': commit, 'subs': subs, 'cut': cut, 'rev': self.rev, 'changed': changed, 'wrong': wrong, 'left': shut,
                           'list': [{'path': p, 'size': n, **({'mode': m, 'id': o} if m else {})} for p, (o, n, m) in files.items()]}
         self.seen = time.monotonic(); self.took = self.seen - was
 
@@ -324,8 +422,9 @@ class Live:
         while (w := self.fresh(.9))['rev'] == rev and time.monotonic() < end: time.sleep(max(.3, min(3 * self.took, 10)))
         return w['rev']
 
-    def library(self, name):
+    def library(self, name, way=''):
         """a library that lies outside the opened repository: (200, its list and its forms) or (404, why not)"""
+        if way: v = self.within(way); return v.library(name) if v else (404, 'is not there')
         a, far = self.at, type(self.at) is not Here
         try: to = uses.step(('', '', ''), name)
         except ValueError as x: return 400, str(x)
@@ -337,8 +436,9 @@ class Live:
             except LookupError as x: return 404, x.args[0]
         return 200, json.dumps({'uses': L, 'forms': F}, ensure_ascii=False, default=str), 'application/json'
 
-    def text(self, path, side, commit, rev):
-        """(200, bytes) or (what is wrong, why)"""
+    def text(self, path, side, commit, rev, way=''):
+        """(200, bytes) or (what is wrong, why). way: of the repository inside that is meant"""
+        if way: v = self.within(way); return v.text(path, side, commit, rev) if v else (409, 'the repository in here is no longer open')
         w = self.world
         if side == 'committed' and self.at.gitdir:
             if commit not in self.kept: return 409, 'the folder has moved on to another commit'
@@ -357,6 +457,13 @@ class Live:
             if self.at.gitdir and type(self.at) is Here and self.at.git('hash-object', '--stdin', '--path', path, more=self.calm, give=b).decode().strip() == kind(b'blob %d\0' % len(n) + n).hexdigest(): b = n
             elif isinstance(self.at, Far) and self.at.git('hash-object', '--path', path, '--', path, more=self.calm).decode().strip() == kind(b'blob %d\0' % len(n) + n).hexdigest(): b = n
         return 200, b
+
+
+def every(w, at=''):
+    """[(way, its world)] of all repositories in it, itself first"""
+    yield at, w
+    for s in w['subs']:
+        if 'world' in s: yield from every(s['world'], at + '/' * bool(at) + s['path'])
 
 
 TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json'}
@@ -398,8 +505,8 @@ class Answer(BaseHTTPRequestHandler):
             if u.path == '/live/changes': return self.give(200, json.dumps({'rev': s.live.wait(int(q['rev']) if q.get('rev', '').isdecimal() else -1)}), 'application/json')
             if u.path == '/live/text':
                 if not s.live.world: s.live.fresh()
-                return self.give(*s.live.text(q.get('path', ''), q.get('side', 'committed'), q.get('commit', ''), q.get('rev', '')))
-            if u.path == '/live/library': return self.give(*s.live.library(q.get('at', '')))
+                return self.give(*s.live.text(q.get('path', ''), q.get('side', 'committed'), q.get('commit', ''), q.get('rev', ''), q.get('in', '')))
+            if u.path == '/live/library': return self.give(*s.live.library(q.get('at', ''), q.get('in', '')))
             self.give(404, 'is not there')
         except Trouble as x: self.give(502, str(x))
 
@@ -415,7 +522,9 @@ def go(where, browser=True, port=0):
         try: s = Server(live, port)
         except OSError as x: raise Trouble(f'port {port} can\'t be used: {x.strerror}') from None
         with s:
-            print(f'{w["name"]}: {len(w["list"])} files, {len(w["changed"])} not committed\n{s.address}\nThis address is only for you, on this computer. Ctrl+C ends it.', flush=True)
+            L = [x for _, x in every(w)]; shut = [s['path'] for x in L for s in x['subs'] if 'why' in s]
+            if len(L) > 1 or shut: print(f'{len(L) - 1} repositories inside' + (f'; closed: {", ".join(shut)}' if shut else ''))
+            print(f'{w["name"]}: {sum(len(x["list"]) for x in L)} files, {sum(len(x["changed"]) for x in L)} not committed\n{s.address}\nThis address is only for you, on this computer. Ctrl+C ends it.', flush=True)
             if browser:                                        # with a word that works once: other people on this computer can read how a program was called
                 import webbrowser
                 threading.Thread(target=webbrowser.open, args=(f'http://{s.host}/go/{s.once}',), daemon=True).start()

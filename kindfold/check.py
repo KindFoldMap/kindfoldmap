@@ -1,8 +1,8 @@
 """Says every broken promise: what a form asks for and a concept does not keep, with the file and the field."""
 import difflib, os, re
-from . import home
+from . import border, home
 from .home import HOME, plain_file
-from .read import listed, toml
+from .read import listed, load, toml
 from .uses import NAME, near
 
 SHOWS = ('text', 'list', 'count', 'pairs', 'files', 'table', 'bars', 'code', 'hidden')
@@ -72,7 +72,7 @@ def lying(w):
 def libraries(w):
     """a folder with forms/ in it can be a library: what its about.toml gives has to lie there, and what lies there can be given"""
     for c in w.all():
-        if c.found or c.path.endswith('.toml'): continue
+        if c.found or c.repo is not None or c.path.endswith('.toml'): continue
         f = file_of(c); has = home.forms(os.path.join(w.folder, c.path)); g = c.data.get('gives')
         if isinstance(c.data.get('uses'), dict) and c.up is not None and not has: yield f, 'uses', 'counts only in the first about.toml, and in that of a library', REMARK
         if not has or not isinstance(g, list): continue
@@ -85,6 +85,7 @@ def libraries(w):
 
 def concepts(w):
     for c in w.all():
+        if c.repo is not None: continue                     # another repository: check it by itself
         f, k = file_of(c), w.kinds.get(c.kind)
         if c.up is not None and not c.file and not c.found: continue                       # a folder on the way to a hidden description says nothing, and need not
         if k is None:
@@ -124,8 +125,39 @@ def concepts(w):
                 for y in x if isinstance(x, dict) else ():
                     if y not in ('to', 'says', *l.get('fields', {}), *w.links): yield f, f'{n}.{y}', f'the form {n} knows no such field{near(y, [*l.get("fields", {}), *w.links])}', REMARK
         for n, l, x, z, _ in w.ends(c):
+            if z is not None and z.repo is not None: continue                             # see across()
+            if z is None and '//' in x and not w.outside(x): yield f, n, f'"{x}" is no name: write owner/repository//name, or ../repository//name, without a version'; continue
             if z is None: yield f, n, f'"{x}" stands more than once; write parent/{x}' if several(w, x, c) else f'nothing is called "{x}"{near(x, w.by)}'
             elif not w.is_a(z.kind, l.get('to')): yield f, n, f'"{x}" is {a(z.kind)}; {n} may point only at {", ".join(l["to"])}'
+
+
+def across(w):
+    """the links that leave the repository, in here and in each repository inside: tested where the other one is on this computer, in here or beside it"""
+    seen = {}                                               # where a repository lies → (which one it is, as it is read by itself)
+    def inside(w, at):
+        for c in w.all():
+            if c.dir and os.path.realpath(c.dir) not in seen:
+                try: o = load(c.dir, w.fetch)
+                except OSError: continue
+                seen[os.path.realpath(c.dir)] = c.repo, o, f'{at}{c.path}/'; inside(o, f'{at}{c.path}/')
+    seen[os.path.realpath(w.folder)] = w.repo if w.modules or any(c.repo is not None for c in w.all()) else '', w, ''; inside(w, '')
+    def lies(repo):
+        for r, o, _ in seen.values():
+            if border.same(r, repo): return o
+        q = os.path.join(os.path.dirname(w.top), repo.split('/')[1])
+        if home.plain_folder(q) and os.path.lexists(os.path.join(q, '.git')) and border.same(border.origin(q), repo): o = load(q, w.fetch); seen[os.path.realpath(q)] = repo, o, None; return o
+    away = {}
+    for own, o, at in list(seen.values()):
+        for c in o.all():
+            if c.repo is not None: continue
+            for n, _, x, z, _ in o.ends(c):
+                if z is None or z.repo is None: continue
+                repo, name = o.outside(x); there = lies(repo); f = at + file_of(c)
+                if there is None: away.setdefault(repo, (f, n, x)); continue
+                if not name: continue
+                *up, key = name.split('/'); L = [k for k in there.by.get(key, []) if there._under(k, up)]
+                if len(L) != 1: yield f, n, f'"{x}" stands more than once in {repo}; write parent/{key} behind the //' if L else f'nothing in {repo} is called "{name}"{near(name, there.by)}'
+    for repo, (f, n, x) in away.items(): yield f, n, f'"{x}" leads into {repo}, which is not on this computer beside or inside this one, so nobody looked whether it is there', REMARK
 
 
 def forms(w):
@@ -179,6 +211,7 @@ def lost(w):
     here = {c.path for c in w.all() if not c.found}; named = {p for p, _ in w.wrong}
     for p, dirs, files in os.walk(w.folder):
         rel = os.path.relpath(p, w.folder); rel = '' if rel == '.' else rel
+        if rel and (rel.replace(os.sep, '/') in w.modules or os.path.lexists(os.path.join(p, '.git'))): dirs[:] = []; continue      # another repository
         dirs[:] = sorted(d for d in dirs if not d.startswith('.') and not (rel == '' and d == 'forms'))
         if rel not in here and not home.speaks(w.folder) and home.hidden(p): yield os.path.join(rel, HOME), '', 'is not in the picture: the first folder has no about.toml, open or hidden'
         for f in sorted(files):
@@ -204,6 +237,6 @@ def check(w):
     bad, remarks = [], []
     for L, M in ((w.wrong, bad), (w.remarks, remarks)):
         for p, x in L: M.append((os.path.relpath(p, w.folder) if os.path.abspath(p).startswith(os.path.abspath(w.folder) + os.sep) else p, '', x))
-    for part in (forms, templates, libraries, concepts, lost):
+    for part in (forms, templates, libraries, concepts, across, lost):
         for f, field, what, *soft in part(w): (remarks if soft else bad).append((f, field, what))
     return bad, remarks

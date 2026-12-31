@@ -1,6 +1,6 @@
 is = "part"
 name = "Open"
-promise = "the map of a folder, here or over ssh, with everything not committed yet standing on it as proposed; it follows every change, and changes nothing"
+promise = "the map of a folder, here or over ssh, with everything not committed yet standing on it as proposed; it follows every change, and changes nothing; the repositories checked out inside come along, and nothing that leads out of the folder does"
 takes = "where: str"
 calls = "place"
 talks_to = [{ to = "read", says = "where the map lies" }]

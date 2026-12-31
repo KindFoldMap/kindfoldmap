@@ -77,6 +77,50 @@ class Live(Repo):
         self.assertEqual(([(x['path'], x['size']) for x in w['list']], w['changed']), ([('x/y', 1)], [])); self.assertEqual(v.text('x/y', 'committed', '', ''), (200, b'y')); self.assertEqual(v.text('l', 'committed', '', '')[0], 404)
         self.put('x/y', 'yy', p); self.assertGreater(v.wait(w['rev']), w['rev'])
 
+    def nest(self):
+        """a folder with part and side in it, and code in part, all checked out as git does it"""
+        def git(at, *a): return subprocess.run([GIT, '-C', at, '-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'protocol.file.allow=always', *a], check=True, capture_output=True, text=True, env={**os.environ, 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_SYSTEM': '/dev/null'}).stdout.strip()
+        for n, subs in (('code', ()), ('side', ()), ('part', ('code',)), ('mega', ('part', 'side'))):
+            d = f'{self.t}/our/{n}'; self.put('a.md', f'the {n}\n', d); git(d, 'init', '-q')
+            for x in subs: git(d, 'submodule', '--quiet', 'add', f'{self.t}/our/{x}', f'in/{x}')
+            git(d, 'add', '-A'); git(d, 'commit', '-qm', 'x')
+        git(self.t, 'clone', '-q', '--recurse-submodules', self.t + '/our/mega', self.t + '/whole'); return self.t + '/whole', git
+    def ways(self, w): return {p: x for p, x in live.every(w)}
+    def why(self, w): return {p + '/' * bool(p) + s['path']: s['why'] for p, x in live.every(w) for s in x['subs'] if 'why' in s}
+
+    def test_repositories_inside(self):
+        f, git = self.nest(); v = self.open(f); w = v.fresh(); W = self.ways(w); self.assertEqual((sorted(W), self.why(w), w['wrong'], w['changed']), (['', 'in/part', 'in/part/in/code', 'in/side'], {}, [], []))
+        for p in W: self.assertEqual(v.text('a.md', 'committed', W[p]['commit'], '', p), (200, f'the {p[p.rfind("/") + 1:] or "mega"}\n'.encode())); self.assertEqual(W[p]['commit'], git(f + '/' + p, 'rev-parse', 'HEAD'))
+        self.assertEqual((W['in/part']['origin'], W['in/part']['at']), ('our/part', 'folder:part')); self.assertNotIn(self.t, json.dumps(w))
+        # what changes in one of them is its own, at every depth, and the page hears of it
+        self.put('in/part/in/code/a.md', 'other\n', f); self.put('in/side/new.md', 'n', f); n = v.wait(w['rev']); self.assertGreater(n, w['rev']); w = v.fresh(); W = self.ways(w)
+        self.assertEqual({p: self.how(x) for p, x in W.items()}, {'': {}, 'in/part': {}, 'in/part/in/code': {'a.md': 'changed'}, 'in/side': {'new.md': 'new'}})
+        self.assertEqual(v.text('a.md', 'now', '', str(W['in/part/in/code']['rev']), 'in/part/in/code'), (200, b'other\n')); self.assertEqual(v.text('a.md', 'committed', W['in/part/in/code']['commit'], '', 'in/part/in/code'), (200, b'the code\n'))
+        # committed in there, and not yet in the outer one
+        git(f + '/in/side', 'add', '-A'); git(f + '/in/side', 'commit', '-qm', 'y'); self.assertGreater(v.wait(w['rev']), w['rev']); w = v.fresh(); self.assertIn('another commit', dict(w['wrong'])['in/side']); self.assertEqual(len(self.ways(w)['in/side']['list']), 2)
+        # added and not committed; not fetched
+        git(f, 'submodule', '--quiet', 'add', self.t + '/our/code', 'late'); git(f, 'submodule', '--quiet', 'deinit', '-f', 'in/part'); w = self.open(f).fresh()
+        self.assertEqual(sorted(self.ways(w)), ['', 'in/side', 'late']); self.assertIn('not committed yet', dict(w['wrong'])['late']); self.assertIn('git submodule update', self.why(w)['in/part']); self.assertEqual(self.how(w), {'.gitmodules': 'changed'})
+
+    def test_no_repository_inside_leads_out(self):
+        f, git = self.nest(); out = self.t + '/private'; self.put('secret.md', 'SECRET\n', out); git(out, 'init', '-q'); git(out, 'add', '-A'); git(out, 'commit', '-qm', 'x'); g = f + '/in/side/.git'; own = open(g).read(); real = f + '/.git/modules/in/side'
+        def closed(says):
+            w = self.open(f).fresh(); self.assertRegex(self.why(w).get('in/side', 'it is open'), says); self.assertNotIn('in/side', self.ways(w)); self.assertNotIn('SECRET', json.dumps(w)); self.assertNotIn('secret', json.dumps(w))
+        for to in (out + '/.git', '../../../private/.git', '../../../../../../../../../../' + out + '/.git'): self.put('in/side/.git', f'gitdir: {to}\n', f); closed('outside this folder')
+        os.symlink(out + '/.git', f + '/.git/door'); self.put('in/side/.git', 'gitdir: ../../.git/door\n', f); closed('outside this folder')
+        os.remove(g); os.symlink(out + '/.git', g); closed('outside this folder'); os.remove(g); self.put('in/side/.git', 'gitdir: $(touch ran)\n', f); closed('not fetched'); self.put('in/side/.git', own, f)
+        self.assertEqual(self.why(self.open(f).fresh()), {})
+        self.put('objects/info/alternates', out + '/.git/objects\n', real); closed('from another place'); os.remove(real + '/objects/info/alternates')
+        self.put('commondir', out + '/.git\n', real); closed('from another place'); os.remove(real + '/commondir')
+        os.rename(real + '/objects', real + '/kept'); os.symlink(out + '/.git/objects', real + '/objects'); closed('from another place'); os.remove(real + '/objects'); os.rename(real + '/kept', real + '/objects')
+        git(real, 'config', 'core.worktree', out); v = self.open(f); w = v.fresh(); self.assertEqual([x['path'] for x in self.ways(w)['in/side']['list']], ['a.md']); self.assertEqual(self.ways(w)['in/side']['changed'], [])      # where it says its files lie counts for nothing
+        os.symlink(out, f + '/in/side/way'); self.put('in/side/x.md', 'x', f); w = v.fresh(9) and v.scan() or v.world; r = str(self.ways(w)['in/side']['rev'])
+        for p in ('way/secret.md', '../../../private/secret.md', '.git', '../side/a.md', 'way'): self.assertEqual(v.text(p, 'now', '', r, 'in/side')[0], 404, p)
+        for p in ('in', '..', '../private', 'in/side/way', 'in/none'): self.assertEqual(v.text('secret.md', 'now', '', r, p)[0], 409, p)
+        shutil.rmtree(f + '/in/side'); os.symlink(out, f + '/in/side'); closed('symbolic link')
+        # a repository opened by itself, whose .git lies in the outer one: the innermost would lead out of it
+        w = self.open(f + '/in/part').fresh(); self.assertIn('outside this folder', self.why(w)['in/code'])
+
 
     @unittest.skipUnless(NODE, 'no Node here')
     def test_what_the_page_gets(self):

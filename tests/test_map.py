@@ -66,6 +66,10 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/side.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_a_text_that_nobody_touched_stays_letter_by_letter(self):
+        o = subprocess.run([NODE, 'tests/prose.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_only_what_is_ticked_goes_along(self):
         o = subprocess.run([NODE, 'tests/pick.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
@@ -84,6 +88,10 @@ class Map(unittest.TestCase):
     @unittest.skipUnless(NODE, 'no Node here')
     def test_versions_and_repositories_inside(self):
         o = subprocess.run([NODE, 'tests/versions.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_repositories_that_lie_here(self):
+        o = subprocess.run([NODE, 'tests/inside.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
     def test_a_whole_organisation(self):

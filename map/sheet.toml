@@ -1,0 +1,5 @@
+is = "part"
+name = "The sheet"
+promise = "shows a text as one reads it and lets one write in the same place, in either writing direction"
+talks_to = [{ to = "prose", says = "which signs stand around these words?" }]
+order = 13.6

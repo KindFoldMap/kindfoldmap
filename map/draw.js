@@ -7,6 +7,7 @@ import { pictured } from './picture.js';
 import { facts, factsKey, loose, seenBy, paint } from './shapes.js';
 import { drawn } from './door.js';
 import { Strands } from './strands.js';
+import { theirs } from './subs.js';
 const FONT = 'system-ui,-apple-system,"Segoe UI",sans-serif', MONO = 'ui-monospace,Menlo,Consolas,monospace', INK = '#16161a';
 const HUES = ['#1f5fbf', '#0b6b3a', '#a63a00', '#6b2fa0', '#8a5a10', '#0a6f86', '#a3195b', '#4a5a12', '#55555f', '#b3261e'];
 const MARK = { add: '#0b6b3a', edit: '#c77700', remove: '#b3261e', move: '#6b2fa0', note: '#1f5fbf' };
@@ -21,7 +22,7 @@ export class NestingMap {
   }
 
   // ---- where things lie: each box has its place (X, Y, w, h) and the scale of what is in it (z) on the poster, once and for all
-  show(world) { this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.strands.other(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); this.whole(false); }
+  show(world) { this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.strands.other(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); if (theirs(world.files).length) this.marks([]); this.whole(false); }
   // the same folder read anew: one stays where one was, on the same box at the same size, as long as that box is still there
   swap(world) {
     if (!this.world || this.untouched) { const h = this.here; this.show(world); this.here = h && world.nodes.find(n => n.path === h.path) || null; return; }
@@ -67,8 +68,8 @@ export class NestingMap {
   // the size of a box: its strip, its text in columns, and the boxes inside it as they lie
   big(n, like = 1.3) {
     let R = this.text(n), z = 1; const col = this.col(n); const code = n.dir === undefined && !n.concept && n.kids.length; if (R > 1600) { z = Math.sqrt(1600 / R); }        // a very long text stands there whole, in smaller signs
-    let A = null, K = n.kids; const held = n.held = new Set(); n.fig = n.front = null;       // the figure stands first, everything else below it
-    if (n.shape?.code) { n.rows = undefined; for (const k of n.kids) this.big(k); const I = n.kids.filter(k => k.concept && !k.ghost), box = seenBy(n, I), key = n.shape.code + '\n' + JSON.stringify(box), f = this.figures?.get(key); if (!f) this.asks.set(key, { n, shape: n.shape, box }); else if (!f.bad) { A = f.w && f.h ? f : null; n.front = f.front; for (const p of f.inside) { const k = I[p.i]; held.add(k); k.rx = p.x; k.ry = p.y; k.w = p.w; k.h = p.h; if (p.head) k.head = { ...k.head, h: p.head.h, line: p.head.marks, m: k.more ? k.head.m : 0 }; } K = n.kids.filter(k => !held.has(k)); } n.plain = !!f?.bad; }
+    let A = null, K = n.kids.filter(k => !k.border), E = n.kids.filter(k => k.border); const held = n.held = new Set(); n.fig = n.front = null;       // the figure stands first, everything else below it
+    if (n.shape?.code) { n.rows = undefined; for (const k of n.kids) this.big(k); const I = n.kids.filter(k => k.concept && !k.ghost), box = seenBy(n, I), key = n.shape.code + '\n' + JSON.stringify(box), f = this.figures?.get(key); if (!f) this.asks.set(key, { n, shape: n.shape, box }); else if (!f.bad) { A = f.w && f.h ? f : null; n.front = f.front; for (const p of f.inside) { const k = I[p.i]; held.add(k); k.rx = p.x; k.ry = p.y; k.w = p.w; k.h = p.h; if (p.head) k.head = { ...k.head, h: p.head.h, line: p.head.marks, m: k.more ? k.head.m : 0 }; } K = K.filter(k => !held.has(k)); } n.plain = !!f?.bad; }
     const own = code ? 0 : R, c = Math.max(1, Math.round(Math.sqrt(own * T * ROW * 1.25 / col)));
     const block = c => ({ w: (own < 7 && !K.length ? Math.max(300, col * .62) : c * col) * z, h: Math.ceil(own / c) * T * ROW * z + 10, z, c, rx: 0, ry: 0 });
     n.own = this.shown(n) ? { w: 300, h: 220, rx: 0, ry: 0 } : own ? block(c) : { w: 0, h: 0, rx: 0, ry: 0 }; n.inner = 1; let iw = n.own.w, ih = n.own.h;
@@ -85,6 +86,9 @@ export class NestingMap {
         for (const o of own ? [...new Set([1, c, c + 1, Math.ceil(c / 2)])].map(block) : [null]) { const r = this.pack(n, [...(o ? [o] : []), ...S, ...G], like); if (!best || r[2] < best[0][2]) best = [r, o]; }
         if (best[1]) { n.own = best[1]; } [iw, ih] = this.pack(n, [...(best[1] ? [n.own] : []), ...S, ...G], like);
       }
+    }
+    if (E.length) {                                         // what lies in other repositories stands at the edge, in a row below everything else
+      const g = n.gap ??= 12; let x = 0, y = ih ? ih + g * 2 : 0, row = 0; const most = Math.max(iw, 600); for (const k of E) { this.big(k); if (iw) { const f = Math.max(1, Math.sqrt(iw * ih / (k.w * k.h)) / 9); k.w *= f; k.h *= f; k.g = f; } if (x && x + k.w > most) { x = 0; y += row + g; row = 0; } k.rx = x; k.ry = y; x += k.w + g; row = Math.max(row, k.h); iw = Math.max(iw, x - g); } ih = y + row; K = [...K, ...E];
     }
     if (K.length > 1 && !code && !n.shape?.code) [iw, ih] = this.strands.widen(n, own ? [n.own, ...K] : K, iw, ih);
     const fk = factsKey(n), B = !n.concept ? null : n.facts?.key === fk ? n.facts.B : (n.facts = { key: fk, B: facts(this, n) }).B; if (A || B) n.fig = !B ? A : !A ? B : { w: Math.max(A.w, B.w), h: A.h + 12 + B.h, marks: [...A.marks, ...B.marks.map(q => ({ ...q, y: q.y + A.h + 12 }))] };
@@ -166,15 +170,16 @@ export class NestingMap {
   // a file that was read keeps its place and size; what was found in it is made to fit there
   fit(n, w, h) { const { m, h: top } = n.head, W = w - 2 * m, H = h - top - 2 * m, kw = Math.max(...n.kids.map(k => k.rx + k.w)), kh = Math.max(...n.kids.map(k => k.ry + k.h)); n.inner = Math.min(W / kw, H / kh); n.w = w; n.h = h; }
   // proposed changes: what is new or moved gets a box of its own where it would lie; nothing else moves away from its place except its neighbours
+  // What is not committed in a repository inside is marked the same way, but belongs to that one: a tap on its new box leads to the repository, which lists it
   marks(list) {
     for (const g of this.ghosts || []) g.up.kids = g.up.kids.filter(k => k !== g);
     this.ghosts = []; this.strands.other(); this.list = list; this.pins = new Map(); const at = new Map(); for (const n of this.each()) at.set(n.path, n);
-    for (const p of list) {
+    for (const p of [...list, ...theirs(this.world.files)]) {
       let q = p.path; while (q && !at.has(q)) q = q.split('/').slice(0, -1).join('/');        // a change in a file that is no box of its own shows on the box around it
       const n = at.get(q) || this.world.root; if (p.do !== 'add') this.pins.set(n, this.pins.get(n) === 'edit' ? 'edit' : p.do === 'edit' || q === p.path ? p.do : 'edit');
       const to = p.do === 'add' ? p.path : p.do === 'move' ? p.to : null; if (!to) continue;
       let dir = to.split('/').slice(0, -1).join('/'); while (dir && !at.has(dir)) dir = dir.split('/').slice(0, -1).join('/');
-      const up = at.get(dir) || this.world.root, g = { path: to, name: to.split('/').pop(), kind: p.do === 'add' ? 'proposed' : 'moved here', says: '', data: {}, texts: p.after ? [[to, p.after]] : [], size: p.after?.length || 0, dir: undefined, kids: [], up, links: [], ink: MARK[p.do], deep: up.deep + 1, ghost: true, from: p.do === 'move' ? n : null };
+      const up = at.get(dir) || this.world.root, g = { path: to, name: to.split('/').pop(), kind: p.do === 'add' ? 'proposed' : 'moved here', says: '', data: {}, texts: p.after ? [[to, p.after]] : [], size: p.after?.length || 0, dir: undefined, kids: [], up, links: [], ink: MARK[p.do], deep: up.deep + 1, ghost: true, from: p.do === 'move' ? n : null, home: p.repo && at.get(p.repo) };
       up.kids = [...up.kids, g]; this.ghosts.push(g); this.pins.set(g, p.do); at.set(to, g);
     }
     this.stay(() => this.lay());
@@ -224,7 +229,7 @@ export class NestingMap {
     if (least < 2.5) { g.fillStyle = pin ? MARK[pin] : this.tint(ink, .55); g.fillRect(r.x, r.y, r.w, r.h); return; }                  // smaller than a grain: only its colour is left of it
     const x = Math.max(r.x, -20), y = Math.max(r.y, -20), w = Math.min(r.x + r.w, this.W + 20) - x, h = Math.min(r.y + r.h, this.H + 20) - y, R = Math.min(9, least * .05), line = Math.max(.4, Math.min(2.2, least * .012));
     g.beginPath(); if (R > 1.5 && g.roundRect) g.roundRect(x, y, w, h, R); else g.rect(x, y, w, h);
-    g.fillStyle = this.tint(ink, n.kids.length ? (n.deep % 2 ? .84 : .91) : .965); g.fill(); g.lineWidth = pin ? Math.max(3, line) : line; g.strokeStyle = pin ? MARK[pin] : this.tint(ink, .2); if (n.ghost || pin === 'remove') g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]);
+    g.fillStyle = this.tint(ink, n.kids.length ? (n.deep % 2 ? .84 : .91) : .965); g.fill(); g.lineWidth = pin ? Math.max(3, line) : line; g.strokeStyle = pin ? MARK[pin] : this.tint(ink, .2); if (n.ghost || n.border !== undefined || pin === 'remove') g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]);
     this.name(n, r, s, ink); if (n.fig) { const X = r.x + n.head.m * s, Y = r.y + (n.head.h + n.head.m) * s; this.within(r.x, r.y, r.w, r.h, () => paint(this, n.fig.marks, X, Y, s, ink)); }
      if (n.own.h || !n.fig && n.dir === undefined && !n.kids.length) this.words(n, r, s, ink);
     if (n.kids.length > 1 && (n.lay === 'down' || n.lay === 'right')) this.way(n, s, ink);
@@ -256,7 +261,7 @@ export class NestingMap {
   }
   // small arrows between the boxes of a row or a column: it is read in this direction
   way(n, s, ink) {
-    const g = this.g, d = n.lay === 'down', K = n.kids.filter(k => !n.held?.has(k)).sort((a, b) => d ? a.Y - b.Y : a.X - b.X), a = n.gap * n.inner * s * .3; if (a < 1) return; g.fillStyle = this.tint(ink, .1);
+    const g = this.g, d = n.lay === 'down', K = n.kids.filter(k => !n.held?.has(k) && k.border === undefined).sort((a, b) => d ? a.Y - b.Y : a.X - b.X), a = n.gap * n.inner * s * .3; if (a < 1) return; g.fillStyle = this.tint(ink, .1);
     for (let i = 1; i < K.length; i++) { const p = this.box(K[i - 1]), q = this.box(K[i]), x = d ? p.x + Math.min(p.w, q.w) / 2 : (p.x + p.w + q.x) / 2, y = d ? (p.y + p.h + q.y) / 2 : p.y + Math.min(p.h, q.h) / 2; g.beginPath(); if (d) { g.moveTo(x - a, y - a * .7); g.lineTo(x + a, y - a * .7); g.lineTo(x, y + a * .8); } else { g.moveTo(x - a * .7, y - a); g.lineTo(x - a * .7, y + a); g.lineTo(x + a * .8, y); } g.fill(); }
   }
   under_answer(n) { for (; n; n = n.up) if (this.told.has(n)) return true; return false; }
@@ -320,7 +325,7 @@ export class NestingMap {
       if (e.type !== 'pointerup') return; const t = this.strands.near(a.x, a.y, e.pointerType === 'mouse' ? 6 : 12, this.under(a.x, a.y, true)); this.strands.lift(t);
       if (t) { clearTimeout(this.telling); last = null; const L = t.lines.map(p => ({ from: p.a, to: p.b, link: p.link })); this.on.onLine?.(L[0], L); return; } const n = this.under(a.x, a.y); if (!n) { this.select(null); this.on.onSelect?.(null); return; }
       // what the page shows for a box waits a moment: it could move or cover the box before the second tap of a double tap
-      const again = last && last.n === n && e.timeStamp - last.t < 450; last = { n, t: e.timeStamp }; clearTimeout(this.telling); this.select(n); if (again) { last = null; this.go(n); this.on.onOpen?.(n); return; } this.telling = setTimeout(() => { if (this.here === n) this.on.onSelect?.(n); }, 280);
+      const again = last && last.n === n && e.timeStamp - last.t < 450; last = { n, t: e.timeStamp }; clearTimeout(this.telling); if (n.home) { this.select(n.home); this.on.onSelect?.(n.home); return; } this.select(n); if (again) { last = null; this.go(n); this.on.onOpen?.(n); return; } this.telling = setTimeout(() => { if (this.here === n) this.on.onSelect?.(n); }, 280);
     };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('wheel', e => { if (!this.world) return; e.preventDefault(); const a = at(e), k = e.deltaMode === 1 ? 30 : e.deltaMode ? 400 : 1; if (e.shiftKey) { this.pan(-(e.deltaX || e.deltaY) * k, 0); return; } this.zoom(Math.exp(-Math.max(-240, Math.min(240, e.deltaY * k)) * (e.ctrlKey ? .01 : .0022)), a.x, a.y); }, { passive: false });

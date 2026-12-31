@@ -1,0 +1,4 @@
+is = "part"
+name = "Prose"
+promise = "cuts a text into headings, paragraphs and points, and puts it together again letter by letter, so what nobody touched stays as it was"
+order = 13.3

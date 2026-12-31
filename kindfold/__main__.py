@@ -1,4 +1,4 @@
-"""python3 -m kindfold open WHERE | check FOLDER | try FOLDER | draw FOLDER OUT | site OUT | new KIND PATH"""
+"""python3 -m kindfold open WHERE | check FOLDER | try FOLDER | draw FOLDER OUT | site OUT [FOLDER] | new KIND PATH"""
 import sys
 if __name__ == '__main__' and sys.path and sys.path[0] != __file__.rsplit('/kindfold/', 1)[0]: sys.path.pop(0)   # python3 -m looks into the current folder first: a json.py lying there would run
 import json, os
@@ -10,6 +10,7 @@ HELP = '''python3 -m kindfold open  WHERE        the map of a folder, host:path 
 python3 -m kindfold check FOLDER       every broken promise, with file and field
 python3 -m kindfold draw  FOLDER OUT   one page: OUT/index.html; with --try behind it, what try sees stands in the picture
 python3 -m kindfold site  OUT          the website of this repository: the map, the README, KindFoldMap itself, the vocabulary
+python3 -m kindfold site  OUT FOLDER   the map of your own folder as a website to hand over, with every repository checked out inside it; only what is committed
 python3 -m kindfold try   FOLDER       runs each program against the examples of its idea (runs code from FOLDER)
 python3 -m kindfold get   FOLDER       fetches the libraries on its list, [uses], again; the others fetch only what isn't here yet
 python3 -m kindfold new                which kinds, links and views there are
@@ -105,8 +106,18 @@ def main(a):
         print(f'{os.path.join(a[2], "index.html")}: {sum(1 for _ in w.all())} concepts'); return 0
     if len(a) == 2 and a[0] == 'site':
         from .site import site
-        if not all(map(os.path.exists, ('README.md', 'LANGUAGE.md', 'map'))): print('site draws the repository of kindfold itself, from inside it; for a folder of your own: draw', file=sys.stderr); return 2
+        if not all(map(os.path.exists, ('README.md', 'LANGUAGE.md', 'map'))): print('site draws the repository of kindfold itself, from inside it; for a folder of your own: site OUT FOLDER', file=sys.stderr); return 2
         site(a[1], os.getcwd()); return 0
+    if len(a) == 3 and a[0] == 'site':
+        from .live import Trouble
+        from .site import the_map
+        if not os.path.isdir(a[2]): print(f'there is no folder {a[2]}', file=sys.stderr); return 2
+        try: n, k, (first, rest), shut, loose = the_map(a[1], a[2])
+        except Trouble as x: print(x, file=sys.stderr); return 1
+        print(f'{os.path.join(a[1], "index.html")}: {k} files in {n} {"repository" if n == 1 else "repositories"}, {(first + rest) / 1e6:.1f} MB; the page itself {first / 1e6:.1f}')
+        for p, why in shut: print(f'closed: {p} {why}', file=sys.stderr)
+        if loose: print(f'{loose} files are not committed as they lie in the folder: the page shows the committed ones', file=sys.stderr)
+        return 0
     if a == ['new']: kinds(); return 0
     if a[:1] == ['open'] and (len(a) == 1 or {'--help', '-h'} & set(a)): print(OPEN); return 0
     if a[:1] == ['open']:

@@ -113,6 +113,7 @@ def page(world, folders_at='', tried=()):
         A = {}
         if v.get('look') or v.get('back') or v.get('words'):
             for c in world.all():
+                if c.repo is not None: continue          # another repository answers by itself
                 if c.kind not in v.get('of', []) if c.found else not world.is_a(c.kind, v.get('of')): continue     # what was found in a text is asked only by its name
                 a = world.answer(v, c)
                 if a and v.get('missing'): continue      # only the holes are asked for

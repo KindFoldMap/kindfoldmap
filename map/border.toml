@@ -1,0 +1,5 @@
+is = "part"
+name = "Across the border"
+promise = "a link can name a box in another repository; it leads there when that one lies open, and to a box at the edge when it doesn't"
+talks_to = [{ to = "subs", says = "which repository is this?" }]
+order = 3.6

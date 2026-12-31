@@ -1,0 +1,5 @@
+is = "part"
+name = "The folder beside the page"
+promise = "opens what “kindfold site” laid beside the page, and each repository inside it only when it is shown"
+talks_to = [{ to = "subs", says = "the repositories inside" }]
+order = 3.5

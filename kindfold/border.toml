@@ -1,0 +1,5 @@
+is = "part"
+name = "Across the border"
+promise = "a link can name a box in another repository; check says when that one is here and has no such box"
+talks_to = [{ to = "uses", says = "where a repository lies" }]
+order = 11.3

@@ -26,7 +26,7 @@ export function seenBy(n, inside) {
 }
 /** each fact with its label beside it; a list of tables as a table; what points at another concept says that one's name */
 export function facts(m, n) {
-  const F = short(n); if (!F.length) return null; const name = (k, v) => n.links.find(l => l.name === k && l.written === v)?.to.name ?? str(v), size = F.reduce((s, [, v]) => s + str(v).length, 0), most = Math.max(330, Math.min(900, Math.sqrt(size * T * T * 1.6)));
+  const F = short(n); if (!F.length) return null; const name = (k, v) => { const l = n.links.find(l => l.name === k && l.written === v); return l ? l.to.name + (l.there ? ` / ${l.there.replace(/[_-]/g, ' ')}` : '') : str(v); }, size = F.reduce((s, [, v]) => s + str(v).length, 0), most = Math.max(330, Math.min(900, Math.sqrt(size * T * T * 1.6)));
   const left = wide(m, F.map(([k]) => plain(k)), 150, true) + 12, marks = []; let y = 0, W = 0;
   for (const [k, v] of F) {
     const label = text(m, plain(k), 0, y, left - 12, { bold: true, ink: GREY }); marks.push(label); let h = label.h;

@@ -10,6 +10,11 @@ forget('github:a/n19', S); assert.equal(keys()[0], 'github:a/n18'); forget(undef
 for (const bad of ['not json', '{}', '[1,null,{"key":"javascript:x","name":"x"},{"key":"github:a/b"}]']) { M.set('kindfold lately', bad); assert.deepEqual(lately(S), []); }
 assert.deepEqual(opened({ key: 'github:a/b', name: 'b' }, { getItem() { throw 1; }, setItem() { throw 1; } }).length, 1);
 // the pinned list belongs to the user: three to begin with, any of them can go, and an empty list stays empty
-{ const P = new Map(), T = { getItem: k => P.get(k) ?? null, setItem: (k, v) => P.set(k, v) }, names = () => pins(T).map(e => e.name); assert.equal(names().length, 3); pin('github:a/b', 'Mine', T); assert.deepEqual(names().slice(3), ['Mine']); pin('github:a/b', 'Still mine', T); assert.deepEqual(names().slice(3), ['Still mine']);
-  for (const e of pins(T)) unpin(e.key, T); assert.deepEqual(names(), []); P.set('kindfold pins', '[{"key":"javascript:x","name":"x"}]'); assert.deepEqual(names(), []); P.set('kindfold pins', 'broken'); assert.equal(names().length, 3); }
+{ const P = new Map(), T = { getItem: k => P.get(k) ?? null, setItem: (k, v) => P.set(k, v) }, names = () => pins(T).map(e => e.name); assert.equal(names().length, 3); pin({ key: 'github:a/b', name: 'Mine' }, T); assert.deepEqual(names().slice(3), ['Mine']); pin({ key: 'github:a/b', name: 'Still mine' }, T); assert.deepEqual(names().slice(3), ['Still mine']);
+  for (const e of pins(T)) unpin(e, T); assert.deepEqual(names(), []); P.set('kindfold pins', '[{"key":"javascript:x","name":"x"}]'); assert.deepEqual(names(), []); P.set('kindfold pins', 'broken'); assert.equal(names().length, 3); }
+// a pin can stay on a branch or a commit; the same repository stands there once for each state
+{ const P = new Map([['kindfold pins', '[]']]), T = { getItem: k => P.get(k) ?? null, setItem: (k, v) => P.set(k, v) }, all = () => pins(T).map(e => `${e.name}@${e.at || ''}`), e = { key: 'github:a/b', name: 'B' }, id = 'c'.repeat(40);
+  pin(e, T); pin({ key: 'github:x/y', name: 'Y' }, T); pin({ ...e, at: 'dev/one' }, T); assert.deepEqual(all(), ['B@', 'Y@', 'B@dev/one']); pin({ ...e, at: id }, T, e); assert.deepEqual(all(), [`B@${id}`, 'Y@', 'B@dev/one']);
+  pin({ ...e, at: 'dev/one' }, T, { ...e, at: id }); assert.deepEqual(all(), ['B@dev/one', 'Y@']); pin({ ...e, name: 'New', at: 'dev/one' }, T); assert.deepEqual(all(), ['New@dev/one', 'Y@']); unpin(e, T); assert.equal(all().length, 2); unpin({ ...e, at: 'dev/one' }, T); assert.deepEqual(all(), ['Y@']);
+  P.set('kindfold pins', JSON.stringify([{ ...e, at: 7 }, { ...e, at: 'a\u202eb' }, { ...e, at: '' }])); assert.deepEqual(all(), []); }
 console.log('ok');

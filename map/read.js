@@ -7,7 +7,10 @@ export { fromGitHub, fromPicker, fromInput, fromDrop, fromLive, address } from '
 import { anew, picture, pictured } from './picture.js';
 import { Words, libraries, step } from './uses.js';
 import { marked } from './org.js';
+import { outside, repoAt, same } from './border.js';
+import { modules } from './subs.js';
 export { fromOwner, owner } from './org.js';
+export { fromOwn } from './own.js';
 import { HOME, about, forms as homes } from './home.js';
 export { describing } from './home.js';
 import { finder } from './find.js';
@@ -97,6 +100,7 @@ class Reader {
     for (const f of L) dir(dirOf(f.path)).files.push(f.path);
     for (const p of this.files.left) dir(dirOf(p));
     this.subs = new Map((this.files.subs || []).map(s => [s.path, s])); for (const s of this.subs.values()) dir(s.open ? s.path : dirOf(s.path));
+    await this.whose();
 
     // which folders speak KindFoldMap: the opened one, and every topmost folder with an about.toml or a hidden description; each with its own forms
     const has = p => this.sizes.has(p), tomls = [], tops = [], inside = d => (this.dirs.get((d ? d + '/' : '') + HOME)?.files || []).filter(f => f.endsWith('.toml'));
@@ -144,7 +148,7 @@ class Reader {
     await this.patterns();
     for (const x of [...w.nodes]) if (x.concept && x.dir !== undefined) { this.find(x); this.order(x); if (!x.says) x.says = firstOf(x.texts[0]?.[1] || ''); }
     for (const x of w.nodes) if (x.concept) for (const key of new Set([x.key, ...(x.of ? [x.key.split('.')[0]] : [])])) { const B = x.scope.by, k = B.get(key); if (k) k.push(x); else B.set(key, [x]); }              // add.py is found as add, too
-    for (const x of w.nodes) if (x.concept) this.ends(x);
+    for (const x of [...w.nodes]) if (x.concept) this.ends(x); this.edges();
     // why a box looks plain: its kind, or its way of drawing, means nothing here. Each such word once
     const lost = new Map(); for (const x of w.nodes) if (x.concept && x.draw.shape && !x.shape) { const k = `${x.scope.at}\n${x.draw.shape}`; if (!lost.has(k)) { lost.set(k, 1); const L = x.scope.forms.words.several(x.draw.shape), D = x.scope.forms.all[x.scope.forms.words.called(x.draw.shape)]; w.wrong.push([x.file || x.path, 'is shown as a plain box: ' + (L.length ? `the way of drawing "${x.draw.shape}" comes from ${L.join(' and from ')}; write ${L.map(a => `${a}:${x.draw.shape}`).join(' or ')}` : D?.is === 'shape' ? `the way of drawing "${x.draw.shape}" has no ${x.draw.shape.split(':').pop()}.js beside it` : `no way of drawing is called "${x.draw.shape}", neither in forms/ nor in a library on the list`)]); } }
     const odd = new Map(); for (const x of w.nodes) if (x.concept && 'is' in x.data && !(x.kind in x.scope.forms.kinds)) { const k = `${x.scope.at}\n${x.kind}`; if (!odd.has(k)) odd.set(k, []); odd.get(k).push(x); }
@@ -246,14 +250,43 @@ class Reader {
 
   // ---- links ----
   above(c) { const L = []; for (let u = c.up; u; u = u.up) L.push(u); return L; }
-  whom(name, c) {
-    const up = name.split('/'), key = up.pop(), L = (c.scope.by.get(key) || []).filter(k => { if (k === c) return false; for (const n of [...up].reverse()) { k = k.up; if (!k?.concept || k.key !== n) return false; } return true; });
+  whom(name, c, by = c.scope.by) {
+    const up = name.split('/'), key = up.pop(), L = (by.get(key) || []).filter(k => { if (k === c) return false; for (const n of [...up].reverse()) { k = k.up; if (!k?.concept || k.key !== n) return false; } return true; });
     if (L.length < 2) return L[0] || null;
     const A = [c, ...this.above(c)], far = k => { const U = this.above(k), i = A.findIndex(a => a === k || U.includes(a)); return i < 0 ? 999 : i; }, S = L.map(k => [far(k), k]).sort((a, b) => a[0] - b[0]);
     return S[0][0] < S[1][0] ? S[0][1] : null;
   }
+  /** which repository each one in here is: [{repo: owner/name or '', path, open}], the opened one first */
+  async whose() {
+    const top = { repo: /^github:([\w-]+\/[\w.-]+?)(?:@|\/tree\/|$)/.exec(this.files.at || '')?.[1] || this.files.origin || '', path: '', open: true }, L = this.repos = [top], told = new Map();
+    for (const s of [...this.subs.values()].sort((a, b) => a.path.length - b.path.length)) {
+      const up = this.home(s.path), pre = up.path ? up.path + '/' : ''; let repo = s.repo || (s.open && /^github:([\w-]+\/[\w.-]+?)(?:@|\/tree\/|$)/.exec(s.open.at || '')?.[1]);
+      if (!repo) { if (!told.has(up)) told.set(up, this.sizes.has(pre + '.gitmodules') ? modules(await this.text(pre + '.gitmodules').catch(() => '')) : new Map()); const url = told.get(up).get(s.path.slice(pre.length)); repo = url && repoAt(url, up.repo) || s.open?.origin || ''; }
+      L.push({ repo, path: s.path, open: !!s.open });
+    }
+  }
+  /** the repository around a place in here */
+  home(p) { return this.repos.filter(r => r.open && (r.path === '' || p === r.path || p.startsWith(r.path + '/'))).pop(); }
+  /** where a link leads that names a box in another repository: {to, lack: why not to the box itself}. Is that repository not in here, a box at the edge of c's own project stands for it */
+  over({ repo, name }, c, own) {
+    if (same(repo, own.repo)) { const root = this.at.get(own.path); return { to: name ? this.whom(name, c, this.tops.find(s => s.at === own.path)?.by || new Map()) : root === c ? null : root }; }
+    const P = [c, ...this.above(c)].map(n => n.dir).filter(d => d !== undefined), far = r => { const i = P.findIndex(d => d === '' || r.path === d || r.path.startsWith(d + '/')); return i < 0 ? 999 : i; }, r = this.repos.filter(r => same(r.repo, repo) && this.at.has(r.path)).sort((a, b) => b.open - a.open || far(a) - far(b) || (a.path < b.path ? -1 : 1))[0];
+    if (!r) return { to: this.edge(repo, c.scope) }; const to = this.at.get(r.path); if (!r.open || !name) return { to };
+    const by = this.tops.find(s => s.at === r.path)?.by, box = by && this.whom(name, c, by); if (box) return { to: box, box: true };
+    return { to, lack: by?.get(name.split('/').pop())?.length > 1 ? `that name stands there more than once; write parent/${name.split('/').pop()} behind the //` : 'nothing there is called so' };
+  }
+  edge(repo, scope) {
+    const up = this.at.get(scope.at), path = `${scope.at}//${repo}`; let k = up.kids.find(k => k.border && same(k.border, repo)); if (k?.border.startsWith('./')) k.border = repo;      // written once with its owner, once without: one box
+    if (!k) { k = new Node(this.world, path, repo.split('/')[1], 'another repository', up); k.border = repo; k.closed = k.got = true; k.loading = Promise.resolve(k); k.colour = '#55555f'; up.kids.push(k); this.at.set(path, k); } return k;
+  }
+  /** what a box at the edge says: who in here is tied to whom out there, by which word */
+  edges() {
+    const E = new Map(); for (const n of this.world.nodes) for (const l of n.links) if (l.to.border) { const M = E.get(l.to) || new Map(), S = M.get(l.name) || new Set(); S.add(plain(l.there.split('/').pop() || 'it')); M.set(l.name, S); E.set(l.to, M); }
+    for (const [k, M] of E) k.says = [...M].map(([n, S]) => `${plain(n)} ${[...S].join(', ')}`).join('; ');
+  }
   ends(c) {
-    const links = c.scope.forms.links, out = (n, name, says) => { const l = links[n], to = this.whom(name, c); if (to) c.links.push({ name: n, to, says, colour: l.draw?.colour || '#16161a', dashed: l.draw?.line === 'dashed', together: l.draw?.together, written: name }); else (c.lost ??= []).push({ name: n, as: name }); };
+    const links = c.scope.forms.links, own = this.home(c.scope.at), out = (n, name, says) => { const l = links[n], o = outside(name, own.repo), F = o ? this.over(o, c, own) : { to: this.whom(name, c) }, to = F.to, there = o && !F.box && to && !same(o.repo, own.repo) ? o.name : undefined;
+      if (F.lack) this.world.wrong.push([c.file || c.path, `${plain(n)} "${name}": ${F.lack}`]); if (there) says = plain(there) + (says ? ': ' + says : ''); if (to) c.links.push({ name: n, to, says, ...(there !== undefined && { there }), colour: l.draw?.colour || '#16161a', dashed: l.draw?.line === 'dashed', together: l.draw?.together, written: name }); else (c.lost ??= []).push({ name: n, as: name }); };
     for (const n in links) for (const x of listed(c.data[n])) {
       const d = isTable(x) ? x : table({ to: x }), to = String(d.to ?? ''); out(n, to, Object.entries(d).filter(([k]) => k !== 'to').map(([k, v]) => `${plain(k)}: ${listed(v).map(y => isTable(y) ? JSON.stringify(y) : y).join(', ')}`).join('; '));
       for (const m in d) if (m in links && m !== 'to') for (const y of listed(d[m])) out(m, String(y), 'with: ' + to);

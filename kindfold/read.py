@@ -1,6 +1,6 @@
 """Reads a folder of concepts, and the forms that say what each kind of concept is."""
-import os, re, tomllib
-from . import home
+import functools, os, re, tomllib
+from . import border, home
 from .home import HOME, plain_file
 from .uses import Words, near, texts, top_of
 
@@ -10,6 +10,9 @@ FORMS = next(p for p in (os.path.join(HERE, 'kindfold', 'forms'), os.path.join(H
 
 class Concept:
     file = of = ''                                       # file: where its description lies, '' without one; of: the file that a hidden one speaks about
+
+    repo = None                                          # another repository, seen from here: owner/name, '' when nobody knows it. Its inside is its own matter; dir: where it lies, '' when it isn't here
+    dir = ''
 
     def __init__(self, path, key, data, text=(), up=None, found=False):
         self.path, self.key, self.data, self.text = path, key, data, list(text)
@@ -49,10 +52,12 @@ class World:
         for at in reversed(own):
             for f in self._own(at):
                 if f.endswith('.html'): self.templates[f[:-5]] = self._text(os.path.join(at, f))
-        self.root = self._read(folder, '', None)
-        self.by = {}
-        for c in self.all():                             # add.py is found as add, too, as if it were described in add.toml
+        self.top, self.fetch = top, fetch; self.modules = border.modules(folder, self.repo) if os.path.isfile(os.path.join(top, '.gitmodules')) else {}
+        self.others = {}; self.root = self._read(folder, '', None); self._others(); self.by = {}
+        for c in [c for c in self.all() if c.repo is None]:       # add.py is found as add, too, as if it were described in add.toml
             for k in dict.fromkeys([c.key, *([c.key.split('.')[0]] if c.of else [])]): self.by.setdefault(k, []).append(c)
+        for c in list(self.all()):                       # what lies outside and is named here stands at the edge
+            for _ in self.ends(c): pass
 
     def form(self, f):
         """where a file of one's own forms lies: part.toml → forms/part.toml"""
@@ -118,7 +123,9 @@ class World:
         for f in names:
             q, r = os.path.join(p, f), (rel + '/' if rel else '') + f
             if os.path.isdir(q):
-                if f != HOME and (r in self.ways or home.speaks(q) and not home.apart(self.folder, r)): c.kids.append(self._read(q, r, c))
+                if r in self.modules or os.path.lexists(os.path.join(q, '.git')):         # another repository begins here
+                    if r in self.modules or home.speaks(q): self.others[r] = q
+                elif f != HOME and (r in self.ways or home.speaks(q) and not home.apart(self.folder, r)): c.kids.append(self._read(q, r, c))
             elif f.endswith('.toml') and f != 'about.toml':
                 k = toml(q, self.wrong)
                 if k and 'is' in shaped(k, SHAPE, q, self.wrong):
@@ -141,6 +148,39 @@ class World:
         self._find(c)
         c.kids.sort(key=lambda k: (k.data.get('order', 999), k.name.lower() if not k.found else ''))
         return c
+
+    @functools.cached_property
+    def repo(self):
+        """owner/name of the repository this folder lies in, or ''"""
+        return border.origin(self.top)
+
+    def _others(self):
+        """each repository inside this one is one box: what it says about itself, and nothing of what is in it"""
+        for r in sorted({*self.modules, *self.others}):
+            if any(r.startswith(x + '/') for x in self.others): continue
+            q = os.path.join(self.folder, r); d = toml(os.path.join(q, home.about(q) or 'about.toml'), []) or {} if home.plain_folder(q) else {}
+            up = self.root
+            while k := next((k for k in up.kids if not k.found and k.repo is None and r.startswith(k.path + '/')), None): up = k
+            self._other(r, up, os.path.basename(r), self.modules.get(r) or border.origin(q), d, q if os.path.lexists(os.path.join(q, '.git')) else '')
+
+    def _other(self, path, up, key, repo, d, at):
+        o = Concept(path, key, {'is': 'another repository', **{k: d[k] for k in ('name', 'promise') if isinstance(d.get(k), str)}}, (), up); o.repo, o.dir = repo, at
+        if not o.data.get('promise'): o.data['promise'] = f'another repository: {repo or path}'
+        up.kids.append(o); return o
+
+    def over(self, repo, c):
+        """the box here that stands for another repository: the nearest one, or a new one at the edge"""
+        L = [k for k in self.all() if k.repo and border.same(k.repo, repo)]; A = [c, *c.above()]
+        if L: return min(L, key=lambda k: (next(i for i, a in enumerate([*A, None]) if a is None or a in k.above()), k.path))
+        return self._other(f'//{repo}', self.root, repo.split('/')[1], repo, {}, '')
+
+    def outside(self, name): return border.outside(name, self.repo if name.startswith('../') else '') if '//' in name else None
+
+    def to(self, name, c):
+        """whom a link means, in here or across the border"""
+        o = self.outside(name)
+        if not o: return self.find(name, c)
+        return (self.find(o[1], c) if o[1] else self.root) if border.same(o[0], self.repo) else self.over(o[0], c)
 
     def _find(self, c):
         """a kind may say how it is found inside a text: [found] of, in, pattern"""
@@ -197,10 +237,10 @@ class World:
         for n, l in self.links.items():
             for x in listed(c.data.get(n)):
                 d = x if isinstance(x, dict) else {'to': x}; to = str(d.get('to', ''))
-                yield n, l, to, self.find(to, c), {k: v for k, v in d.items() if k != 'to'}
+                yield n, l, to, self.to(to, c), {k: v for k, v in d.items() if k != 'to'}
                 for m in d:
                     if m in self.links and m != 'to':
-                        for y in map(str, listed(d[m])): yield m, self.links[m], y, self.find(y, c), {'with': to}
+                        for y in map(str, listed(d[m])): yield m, self.links[m], y, self.to(y, c), {'with': to}
 
     def face(self, c): return self.kinds.get(c.kind, {}).get('face', '')
 
