@@ -11,7 +11,7 @@ It works with every repository as it is. It shows more when a folder says what i
 Open https://kindfoldmap.github.io/kindfoldmap/ and write `owner/repository`, or choose a folder of your own computer.
 
 - **Zoom and drag** with fingers, mouse or keys. It is one big poster, and zooming only brings you closer to it: everything is always there, in the same place, every box as big as what is in it.
-- **Tap a box** to read it and to see its lines. **Lines** shows all of one sort, those that go the same way side by side, like a ribbon cable. **Tap a line** and it says what it connects.
+- **Tap a box** to read it and to see its lines. **Lines** shows all of one sort, those that go the same way side by side.
 - **Change** any box: tap it and use the buttons under its sentence: edit, something new, rename or move, take away, or a note. The change shows on the map, with undo and redo beside it (also Ctrl+Z). A tap on "1 change" shows each one before and after; you hand it on as a link, as a file for `git apply`, or as a suggestion on GitHub. Your files stay as they are, unless it is a folder of your own and you press "Write it into my folder" and then, below the names of the files, once more.
 - Each repository, and each box in it, has an address of its own.
 - **Your own list** opens when you tap the project's name at the top left: what you pinned, under the names you give, and what you opened lately, each with the place it opens. The browser's Back button leads to the project before, and the key `/` to the search.
