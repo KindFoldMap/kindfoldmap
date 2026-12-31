@@ -24,6 +24,7 @@ const SHAPES = set('path rect circle ellipse line polyline polygon'), PARTS = ne
 const PLACE = set('d points x y x1 y1 x2 y2 dx dy cx cy r rx ry fx fy width height viewBox transform offset gradientUnits gradientTransform clipPathUnits markerWidth markerHeight markerUnits refX refY orient rotate textLength lengthAdjust');
 const LOOK = set('fill stroke stroke-width stroke-linecap stroke-linejoin stroke-miterlimit fill-rule clip-rule fill-opacity stroke-opacity opacity stop-color stop-opacity color display visibility font-size font-family font-weight font-style text-anchor dominant-baseline letter-spacing');
 const ELSE = /^(filter|mask|mix-blend-mode|backdrop-filter|marker|marker-mid|clip|mask-image|background|background-image|content)$/, PAINT = /^url\(\s*["']?#([\w.:-]{1,99})["']?\s*\)$/, PLAIN = /^[\w\s#%.,()+'"-]*$/;
+const BARE = /^(|none|normal|auto|transparent|initial|inherit|unset|revert)$/i, GROUND = /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\w\s.,%/+-]{1,60}\))$/i;      // no background; one plain colour as background
 const no = () => { throw new Error('A picture that is not drawn here: it repeats, moves or filters something, or is too big a drawing.'); };
 const esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '');
 
@@ -46,6 +47,7 @@ export function redrawn(root) {
   const is = (e, L) => L.every(x => x[0] === '.' ? (e.cls ??= (e.getAttribute('class') || '').split(/\s+/)).includes(x.slice(1)) : x[0] === '#' ? e.getAttribute('id') === x.slice(1) : e.localName === x);
   const meant = (e, L) => { if (!is(e, L[L.length - 1])) return false; let i = L.length - 2; for (let u = e; i >= 0 && u !== root;) { u = u.parentNode; if (!u?.getAttribute) return false; if (is(u, L[i])) i--; } return i < 0; };
   const far = t => (t.match(/\d+(\.\d+)?(e\+?\d+)?/gi) || []).some(x => Number(x) > 4000);
+  let ground = '';                                       // the colour behind the whole drawing
   const write = (e, inClip, copies = 0) => {
     const n = e.localName; if (COPIES.has(n)) no();
     if (n === 'use') {                                                                                 // a piece that is drawn again: written out as often as it is used, so it counts as often
@@ -59,12 +61,13 @@ export function redrawn(root) {
   };
   const part = (e, n, inClip, copies) => {
     if (inClip) more('clips', .2); more('written');
-    const A = new Map(), L = new Map(), id = e.getAttribute('id');
-    for (const { name, value } of e.attributes) { if (PLACE.has(name)) A.set(name, value); else L.set(name, value.trim()); }
-    for (const [, w, S] of rules) if (meant(e, w)) for (const [k, v] of S) L.set(k, v);
-    for (const [k, v] of says(L.get('style') || '')) L.set(k, v);
+    const A = new Map(), L = new Map(), id = e.getAttribute('id'), put = (k, v) => { if (k !== 'background-color') L.set(k, v); else { const had = L.get('background') || ''; if (BARE.test(had) || GROUND.test(had)) L.set('background', v); } };       // a colour doesn't take away the picture that lies on it
+    for (const { name, value } of e.attributes) { if (PLACE.has(name)) A.set(name, value); else if (!name.startsWith('background')) L.set(name, value.trim()); }      // only a style can give a background
+    for (const [, w, S] of rules) if (meant(e, w)) for (const [k, v] of S) put(k, v);
+    for (const [k, v] of says(L.get('style') || '')) put(k, v);
     const F = /^(?:(italic|oblique|normal)\s+)?(?:(bold|bolder|lighter|\d{3}|normal)\s+)?([\d.]+(?:px|pt|em|rem|%)?)(?:\/[\d.\w%]+)?\s+([^/]+)$/.exec(L.get('font') || ''); if (F) ['font-style', 'font-weight', 'font-size', 'font-family'].forEach((k, i) => { if (F[i + 1] && !L.has(k)) L.set(k, F[i + 1]); });
     for (const [k, v] of L) {
+      if (k === 'background' && (BARE.test(v) || GROUND.test(v))) { if (e === root && !BARE.test(v)) ground = v; continue; }           // inside a drawing the browser paints none
       if (ELSE.test(k) && !/^(none|normal|auto|)$/.test(v)) no(); const to = PAINT.exec(v);
       if (k === 'clip-path' && v !== 'none') { if (!to || inClip || kind(to[1]) !== 'clipPath') no(); more('clips'); A.set(k, `url(#${to[1]})`); }
       else if ((k === 'marker-start' || k === 'marker-end') && v !== 'none') { if (!to || inClip || kind(to[1]) !== 'marker') no(); more('ends'); A.set(k, `url(#${to[1]})`); }
@@ -82,7 +85,8 @@ export function redrawn(root) {
   };
   const size = k => { const v = root.getAttribute(k) || ''; return /^\s*[\d.]+(px|pt|mm|cm|in|em|)\s*$/.test(v) ? parseFloat(v) : 0; }, V = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number), box = V.length === 4 && V.every(Number.isFinite) && V[2] > 0 && V[3] > 0 ? V : null;
   const w = size('width') || box?.[2] || 300, h = size('height') || box?.[3] || 200, inside = write(root, false).replace(/^<svg[^>]*>/, g => '<g' + g.slice(4).replace(/ (x|y|width|height|viewBox|transform)="[^"]*"/g, '') ).replace(/<\/svg>$/, '</g>');
-  return [w, h, (W, H) => `<svg xmlns="${NS}" width="${W}" height="${H}" viewBox="${(box || [0, 0, w, h]).join(' ')}">${inside}</svg>`];
+  const [x, y, bw, bh] = box || [0, 0, w, h], wide = Math.max(w, h) / Math.min(w / bw, h / bh), paper = ground && `<g fill="none" fill-opacity="1" stroke="none"><rect x="${x - wide}" y="${y - wide}" width="${bw + 2 * wide}" height="${bh + 2 * wide}" fill="${esc(ground)}"></rect></g>`;      // also beside a drawing that has another shape than its frame; what is no colour paints nothing
+  return [w, h, (W, H) => `<svg xmlns="${NS}" width="${W}" height="${H}" viewBox="${[x, y, bw, bh].join(' ')}">${paper ? inside.replace(/^<g[^>]*>/, g => g + paper) : inside}</svg>`];
 }
 
 const fit = (w, h) => { const k = Math.min(1, SIDE / Math.max(w, h)); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; };

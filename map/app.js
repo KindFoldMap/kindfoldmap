@@ -164,16 +164,28 @@ function box(n, again) {
   const out = new Map(), back = new Map(), put = (M, k, x, l) => { const o = M.get(k) || { l, L: new Map() }; o.L.set(x, l.says); M.set(k, o); };
   for (const l of n.links) put(out, l.name, l.to, l); for (const m of world.nodes) for (const l of m.links) if (l.to === n) put(back, l.name, m, l);
   const strings = (M, a) => [...M].map(([k, { l, L }]) => el('div', { className: 'one', style: { '--l': colour(l.colour) } }, el('b', { textContent: a ? `${plain(k)} → ` : `${plain(k)} ← ` }), ...[...L].slice(0, 60).flatMap(([x, s]) => [link(x), s ? ` ${s} ` : ' ']), L.size > 60 ? `… ${L.size} in all` : ''));
-  const facts = Object.entries(n.data || {}).filter(([k, v]) => !['is', 'name', 'promise', 'order', 'draw', '_body'].includes(k) && !world.forms?.links?.[k] && v !== '' && v !== null), text = el('div');
+  const facts = Object.entries(n.data || {}).filter(([k, v]) => !['is', 'name', 'promise', 'order', 'draw', '_body', ...(n.scope?.forms.words?.first.uses.size && isList(n) ? ['uses'] : [])].includes(k) && !world.forms?.links?.[k] && v !== '' && v !== null), text = el('div');
   panel(el('h2', { textContent: n.name }), el('small', { textContent: `${plain(n.kind)}${n.path ? ' · ' + n.path : ''}` }), n.says && el('p', { textContent: n.says }), asked?.on.get(n)?.text && el('div', { className: 'one', style: { '--l': asked.on.get(n).yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: asked.asks + ' ' }), asked.on.get(n).text),
     el('div', { className: 'row' }, el('button', { textContent: 'Go there', on: () => map.go(n) }), n.up && el('button', { className: 'soft', textContent: 'One box up', on: () => visit(n.up) }), el('button', { className: 'soft', textContent: 'Propose a change', on: () => propose(n) })),
     n.shape && !n.plain && el('p', {}, el('small', { textContent: `Drawn by "${n.shape.name}"${n.shape.library ? ` of the library "${n.shape.library}"` : ''}. What the drawing says is that program's word.` })),
     n.kids.filter(k => !k.ghost).length > 1 && where_lay(n) && lying(n),
+    ...libraries(n),
     out.size + back.size > 0 && el('h3', { textContent: 'Hangs together with' }), ...strings(out, true), ...strings(back, false),
     ...facts.map(([k, v]) => el('p', {}, el('b', { textContent: plain(k) + ': ' }), typeof v === 'object' && !(Array.isArray(v) && v.every(x => typeof x !== 'object')) ? el('pre', { textContent: told(v) }) : [].concat(v).join(' · '))),
     n.kids.length > 0 && el('h3', { textContent: `Inside: ${n.kids.length}` }), n.kids.length > 0 && el('div', { className: 'row' }, ...n.kids.slice(0, 80).map(link), n.kids.length > 80 && `… ${n.kids.length - 80} more on the map`), text);
   const texts = () => text.replaceChildren(...(n.texts || []).map(([f, t]) => el('div', {}, el('h3', { textContent: f }), el('pre', { textContent: t.length > 60000 ? t.slice(0, 60000) + '\n… the rest is longer than this panel shows' : t }))));
   texts(); if (n.load && !n.got && !again) Promise.resolve(n.load()).then(() => { map.changed(n); if (map.here === n && $('panel').contains(text)) box(n, true); }, x => text.append(el('p', { textContent: x.message }))); address(n); pane = 'box';
+}
+// the list of libraries stands in the first about.toml of a project: what each one brings, and how often it is used here
+const isList = n => n.data?.uses && typeof n.data.uses === 'object' && !Array.isArray(n.data.uses);
+function libraries(n) {
+  const W = n.scope?.forms.words; if (!isList(n) || !W) return []; const sorts = [['kind', 'Kinds'], ['link', 'Relationships'], ['shape', 'Ways of drawing'], ['view', 'Questions']], here = world.nodes.filter(m => m.concept && m.scope === n.scope);
+  return [el('h3', { textContent: 'Libraries on its list' }), ...Object.keys(n.data.uses).map(a => {
+    const u = W.first.uses.get(a); if (!u) return el('div', { className: 'one', style: { '--l': '#b3261e' } }, el('b', { textContent: a }), ' could not be read');
+    const got = Object.keys(u.lib.forms).filter(f => (!u.take || u.take.includes(f)) && !u.leave.includes(f)), all = Object.keys(u.lib.forms).length, used = here.filter(m => W.source[m.kind] === u.lib.at).length, tied = here.reduce((k, m) => k + m.links.filter(l => !l.found && W.source[l.name] === u.lib.at).length, 0);
+    return el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: a }), ` ${got.length < all ? `${got.length} of its ${all} words are taken` : 'everything it gives is taken'}; used here: ${used} ${used === 1 ? 'box' : 'boxes'}, ${tied} ${tied === 1 ? 'relationship' : 'relationships'}`,
+      ...sorts.map(([is, title]) => [title, got.filter(f => u.lib.forms[f].is === is)]).filter(x => x[1].length).map(([title, L]) => el('div', {}, el('small', { textContent: `${title}: ` }), L.map(plain).join(', '))));
+  })];
 }
 function told(v, d = 0) { const s = '  '.repeat(d); if (Array.isArray(v)) return v.map(x => typeof x === 'object' ? told(x, d) : s + x).join('\n'); if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => typeof x === 'object' ? `${s}${plain(k)}:\n${told(x, d + 1)}` : `${s}${plain(k)}: ${x}`).join('\n'); return s + v; }
 

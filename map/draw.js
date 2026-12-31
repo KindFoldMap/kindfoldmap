@@ -87,7 +87,7 @@ export class NestingMap {
     let w = Math.max(iw, n.kids.length ? 200 : 170), h = Math.max(ih, 6); if (n.concept) w = Math.max(w, Math.min(560, this.long(n.name, 15, true) * 1.08 + (n.front ? n.front.w * 1.2 : 0)), Math.min(860, this.long(String(n.says || '').slice(0, 400), T) / 3 * 1.15));      // the name and the sentence of a concept are never cut
     const m = Math.max(9, Math.sqrt(w * h) * .012), says = n.says ? String(n.says).slice(0, 400) : '';
     // the name: as large as the box can bear, and never wider than it
-    const px = Math.max(15, Math.min(Math.sqrt(w * h) * (n.kids.length ? .068 : .05), (w - 2 * m) * .94 / Math.max(1, this.long(n.name, 1, true)))), q = Math.max(T, px * .36), rows = n.rows ??= says ? Math.min(3, Math.ceil(this.long(says, q) / (w - 2 * m) * 1.08)) : n.concept || n.got || n.ghost ? 0 : 1;      // a file or folder that isn't read yet keeps a row free for its sentence
+    const px = Math.max(15, Math.min(Math.sqrt(w * h) * (n.kids.length ? .068 : .05), (w - 2 * m) * .94 / Math.max(1, this.long(n.name, 1, true) + (n.front ? n.front.w / T : 0)))), q = Math.max(T, px * .36), at = n.front ? n.front.w * px / T : 0, rows = n.rows ??= says ? Math.min(3, Math.ceil(this.long(says, q) / (w - 2 * m - at) * 1.08)) : n.concept || n.got || n.ghost ? 0 : 1;      // a file or folder that isn't read yet keeps a row free for its sentence
     n.head = { px, q, rows, h: px * 1.25 + rows * q * 1.3 + px * .22, m }; n.w = (w + 2 * m) * size; n.h = (h + n.head.h + 2 * m) * size;
     // a file keeps the size it had first: whatever is found in it later is made to fit, so no other box moves
     if (n.file && n.file === n.path && !n.concept) { if (!n.first) n.first = [n.w, n.h]; else if (n.kids.length) this.fit(n, ...n.first); else [n.w, n.h] = n.first; }
@@ -228,7 +228,7 @@ export class NestingMap {
     if (p < 3) { g.fillStyle = this.tint(ink, .25); g.fillRect(l, y - p * .25, Math.min(a, w), p * .5); return; }
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = ink; g.font = this.font(p, true); g.fillText(a > w * 1.01 ? this.short(n.name, p, w, true) : n.name, l, y);
     const k = Math.max(9, px * .4) * s, kind = String(n.kind || '').replace(/[_-]/g, ' '); if (k > 3 && kind && kind !== 'folder' && kind !== 'file' && kind !== 'thing' && a + this.long(kind, k) + k * 1.4 < w) { g.font = this.font(k); g.fillStyle = '#4a4a55'; g.fillText(kind, l + a + k, y + p * .12); }
-    if (rows) { const f = q * s; y += (px * .55 + q * .75) * s; if (f < 3) { g.fillStyle = this.tint(ink, .5); for (let i = 0; i < rows; i++) g.fillRect(l, y - f * .25 + i * f * 1.3, w * (i === rows - 1 ? .7 : .97), f * .5); return; } g.font = this.font(f); g.fillStyle = INK; const L = n.said?.k === n.says + rows ? n.said.L : (n.said = { k: n.says + rows, L: this.wrap(String(n.says).slice(0, 400), q, n.w / (n.g || 1) - 2 * m, rows) }).L; L.forEach((x, i) => g.fillText(x, l, y + i * f * 1.3)); }
+    if (rows) { const f = q * s; y += (px * .55 + q * .75) * s; if (f < 3) { g.fillStyle = this.tint(ink, .5); for (let i = 0; i < rows; i++) g.fillRect(l, y - f * .25 + i * f * 1.3, w * (i === rows - 1 ? .7 : .97), f * .5); return; } g.font = this.font(f); g.fillStyle = INK; const L = n.said?.k === n.says + rows ? n.said.L : (n.said = { k: n.says + rows, L: this.wrap(String(n.says).slice(0, 400), q, n.w / (n.g || 1) - 2 * m - at / s, rows) }).L; L.forEach((x, i) => g.fillText(x, l, y + i * f * 1.3)); }
   }
   // its text, whole, in columns; from afar the rows are only strokes, as on a real poster
   words(n, r, s, ink) {
