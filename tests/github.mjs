@@ -13,7 +13,7 @@ assert.equal(f.at, `github:one/thing@${C}`); assert.equal(await f.text('a b.md')
 assert(most <= 12, `${most} at once`); assert.equal(asked.length, 44); assert(!JSON.stringify(f).includes(TOKEN));
 for (const [url, o] of asked) { assert(url.startsWith('https://api.github.com/') && !url.includes(TOKEN), url); assert.equal(o.headers.Authorization, 'Bearer ' + TOKEN); assert.deepEqual([o.redirect, o.cache, o.credentials], ['error', 'no-store', 'omit']); }
 
-hub(good); f = await fromGitHub('one/thing'); await f.text('a b.md'); assert.match(asked.at(-1)[0], /^https:\/\/raw\./); for (const [, o] of asked) assert(!o.headers?.Authorization);          // without one all is as before
+hub(good); f = await fromGitHub('one/thing'); await f.text('a b.md'); assert.match(asked.at(-1)[0], /^https:\/\/raw\./); { const n = asked.length; assert.equal(await f.text('a b.md'), 'hé\n'); assert.equal(asked.length, n); } for (const [, o] of asked) assert(!o.headers?.Authorization);          // without one all is as before
 
 for (const [status, opts, word] of [[404, {}, /or it is private/], [401, { token: TOKEN }, /mistyped, expired/], [403, { token: TOKEN }, /Contents: Read-only/], [404, { token: TOKEN }, /does not reach/]]) { const e = await fails(() => R('', status), opts); assert.match(e.message, word); assert.equal(e.private, true); assert.equal(asked.length, 1); }
 for (const token of ['two words', 'a\nb', 'ü']) { assert.equal((await fails(good, { token })).private, true); assert.equal(asked.length, 0); }
@@ -23,5 +23,5 @@ e = await fails(() => new TypeError('redirect'), { token: TOKEN }); assert.match
 e = await fails(url => url.includes('jsdelivr') ? R('', 404) : R('', 403, { 'x-ratelimit-remaining': '0' }), {}); assert.match(e.message, /60 questions/); assert(asked.length > 1);
 e = await fails(() => R('{"message":"You have exceeded a secondary rate limit"}', 403), { token: TOKEN }); assert.match(e.message, /in a minute/); assert(!e.private);
 let bad = 2; hub((url, o) => url.includes('/blobs/') && bad-- > 0 ? R('', 502) : good(url, o)); f = await fromGitHub('one/thing', { token: TOKEN }); assert.equal(await f.text('a b.md'), 'hé\n'); assert.equal(asked.length, 5);          // a short failure is asked again
-bad = 9; await assert.rejects(f.text('a b.md'), /answered 502/); assert.equal(asked.length, 8);
+bad = 9; await assert.rejects(f.text('raw'), /answered 502/); assert.equal(asked.length, 8);
 console.log('ok');

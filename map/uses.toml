@@ -2,5 +2,5 @@ is = "part"
 name = "Uses"
 promise = "finds the libraries on a project's list, by the same rules as the program; they come from GitHub, or from “kindfold open”"
 makes_real = "words-are-imported"
-talks_to = [{ to = "toml", says = "a library's forms" }]
+talks_to = [{ to = "toml", says = "a library's forms" }, { to = "net", says = "a file of a library" }]
 order = 5.5

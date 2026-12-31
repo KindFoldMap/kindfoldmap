@@ -1,5 +1,6 @@
 // From files to a tree: any repository. A folder is a node, a file a node, each class and function in a code file a node.
 // Where KindFold files lie, they are read by the same rules as in kindfold/read.py, with the forms of that folder.
+import { got } from './net.js';
 import { toml, table, isTable } from './toml.js';
 import { around, firstOf, headOf, imports, isMarkdown, language, mentions, names, pieces, readable, tested } from './code.js';
 export { fromGitHub, fromPicker, fromInput, fromDrop, fromLive, address } from './files.js';
@@ -79,8 +80,9 @@ class Reader {
     const top = { at: '' }; tops.push(top); mark('', top);
     const own = d => { const f = (d ? d + '/' : '') + 'forms'; return (this.dirs.get(f)?.files || []).filter(p => p.endsWith('.toml')); };
     const need = [...new Set([...tomls, ...tops.flatMap(s => own(s.at))])]; let n = 0;
-    const T = new Map(); await pool(need, AT_ONCE, async p => { T.set(p, await this.toml(p)); if (++n % 25 === 0) this.say(`${n} of ${need.length} KindFold files …`); });
-    const packed = shape(forms || await fetch(new URL('forms.json', import.meta.url)).then(r => r.json()), w.wrong);
+    const T = new Map(); await pool(need, AT_ONCE, async p => { T.set(p, await this.toml(p)); this.say(`${++n} of ${need.length} KindFold files …`); });
+    this.say('reading the libraries …');
+    const packed = shape(forms || await got(new URL('forms.json', import.meta.url)).then(r => r.json()), w.wrong);
     const library = libraries(this.files, p => this.sizes.has(p), p => this.text(p));
     await Promise.all(tops.map(async s => {
       const a = (s.at ? s.at + '/' : '') + 'about.toml', uses = T.get(a)?.uses, mine = table();

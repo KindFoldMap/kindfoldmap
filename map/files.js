@@ -3,6 +3,7 @@
 
 export const CLOSED = new Set(['node_modules', '__pycache__', '.venv', 'venv', '.next', '.nuxt', '.cache', '.tox', '.mypy_cache', '.pytest_cache', '.gradle', '.terraform']);   // made by programs: one closed box each
 import { fromGit } from './git.js';
+import { got, publicFile } from './net.js';
 export { fromLive } from './live.js';
 const MOST = 60000, QUIET = () => { };
 
@@ -19,6 +20,8 @@ export function address(s) {
   return { owner: m[1], repo: m[2], branch: part(m[3]), start: part((m[4] || '').replace(/\/$/, '')) };
 }
 
+/** a commit never changes, so each of its texts is fetched once; what failed is asked for again. A proposal then works without a connection, too */
+const once = f => { const kept = new Map(); return p => { if (!kept.has(p)) { const t = f(p); kept.set(p, t); t.catch(() => kept.delete(p)); } return kept.get(p); }; };
 /** token: a person's own, for a private repository. It lives in this call alone, goes to api.github.com and nowhere else, and stands in no error and no address. An error with private: true means that a (better) token could help */
 export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}) {
   const { owner, repo, branch: b, start } = address(where), O = `${owner}/${repo}`, ref = branch || b || 'HEAD';
@@ -27,7 +30,7 @@ export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}
   const ask = async (url, accept) => {
     if (token && !url.startsWith('https://api.github.com/')) throw new Error('a token goes to GitHub alone');
     // with a token no answer may send us on to another address, and the browser keeps nothing of a private repository
-    const r = await fetch(url, { headers: { ...(accept && { Accept: accept }), ...(token && { Authorization: 'Bearer ' + token }) }, credentials: 'omit', referrerPolicy: 'no-referrer', ...(token && { redirect: 'error', cache: 'no-store' }) }).catch(() => { throw new Error('GitHub could not be reached' + (token ? ', or the repository has another name now' : '')); });
+    const r = await got(url, { headers: { ...(accept && { Accept: accept }), ...(token && { Authorization: 'Bearer ' + token }) }, credentials: 'omit', referrerPolicy: 'no-referrer', ...(token && { redirect: 'error', cache: 'no-store' }) }).catch(() => { throw new Error('GitHub could not be reached' + (token ? ', or the repository has another name now' : '')); });
     if (r.ok) return r;
     if (token && r.status === 401) throw locked('GitHub does not take this token: it is mistyped, expired or withdrawn');
     if ((r.status === 403 || r.status === 429) && (r.headers.get('x-ratelimit-remaining') === '0' || r.status === 429)) {
@@ -61,7 +64,7 @@ export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}
   if (t.truncated) { wrong.push(['', 'GitHub gave only a part of the list: the repository is too big for one answer']); say('only a part of the files: the repository is too big for one answer'); }
   return {
     name: repo, at: `github:${O}@${id}`, start: start || '', list: tidy(list), left: [...left], wrong, cut: !!t.truncated,
-    text: async path => exact(await bytes(path)), bytes
+    text: once(async path => exact(await bytes(path))), bytes
   };
   async function bytes(path) {
       if (token) {                                         // the other address for texts takes no token from a page
@@ -74,13 +77,9 @@ export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}
           }
         } finally { busy--; queue.shift()?.(); }
       }
-      const u = `https://raw.githubusercontent.com/${owner}/${encodeURIComponent(repo)}/${id}/${path.split('/').map(encodeURIComponent).join('/')}`;
-      for (let n = 0; ; n++) {
-        const r = await fetch(u, { credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => null);
-        if (r?.ok) return r.arrayBuffer();
-        if (n === 2 || r && r.status < 500 && r.status !== 429) throw new Error(r ? `GitHub answered ${r.status}` : 'could not be fetched');
-        await new Promise(f => setTimeout(f, 400 * 2 ** n));
-      }
+      const r = await publicFile(O, id, path);
+      if (r?.ok) return r.arrayBuffer();
+      throw new Error(r ? `GitHub answered ${r.status}` : 'could not be fetched');
   }
   }
 }
@@ -89,15 +88,15 @@ export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}
 async function copy(O, ref, start, say) {
   say(`GitHub's limit is reached; asking jsDelivr for its copy of ${O} …`);
   const id = /^[0-9a-f]{40}$/.test(ref), no = { credentials: 'omit', referrerPolicy: 'no-referrer' }, all = 'https://data.jsdelivr.com/v1/packages/gh/';
-  const last = ref === 'HEAD' ? (await fetch(`${all}${O}/resolved`, no).then(r => r.json())).version : null, at = `${O}@${encodeURIComponent(last || ref)}`;
-  const r = await fetch(`${all}${at}?structure=flat`, no); if (!r.ok) throw new Error(`jsDelivr answered ${r.status}`);
+  const last = ref === 'HEAD' ? (await got(`${all}${O}/resolved`, no).then(r => r.json())).version : null, at = `${O}@${encodeURIComponent(last || ref)}`;
+  const r = await got(`${all}${at}?structure=flat`, no); if (!r.ok) throw new Error(`jsDelivr answered ${r.status}`);
   const list = [], left = new Set(), wrong = id ? [] : [['', `GitHub's limit for this hour is used up. ` + (last ? `This is the latest release, ${last}, from jsDelivr` : 'This is the copy at jsDelivr; it can be older, so a change proposed on it may not fit')]];
   for (const { name, size } of (await r.json()).files) { const path = String(name).slice(1), shut = shutAt(path); if (shut) left.add(shut); else list.push({ path, size: Number(size) || 0 }); }
   return {
     name: O.split('/')[1], at: `github:${O}${id ? '@' + ref : ref === 'HEAD' ? '' : '/tree/' + encodeURIComponent(ref)}`, start: start || '', list: tidy(list), left: [...left], wrong, cut: false,
-    text: async path => exact(await bytes(path)), bytes
+    text: once(async path => exact(await bytes(path))), bytes
   };
-  async function bytes(path) { const f = await fetch(`https://cdn.jsdelivr.net/gh/${at}/${path.split('/').map(encodeURIComponent).join('/')}`, no).catch(() => null); if (!f?.ok) throw new Error(f ? `jsDelivr answered ${f.status}` : 'could not be fetched'); return f.arrayBuffer(); }
+  async function bytes(path) { const f = await got(`https://cdn.jsdelivr.net/gh/${at}/${path.split('/').map(encodeURIComponent).join('/')}`, no).catch(() => null); if (!f?.ok) throw new Error(f ? `jsDelivr answered ${f.status}` : 'could not be fetched'); return f.arrayBuffer(); }
 }
 
 function own(name, found, left, wrong) {

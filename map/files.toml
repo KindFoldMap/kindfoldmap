@@ -1,5 +1,5 @@
 is = "part"
 name = "Where files come from"
 promise = "GitHub, a private repository with a token, or a folder of your own: the same to everything behind it"
-talks_to = [{ to = "git", says = "is there a .git in it?" }]
+talks_to = [{ to = "git", says = "is there a .git in it?" }, { to = "net", says = "a file from GitHub" }]
 order = 2

@@ -1,5 +1,6 @@
 // The list of imports: [uses] in the first about.toml names libraries of forms, as code imports modules. The same rules as in kindfold/uses.py, which says more.
 // A library is a folder with forms/ in it whose about.toml says what it gives. Inside a library its own words hold.
+import { publicFile } from './net.js';
 import { isTable, table, toml } from './toml.js';
 
 const DEEP = 8, MANY = 60, FORMS_IN_ONE = 500, SIZE = 200000;
@@ -123,15 +124,13 @@ export function libraries(files, has, text) {
     if (files.libraries && Object.hasOwn(files.libraries, k)) return safe(files.libraries[k]);
     if (files.library) return safe(await files.library(k));
     if (!place.repo) { if (!here) throw new Error(`lies beside this folder, and a page can't look there: open the folder with "kindfold open", or write owner/repository${place.path.slice(place.path.indexOf('/', 3) < 0 ? place.path.length : place.path.indexOf('/', 3))}`); place = beside(here, place.path); }
-    const { repo, version, path } = place, way = p => p.split('/').map(encodeURIComponent).join('/'), top = `https://raw.githubusercontent.com/${way(repo)}/${encodeURIComponent(version || 'HEAD')}/${path ? way(path) + '/' : ''}`;
+    if (files.libraries && Object.hasOwn(files.libraries, written(place))) return safe(files.libraries[written(place)]);      // one that lies beside us comes with the page under its full name
+    const { repo, version, path } = place;
     return given(async f => {
-      for (let n = 0; ; n++) {
-        const r = await fetch(top + way(f), { credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => null);
-        if (r?.ok) return new TextDecoder('utf-8', { fatal: true }).decode(await r.arrayBuffer());
-        if (r?.status === 404) { if (f === 'about.toml') throw new Error(`${written(place)} is not on GitHub for everybody: the repository, the version or the folder has another name, or it is private`); return null; }
-        if (n === 2 || r && r.status < 500 && r.status !== 429) throw new Error(r ? `GitHub answered ${r.status} for ${written(place)}` : `${written(place)} could not be fetched`);
-        await new Promise(f => setTimeout(f, 400 * 2 ** n));
-      }
+      const r = await publicFile(repo, version || 'HEAD', (path ? path + '/' : '') + f);
+      if (r?.ok) return new TextDecoder('utf-8', { fatal: true }).decode(await r.arrayBuffer());
+      if (r?.status === 404) { if (f === 'about.toml') throw new Error(`${written(place)} is not on GitHub for everybody: the repository, the version or the folder has another name, or it is private`); return null; }
+      throw new Error(r ? `GitHub answered ${r.status} for ${written(place)}` : `${written(place)} could not be fetched`);
     });
   }
 }
