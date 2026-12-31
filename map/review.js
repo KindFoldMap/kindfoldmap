@@ -11,12 +11,14 @@ export async function review(proposal) {
   const notes = new Map(); for (const s of proposal.list) if (s.note) { const p = s.to ?? s.path; notes.set(p, [...notes.get(p) ?? [], shown(s.note)]); }
   const out = (await proposal.changes()).map(({ before, after, ...c }) => {
     const L = [...new Set([c.from, c.path])].flatMap(p => { const n = notes.get(p) ?? []; notes.delete(p); return n; });
-    return { ...c, said: said(c), notes: L, places: c.no ? [] : places(before ?? '', after ?? '') };
+    return { ...c, said: said(c), notes: L, places: look({ no: c.no, before, after }) };
   });
   for (const [path, n] of notes) out.push({ do: 'note', path, said: said({ do: 'note', path }), notes: n, places: [] });
   return out;
 }
 
+/** the places of one change out of Proposal.changes() */
+export const look = c => c.no ? [] : places(c.before ?? '', c.after ?? '');
 function places(before, after) {
   const a = lines(before), bare = l => shown(l.replace(/\r?\n$/, '')); let shift = 0;
   return pieces(a, lines(after)).map(([i, n, come]) => {

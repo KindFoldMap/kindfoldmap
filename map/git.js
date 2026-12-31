@@ -135,7 +135,7 @@ const rules = (t, odd) => t.replace(/^\ufeff/, '').split('\n').map(rule).filter(
 
 // ---- the folder ----
 /** null when there is no .git that can be read here; then the folder is shown as it lies. at: a commit or a tag by its id: that state alone, without what lies in the folder now */
-export async function fromGit(dir, { name, say = () => { }, observe, more, at } = {}) {
+export async function fromGit(dir, { name, say = () => { }, observe, more, at, above } = {}) {
   const G = (await dir.entries()).get('.git')?.dir; if (!G || typeof DecompressionStream === 'undefined' || !globalThis.crypto?.subtle) return null;
   const file = async (...way) => { let d = G; const f = way.pop(); for (const w of way) { d = (await d.entries()).get(w)?.dir; if (!d) return null; } const x = (await d.entries()).get(f); return x?.file ? x.file() : null; }, words = async (...way) => { const f = await file(...way); return f ? raw.decode(await bytes(f)) : ''; };
   const set = await words('config'), H = /^\s*objectformat\s*=\s*sha256/im.test(set) ? 32 : 20, objects = (await G.entries()).get('objects')?.dir; if (!objects || /^\s*refstorage\s*=\s*reftable/im.test(set)) return null;
@@ -174,16 +174,21 @@ export async function fromGit(dir, { name, say = () => { }, observe, more, at } 
     });
     return { commit, was, list: tidy(list), changed: [], left: [...left].sort(), wrong: wrong.sort((a, b) => a[0] < b[0] ? -1 : 1), subs: tidy(subs), cut: false, here: new Map(), now: new Map(), same: new Set() };
   }
+  /** a folder by its way from here, up levels higher first. A repository inside a repository inside this one keeps its .git in the outermost, so the way may lead out of here, but never out of what was opened */
+  async function reach(up, way) {
+    if (up) { if (!above) throw new Error('is another repository, and its .git lies outside this folder'); return above(up, way); }
+    let q = dir; for (const w of way) q = q && (await q.entries()).get(w)?.dir; return q;
+  }
   /** another repository inside this one, at the commit that is named here. Its own .git lies in it, or in the outer .git/modules */
   async function sub(id, path) {
     let d = dir; for (const w of path.split('/')) d = d && (await d.entries()).get(w)?.dir;
     const E = d && await d.entries(), g = E?.get('.git'), no = 'is another repository, and it is not fetched into this folder yet ("git submodule update --init" does it)'; if (!g) throw new Error(no); let inner = d;
     if (!g.dir) {
       const to = /^gitdir: (.+?)\s*$/.exec(raw.decode(await bytes(await g.file())))?.[1], L = path.split('/'); if (!to || /^([/\\]|\w:)/.test(to)) throw new Error('is another repository, and its .git lies outside this folder');
-      for (const w of to.split('/')) if (w === '..') { if (!L.length) throw new Error('is another repository, and its .git lies outside this folder'); L.pop(); } else if (w && w !== '.') L.push(w);
-      let q = dir; for (const w of L) q = q && (await q.entries()).get(w)?.dir; if (!q) throw new Error(no); inner = { entries: async () => new Map([...await d.entries()].map(([n, x]) => [n, n === '.git' ? { dir: q } : x])) };
+      let up = 0; for (const w of to.split('/')) if (w === '..') { if (L.length) L.pop(); else up++; } else if (w && w !== '.') L.push(w);
+      const q = await reach(up, L); if (!q) throw new Error(no); inner = { entries: async () => new Map([...await d.entries()].map(([n, x]) => [n, n === '.git' ? { dir: q } : x])) };
     }
-    let f; try { f = await fromGit(inner, { name: path.slice(path.lastIndexOf('/') + 1), say, at: id }); } catch (x) { throw new Error(x.message === 'is not in this copy of the repository' ? 'is another repository, and the commit named here is not fetched into this folder yet ("git submodule update" does it)' : x.message); }
+    let f; try { f = await fromGit(inner, { name: path.slice(path.lastIndexOf('/') + 1), say, at: id, above: (up, way) => { const L = path.split('/'); for (; up && L.length; up--) L.pop(); return reach(up, [...L, ...way]); } }); } catch (x) { throw new Error(x.message === 'is not in this copy of the repository' ? 'is another repository, and the commit named here is not fetched into this folder yet ("git submodule update" does it)' : x.message); }
     if (!f) throw new Error('is another repository, and its .git can’t be read here'); return f;
   }
   async function tree(commit) {                             // path → {id, mode}

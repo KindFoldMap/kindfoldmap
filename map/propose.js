@@ -19,12 +19,13 @@ export class Proposal {
     return this;
   }
   async add(path, text = '', note = '') { this.put({do: 'add', path, after: whole(text), note}); return this; }
-  async remove(path, note = '') {
-    const s = {do: 'remove', path, note};
+  // bare: the hidden words about the file stay where they are, for they are told on their own
+  async remove(path, note = '', bare = false) {
+    const s = {do: 'remove', path, note, ...(bare && {bare})};
     if (this.now().has(path)) s.before = await this.text(path).catch(() => undefined);       // a picture can be taken away, too
     this.put(s); return this;
   }
-  async move(path, to, note = '') { this.put({do: 'move', path, to, note}); return this; }
+  async move(path, to, note = '', bare = false) { this.put({do: 'move', path, to, note, ...(bare && {bare})}); return this; }
   note(path, text) { this.put({do: 'note', path, note: whole(text)}); return this; }
   undo() { this.files = null; this.undone = []; return this.steps.pop(); }                      // for good: another one comes in its place
 
@@ -114,12 +115,25 @@ export class Proposal {
     return p;
   }
 
+  /** a proposal of its own with only some of what is left at the end: these paths, out of changes(). What can't be shown as text goes along as a note that says so */
+  async only(paths, all) {
+    const p = new Proposal(this.world), rank = {remove: 0, move: 1, edit: 2, add: 3}, words = c => this.steps.filter(s => s.note && [c.path, c.from].includes(s.to ?? s.path)).map(s => s.note).join('\n');
+    for (const c of [...all ?? await this.changes()].filter(c => paths.has(c.path)).sort((a, b) => rank[a.do] - rank[b.do])) {
+      const note = words(c); if (c.no && c.do !== 'remove') { p.note(c.path, `NOT IN THIS PATCH: ${c.do}, and it can't be shown as text: ${c.no}`); continue; }
+      if (c.do === 'remove') { if (p.now().has(c.path)) p.put({do: 'remove', path: c.path, note, bare: true, ...(c.before !== undefined && {before: c.before})}); }                     // a picture can go, too; bare: hidden words have a line of their own in changes()
+      else if (c.do === 'add') p.put({do: 'add', path: c.path, after: c.after, note});
+      else { if (c.do === 'move' && p.now().has(c.from)) p.put({do: 'move', path: c.from, to: c.path, note, bare: true}); if (c.after !== undefined) await p.edit(c.path, c.after, c.do === 'edit' ? note : ''); }
+    }
+    for (const s of this.steps) if (s.do === 'note' && paths.has(s.path) && !p.steps.some(x => x.note?.includes(s.note))) p.note(s.path, s.note);
+    return p;
+  }
+
   /** the address of this page with the proposal behind the #, which browsers send to no server */
-  async link(page = globalThis.location ? location.href.split('#')[0] : '') {
+  async link(page = globalThis.location ? location.href.split('#')[0] : '', of = this.steps) {
     const steps = [];
-    for (const s of this.steps) {
+    for (const s of of) {
       const t = {do: s.do, path: s.path};
-      for (const k of ['to', 'note']) if (s[k] !== undefined) t[k] = s[k];
+      for (const k of ['to', 'note', 'bare']) if (s[k]) t[k] = s[k];
       if (s.do === 'add') t.after = s.after;
       if (s.do === 'edit') { t.was = mark(s.before); t.lines = pieces(lines(s.before), lines(s.after)).map(([i, n, x]) => [i, n, x.join('')]); }
       if (s.do === 'remove' && s.before !== undefined) t.was = mark(s.before);
@@ -136,7 +150,7 @@ export class Proposal {
     return /^github:[\w-]{1,60}\/(?!\.\.?@)[\w.-]{1,100}@[0-9a-f]{40}$/.test(at) || /^folder:[^\/\\\p{C}]{1,255}$/u.test(at) ? at : null;
   }
 
-  /** puts the proposal of a link here, all of it or nothing */
+  /** puts the proposal of a link here, all of it or nothing. What lies changed in the folder stays, and the link's changes come on top */
   async fromLink(hash) {
     const at = Proposal.where(hash), p = new URLSearchParams(String(hash).replace(/^[^#]*#/, '')).get('p') ?? '';
     if (!at || !/^[\w-]+$/.test(p) || p.length > MOST.packed) throw new Error('this link holds no proposal that can be read');
@@ -144,17 +158,17 @@ export class Proposal {
     let steps;
     try { steps = JSON.parse(await unpack(p)); } catch { throw new Error('this link is damaged or was cut off'); }
     if (!Array.isArray(steps) || steps.length > MOST.steps) throw new Error('this link holds no proposal that can be read');
-    const fresh = new Proposal(this.world);
+    const fresh = new Proposal(this.world); for (const s of this.steps) if (s.here) fresh.put({...s});
     for (const s of steps) {
       if (!s || typeof s !== 'object') throw new Error('this link holds a change that nobody can read');
       const {path, to, after, was, lines: l} = s, note = s.note ?? '';
       if (s.do === 'note') fresh.note(path, note);
       else if (s.do === 'add') await fresh.add(path, after, whole(note));
-      else if (s.do === 'move') await fresh.move(path, to, whole(note));
+      else if (s.do === 'move') await fresh.move(path, to, whole(note), s.bare === true);
       else if (s.do === 'edit' || s.do === 'remove') {
         const file = fresh.now().has(path), before = file ? await (s.do === 'remove' && was === undefined ? fresh.text(path).catch(() => undefined) : fresh.text(path)) : undefined;
         if (file && (before === undefined ? was : mark(before)) !== was) throw new Error(`"${path}" is not the same here as where the proposal was made`);
-        if (s.do === 'edit') await fresh.edit(path, mended(before, l), whole(note)); else await fresh.remove(path, whole(note));
+        if (s.do === 'edit') await fresh.edit(path, mended(before, l), whole(note)); else await fresh.remove(path, whole(note), s.bare === true);
       } else throw new Error('this link holds a change that nobody can read');
     }
     this.steps = fresh.steps; this.files = null; this.undone = [];
@@ -206,7 +220,7 @@ function step(now, s) {
   if (!mine.length) throw new Error(`there is no file or folder "${s.path}"`);
   if (s.do === 'edit') now.get(s.path).text = s.after;
   // the hidden words about a file go where it goes. What lies in the folder already (here) is told step by step as it is
-  const words = !s.here && now.has(s.path) && s.do !== 'edit' ? beside(s.path) : null, along = words && now.has(words);
+  const words = !s.here && !s.bare && now.has(s.path) && s.do !== 'edit' ? beside(s.path) : null, along = words && now.has(words);
   if (s.do === 'remove') for (const p of along ? [...mine, words] : mine) now.delete(p);
   if (s.do === 'move') {
     const files = mine.map(p => [s.to + p.slice(s.path.length), now.get(p)]);

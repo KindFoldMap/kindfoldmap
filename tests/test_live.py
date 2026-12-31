@@ -149,6 +149,19 @@ class InThePage(Repo):
                 if how: self.git(*how)
                 now = self.same()['now']; self.assertIn('keep.log', now); self.assertIn('deep/er/er/only', now); self.assertFalse({'.env', 'deep/.env', 'a.log', 'build/a', 'in/new', 'deep/er/only'} & set(now))
 
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_a_repository_in_a_repository_in_a_repository(self):
+        with tempfile.TemporaryDirectory() as t:
+            def git(at, *a): subprocess.run([GIT, '-C', f'{t}/{at}', '-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'protocol.file.allow=always', *a], check=True, capture_output=True)
+            for n, f, s, inner in (('code', 'hear.py', 'hears\n', None), ('part', 'a.md', 'a part\n', 'code'), ('mega', 'a.md', 'all\n', 'part')):
+                os.mkdir(f'{t}/{n}'); git(n, 'init', '-q')
+                with open(f'{t}/{n}/{f}', 'w') as o: o.write(s)
+                git(n, 'add', f)
+                if inner: git(n, 'submodule', '--quiet', 'add', f'{t}/{inner}', inner)
+                git(n, 'commit', '-qm', 'in')
+            git('.', 'clone', '-q', '--recurse-submodules', f'{t}/mega', 'copy')
+            o = subprocess.run([NODE, 'tests/nested.mjs', f'{t}/copy'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
     def test_versions_and_repositories_inside(self):
         """branches, tags, commits and submodules, as git itself says them"""
         def git(*a, at=self.f): return subprocess.run(['git', '-C', at, *a], check=True, capture_output=True, text=True).stdout.strip()
