@@ -1,0 +1,4 @@
+is = "part"
+name = "Opened lately"
+promise = "remembers in this browser alone what was opened and at which box; never a text, never a token"
+order = 14

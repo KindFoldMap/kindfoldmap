@@ -1,0 +1,5 @@
+is = "part"
+name = "Pictures"
+promise = "shows a picture file as a picture, and refuses one that could do harm"
+makes_real = ["looking-is-safe"]
+order = 10

@@ -1,0 +1,21 @@
+is = "consideration"
+name = "TOML files, and no language of our own"
+promise = "people and programs can already read and write it"
+chosen  = "small TOML files"
+because = "a folder of small files can be moved, compared and kept in Git without us"
+
+[[options]]
+name = "small TOML files"
+for  = "people and programs can already read and write them"
+
+[[options]]
+name    = "a language of our own"
+against = "everybody would have to learn it, and no editor would know it"
+
+[[options]]
+name    = "facts at the top of Markdown files"
+against = "nested facts become hard to read there"
+
+[[options]]
+name    = "one big file"
+against = "then the folder says nothing"

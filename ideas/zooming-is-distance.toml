@@ -1,0 +1,8 @@
+is = "idea"
+name = "Zooming is distance"
+promise = "there is one drawing, and it is always whole; from near you see more only because it is larger"
+order = 7
+examples = [
+  { given = "the whole map, seen from far away", get = "every box is there, the small ones too small to read" },
+  { given = "a proposed change", get = "the other boxes stay where they were" },
+]

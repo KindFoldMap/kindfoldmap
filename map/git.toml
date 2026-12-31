@@ -1,0 +1,5 @@
+is = "part"
+name = "Git in the browser"
+promise = "reads the last commit out of a folder, and finds what lies differently now"
+makes_real = ["not-committed-is-proposed"]
+order = 3

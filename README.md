@@ -1,0 +1,112 @@
+# KindFold
+
+KindFold opens any repository or folder as one map: boxes inside boxes, from the whole down to a single function, with the lines between them. You zoom in, look around, and propose changes on the map.
+
+**Work in progress.** Everything here can still change. The map: https://yoraileviaiagentbot.github.io/kindfold/
+
+It works with every repository as it is. It shows more when a folder says what it means: each folder and each file stands for one concept: a big picture, an action, a thought, a task, a part of a program, a function. You write down what it is and what it hangs together with. The program draws it, and the picture can answer questions.
+
+## The map
+
+Open https://yoraileviaiagentbot.github.io/kindfold/ and write `owner/repository`, or choose a folder of your own computer.
+
+- **Zoom and drag** with fingers, mouse or keys. It is one big poster, and zooming only brings you closer to it: everything is always there, in the same place, every box as big as what is in it.
+- **Tap a box** to read it and to see its lines. **Lines** shows all of one sort, those that go the same way side by side.
+- **Propose a change** to any box: change a text, add, move, take away, or write a note. It shows on the map, and you hand it on as a link, as a file for `git apply`, or in GitHub's own form. Your files stay as they are, unless it is a folder of your own and you press "Write it into my folder" and then, below the names of the files, once more.
+- Each repository, and each box in it, has an address of its own.
+- **Opened lately** shows when you tap the field at the top: your last twelve projects, each at the box where you left it. Only your browser remembers them. Its Back button leads to the project before, and the key `/` to the search.
+
+It runs in your browser. There is no server of ours, and what you open goes nowhere. A public repository comes straight from GitHub, which answers about 60 questions an hour without a login; each opening takes two. When they are used up, the map takes the latest release from jsDelivr, a free public copy of GitHub, and says so.
+
+**You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://yoraileviaiagentbot.github.io/kindfold/#YoraiLeviAIAgentBot/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
+
+On the map: tap a box and choose "down", "right" or "as a bag". The map obeys at once, and your choice is a proposal like any other. This works in every repository, also in one that knows nothing of KindFold. It writes that one line and nothing else.
+
+### Your own folder, private or on another computer
+
+With Python 3.11 and git, inside a copy of this repository:
+
+```
+python3 -m kindfold open my-folder
+python3 -m kindfold open ssh://me@my-server/path/to/folder
+python3 -m kindfold open owner/repository
+```
+
+It opens the same map in your browser, on your own computer only. It uses the git and SSH access you already have. For a folder, here or over SSH, the map follows every change, and whatever isn't committed yet stands on it as proposed. A repository from GitHub is fetched once, when you open it. The other computer needs git and the usual commands of Linux or a Mac. Tried so far on Linux only, and over SSH only to the same computer.
+
+The website alone opens a private GitHub repository too, also on a phone: tap "Private" and type in a token of yours that may only read that repository's contents. The token goes only to GitHub and is gone when you reload. Tried so far against a made-up GitHub, not with a real token.
+
+## Two faces
+
+From the example “An evening out”:
+
+| The concept | Its body |
+|---|---|
+| "Split the bill evenly, and lose no cent" | `thoughts/split-evenly.toml` |
+| a kind of thing: a rule | `forms/rule.toml`: what a rule must say, and how it is drawn |
+| the same rule in Python, and in JavaScript | `shares.py`, `shares.js`, both saying `makes_real = "split-evenly"` |
+
+An idea stands once. It can have many bodies, in any language or technology, and each of them says which idea it serves. If the idea gives examples as values, `kindfold try` runs every body against them. A language is a form, too: `forms/python.toml` says how a program in Python is called.
+
+## The forms lie apart
+
+A project's own kinds lie side by side in one flat folder, `forms/`. More come from libraries: a project lists the ones it uses, as a program lists its imports, and [says which words it takes](LANGUAGE.md). A form says what this kind of thing is, what it must say, and how it is drawn. **The program knows no kind by name**, and no way of drawing beyond boxes, small tables and lines: swimlanes, a time scale or a choice side by side come from a [library](https://github.com/YoraiLeviAIAgentBot/kindfold-library), too. Such drawing code runs locked in: it reaches no file and no address, and after a few seconds it is stopped. Do you need a kind that nobody thought of? Add a file to `forms/`, and it is drawn. The forms are concepts, too, so the same program draws them.
+
+## On your own computer
+
+The map needs nothing of this. The program checks a folder against its forms, runs its examples, and draws the folder as one long page.
+
+It needs Python 3.11 or newer, and nothing else.
+
+```
+git clone https://github.com/YoraiLeviAIAgentBot/kindfold kindfold && cd kindfold
+python3 -m kindfold draw . out      # then open out/index.html
+python3 -m kindfold check .         # which promises are broken?
+python3 -m kindfold try .           # do the programs do what their idea says?
+python3 -m kindfold new                                    # which kinds, links and questions there are
+python3 -m kindfold new idea my-folder/my-first-thought   # an empty concept with all it must say
+```
+
+A folder of your own begins with one file:
+
+```
+my-folder/about.toml
+
+is      = "picture"
+name    = "our summer"
+promise = "everybody comes, and nobody plans alone"
+
+[uses]
+thinking = "YoraiLeviAIAgentBot/kindfold-library/thinking"
+```
+
+The words "picture" and "idea" come from that library; the program fetches it once. Any other library, or your own `forms/`, does as well.
+
+To use it anywhere, not only inside this repository: `pip install .` here, and then `kindfold draw my-folder out`. Take this way for folders of other people, too: `python3 -m` looks for programs in the folder you stand in first, the installed command doesn't.
+
+**Your own folder as a website.** Copy [website-of-your-own-folder.yml](website-of-your-own-folder.yml) into your repository as `.github/workflows/pages.yml` and change the one name at its top, that of your folder. GitHub then checks and draws your folder at every push. This repository is drawn the same way at every push. The file to copy itself has not run on GitHub yet.
+
+The whole language is described in [LANGUAGE.md](LANGUAGE.md).
+
+## What is new, and what isn't
+
+Own kinds, links and questions exist elsewhere: LikeC4 has them for software diagrams, JetBrains MPS for whole languages. If boxes and arrows for software are all you need, take LikeC4. What we didn't find on the pages we read, and what this is about: the folder itself is the nesting; a kind says what must be said; and one idea, with its examples, stands above its bodies in several languages.
+
+## Maps to begin with
+
+- **KindFold itself** is this repository, and the map opens with it: what must stay true, what was weighed, the program, the website, and what is left to do. `read.toml` lies beside `read.py` and says what it is for.
+- [**An evening out**](https://yoraileviaiagentbot.github.io/kindfold/#YoraiLeviAIAgentBot/kindfold-example): 24 concepts, from friends who share a bill down to one function in two languages. Begin here. [Its repository](https://github.com/YoraiLeviAIAgentBot/kindfold-example)
+- [**Agents in rooms**](https://yoraileviaiagentbot.github.io/kindfold/#YoraiLeviAIAgentBot/agents-in-rooms): how an AI agent can take part in a chat or a call like everybody else. A design only; nothing of it is built or tried. It shows how far a folder carries: ideas, evenings told as stories, parts, contracts, experiments, a plan. [Its repository](https://github.com/YoraiLeviAIAgentBot/agents-in-rooms)
+
+Each lies in a repository of its own. The map opens them like any other.
+
+## What it can't do
+
+- It doesn't check whether a design is good. It only sees what is missing, misspelt, or points at nothing.
+- `try` calls one function with plain values: numbers, texts, lists. A program that waits, listens or talks to others needs tests of its own.
+- `try` runs the code that lies in the folder. Use it only on folders you trust. `check` and `draw` never run anything, unless you write `--try` behind `draw`: then the results stand in the picture. The page tells the browser to run only its own script, so a picture or template from the folder can't bring one along. Symbolic links aren't followed.
+- The map writes only into a folder of your own, only after a second press, and never commits. Boxes can't be moved by dragging them yet.
+- The map reads classes and functions from the text, without running it. In unusual code it can miss some.
+- Lines in ordinary repositories are the ones that can be read from the files: what imports what, and which text links to which file.
+- The map was tried in Chrome, an earlier version of it in Firefox, too, and never on a real iPhone.
+- Drawing code from a library can still fill the computer's memory within its few seconds and so end the browser's tab. Import only what you would open.

@@ -1,0 +1,6 @@
+is = "part"
+name = "Read"
+promise = "turns files into boxes, by the same rules as the program"
+makes_real = ["the-folder-is-the-nesting", "the-program-knows-no-kind"]
+talks_to = [{ to = "code", says = "a file of code" }, { to = "toml", says = "a file of facts" }, { to = "map/uses", says = "the list of a project" }, { to = "find", says = "a pattern" }]
+order = 5

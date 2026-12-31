@@ -1,0 +1,8 @@
+is = "idea"
+name = "What is not committed is proposed"
+promise = "the committed state is the map; every change on top of it, whoever made it, stands on it as a proposal"
+order = 9
+examples = [
+  { given = "a file changed in an editor", get = "its box is marked as proposed, and the change can be read" },
+  { given = "the change is committed", get = "it is the map now" },
+]

@@ -1,0 +1,5 @@
+is = "project"
+name = "The website"
+promise = "opens any repository or folder in the browser, without an account and without a server of ours"
+makes_real = ["zooming-is-distance", "each-box-decides-how-its-inside-runs"]
+order = 4

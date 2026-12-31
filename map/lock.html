@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:">
+<title>Where a way of drawing from a library runs, locked in</title>
+<script>
+// This page is only ever shown in a frame without rights (sandbox="allow-scripts"). It knows no file, no token and no address, and its own rules allow no connection at all.
+// Each way of drawing runs in a worker of its own, which can be stopped from outside when it doesn't come to an end.
+function LOOK() {                                          // what a way of drawing finds at hand
+  const T = 13, H = 1.32, table = v => !!v && typeof v === 'object' && !Array.isArray(v), told = v => v !== undefined && v !== null && v !== '' && v !== false && !(Array.isArray(v) && !v.length);
+  const plain = s => String(s).replace(/_/g, ' '), str = v => !told(v) ? '' : v === true ? 'yes' : Array.isArray(v) ? v.map(str).join(' · ') : table(v) ? Object.entries(v).map(([k, x]) => plain(k) + ': ' + str(x)).join(', ') : String(v);
+  let g = null; try { g = new OffscreenCanvas(9, 9).getContext('2d'); } catch { /* an older browser: signs are taken as equally wide */ }
+  const known = new Map(), long = (s, px = T, bold = false) => { s = String(s); const k = (bold ? 'b' : 'n') + s; let v = known.get(k); if (v === undefined) { if (g) { g.font = (bold ? '700 ' : '') + '20px system-ui,-apple-system,"Segoe UI",sans-serif'; v = g.measureText(s).width / 20; } else v = s.length * (bold ? .62 : .56); known.set(k, v); } return v * px; };
+  const wrap = (s, w, px = T, bold = false) => { const out = []; for (const part of String(s).split('\n')) { let line = ''; for (let word of part.split(/\s+/)) { while (long(word, px, bold) > w && word.length > 1) { let n = word.length - 1; while (n > 1 && long(word.slice(0, n), px, bold) > w) n--; if (line) out.push(line); out.push(word.slice(0, n)); word = word.slice(n); line = ''; } const t = line ? line + ' ' + word : word; if (long(t, px, bold) <= w || !line) line = t; else { out.push(line); line = word; } } out.push(line); } return out; };
+  // a text that breaks into lines at the width w; h says how high it got
+  const text = (s, x, y, w, o = {}) => { const px = o.px || T, L = told(s) ? wrap(s, w, px, !!o.bold) : []; return { k: 'text', x, y, w: Math.max(0, ...L.map(l => long(l, px, !!o.bold))), px, L, h: L.length * px * H, ink: o.ink || 'black', bold: !!o.bold }; };
+  const box = (x, y, w, h, o = {}) => ({ k: 'box', x, y, w, h, ...o }), line = (x, y, x2, y2, o = {}) => ({ k: 'line', x, y, x2, y2, ...o }), dot = (x, y, r = 5, o = {}) => ({ k: 'dot', x, y, r, ...o }), tick = (x, y, on, s = T) => ({ k: 'tick', x, y, s, on: !!on });
+  const move = (marks, dx, dy) => marks.map(m => ({ ...m, x: m.x + dx, y: m.y + dy, ...(m.k === 'line' ? { x2: m.x2 + dx, y2: m.y2 + dy } : {}) }));
+  // what is to be drawn: the entries of the field that `of` names, or the concepts inside
+  // Or, when that field is a link, the things it points at, wherever in the tree they lie; `to` in a mark leads there
+  const items = b => { const f = b.draw.of, v = f ? b.data[f] : null; if (f && b.away[f]) return b.away[f].map(i => ({ name: i.name, says: i.says, data: { where: i.where, kind: i.kind, ...i.data }, draw: i.draw, to: i.to })); if (!f) return b.inside.map(i => ({ name: i.name, says: i.says, data: i.data, draw: i.draw, node: i })); return (Array.isArray(v) ? v : table(v) ? Object.entries(v).map(([name, x]) => table(x) ? { name, ...x } : { name, says: x }) : []).filter(told).map(x => table(x) ? { name: str(x.name), says: str(x.says), data: x, draw: {} } : { name: '', says: str(x), data: {}, draw: {} }); };
+  return { T, H, PAD: 8, table, told, plain, str, long, wrap, text, box, line, dot, tick, move, items };
+}
+addEventListener('message', e => {
+  if (e.source !== parent) return; const { id, code, boxes, ms } = e.data;
+  const start = `const look = Object.freeze((${LOOK})()), hand = postMessage.bind(self); Math.random = () => .5; self.Date = undefined; onmessage = e => { const out = e.data.map(b => { try { return { out: draw(b, look) }; } catch (x) { return { bad: String(x && x.message || x).slice(0, 200) }; } }); hand(JSON.stringify(out)); };\n`;
+  const url = URL.createObjectURL(new Blob([start, code], { type: 'text/javascript' })); let w = null, timer; const over = (got, why) => { if (!id) return; clearTimeout(timer); if (w) w.terminate(); URL.revokeObjectURL(url); parent.postMessage({ id, got, why }, '*'); w = { terminate() { } }; over.done = true; };
+  // no chance and no clock, or the same files would give another picture each time; one answer, as one string, and one time limit for all boxes together; then the worker is ended, whatever it still wants
+  const once = (got, why) => { if (!over.done) over(got, why); };
+  try { w = new Worker(url); } catch { once('', 'can’t be locked in by this browser'); return; }
+  timer = setTimeout(() => once('', `took longer than ${ms / 1000} seconds`), ms); w.onerror = x => { x.preventDefault?.(); once('', 'can’t be run: ' + String(x.message || 'no reason given').slice(0, 200)); }; w.onmessageerror = () => once('', 'gave something that can’t be handed over');
+  w.onmessage = m => typeof m.data !== 'string' ? once('', 'gave no answer that can be read') : m.data.length > 2e7 ? once('', 'gave far too much') : once(m.data); w.postMessage(boxes);
+});
+parent.postMessage({ open: true }, '*');
+</script>
+</html>

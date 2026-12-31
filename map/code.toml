@@ -1,0 +1,5 @@
+is = "part"
+name = "Look into code"
+promise = "finds classes, functions and imports by the look of the lines; nothing is run"
+makes_real = ["looking-is-safe"]
+order = 7

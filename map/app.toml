@@ -1,0 +1,5 @@
+is = "part"
+name = "The page"
+promise = "everything around the map: opening, finding, a box and its lines, proposing, handing on"
+talks_to = [{ to = "map/draw", says = "what to show" }, { to = "map/read", says = "a folder to read" }, { to = "propose", says = "what somebody wants to change" }]
+order = 1

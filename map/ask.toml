@@ -1,0 +1,4 @@
+is = "part"
+name = "Ask"
+promise = "puts one question to every box and shows who answers"
+order = 11

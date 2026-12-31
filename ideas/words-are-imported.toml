@@ -1,0 +1,8 @@
+is = "idea"
+name = "Words are imported, like code"
+promise = "a project lists the libraries it uses, and only what is on its list means something in it; no library is special, not even ours"
+order = 6
+examples = [
+  { given = "two libraries that both have a word “part”", get = "check names both; the project takes it from one, or writes “software:part”" },
+  { given = "a library changes one of its words", get = "nothing changes for those who named a version" },
+]

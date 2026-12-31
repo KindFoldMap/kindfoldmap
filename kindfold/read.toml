@@ -1,0 +1,6 @@
+is = "part"
+name = "Read"
+promise = "makes one world of concepts out of a folder and its forms, and finds whom each link means"
+makes_real = ["the-folder-is-the-nesting", "the-program-knows-no-kind"]
+talks_to = [{ to = "kindfold/uses", says = "the list of a project" }]
+order = 11

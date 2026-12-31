@@ -1,0 +1,5 @@
+is = "part"
+name = "Uses"
+promise = "finds the libraries on a project's list, and says what each word means there"
+makes_real = "words-are-imported"
+order = 11.5

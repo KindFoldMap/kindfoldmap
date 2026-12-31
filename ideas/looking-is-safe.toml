@@ -1,0 +1,8 @@
+is = "idea"
+name = "Looking is safe"
+promise = "to look at somebody else's folder gives nothing in it a way to your files, your network or your token"
+order = 5
+examples = [
+  { given = "a folder with a harmful program in it", get = "its text is shown; only “try” would run it" },
+  { given = "a way of drawing from a library", get = "it runs in the browser only, locked in: it sees one box, gives back lines and letters, and is stopped after three seconds" },
+]

@@ -1,0 +1,4 @@
+is = "part"
+name = "Propose"
+promise = "keeps the changes somebody proposes, and hands them on as a link, a file or a form on GitHub"
+order = 12

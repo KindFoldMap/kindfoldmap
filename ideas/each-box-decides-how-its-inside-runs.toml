@@ -1,0 +1,8 @@
+is = "idea"
+name = "Each box decides how its inside runs"
+promise = "down, to the right, or as a bag of things: whoever wrote the box says it, and whoever looks at it can propose another way"
+order = 8
+examples = [
+  { given = "a plan with steps", get = "it runs down, with small arrows" },
+  { given = "a handful of thoughts", get = "a bag, without an order" },
+]

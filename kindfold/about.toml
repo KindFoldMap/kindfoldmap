@@ -1,0 +1,5 @@
+is = "project"
+name = "The program"
+promise = "checks a folder against its forms, draws it, tries its programs, and opens it as a map on your own computer"
+makes_real = ["looking-is-safe", "one-idea-many-bodies"]
+order = 3

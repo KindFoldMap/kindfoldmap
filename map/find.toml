@@ -1,0 +1,5 @@
+is = "part"
+name = "Find"
+promise = "looks for a form's pattern in the texts, beside the page; one that takes longer than a second is stopped and named"
+makes_real = "looking-is-safe"
+order = 5.6

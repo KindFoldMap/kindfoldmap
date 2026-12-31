@@ -1,0 +1,5 @@
+is = "part"
+name = "Write"
+promise = "puts a proposal into the opened folder as a change that is not committed; only after a press on a button that names the files"
+makes_real = ["not-committed-is-proposed"]
+order = 13

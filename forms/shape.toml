@@ -1,0 +1,14 @@
+is     = "kind"
+like   = "thing"
+says   = "a form: one way to draw what lies in a box, as a small program NAME.js beside it; it runs locked in, and in the browser alone"
+face   = "code"
+must   = ["says"]
+drop   = ["promise"]
+
+[fields.says]
+says  = "what one sees when it draws"
+show  = "text"
+label = ""
+
+[draw]
+colour = "#0b6b3a"

@@ -1,0 +1,5 @@
+is = "part"
+name = "How a box runs"
+promise = "changes the one line that says how the inside of a box runs"
+makes_real = ["each-box-decides-how-its-inside-runs"]
+order = 9

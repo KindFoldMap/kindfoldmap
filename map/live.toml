@@ -1,0 +1,5 @@
+is = "part"
+name = "A folder that is open"
+promise = "listens to “kindfold open” and says when something has changed"
+makes_real = ["not-committed-is-proposed"]
+order = 4

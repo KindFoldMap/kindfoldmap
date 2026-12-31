@@ -1,0 +1,17 @@
+is = "consideration"
+name = "One page, no server"
+promise = "the picture is one file: it can be sent, kept, and opened without a network"
+chosen  = "one file"
+because = "GitHub Pages can show it as it is"
+
+[[options]]
+name = "one file"
+for  = ["it can be sent and kept", "it opens without a network"]
+
+[[options]]
+name    = "a program that keeps running"
+against = "one more thing that can be down"
+
+[[options]]
+name    = "to change the files by touching the picture"
+against = "needs a server; perhaps later"
