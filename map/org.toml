@@ -1,0 +1,5 @@
+is = "part"
+name = "A whole organisation"
+promise = "by a name alone: every public repository of an organisation or a person as a box, opened only when somebody asks for it"
+talks_to = [{ to = "files", says = "a repository that is opened" }, { to = "subs", says = "put it in its box" }]
+order = 3.5

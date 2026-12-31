@@ -1,0 +1,6 @@
+is = "part"
+name = "Strands"
+promise = "shows the lines on a sheet over the boxes, and says what a tapped one connects"
+makes_real = ["zooming-is-distance"]
+talks_to = [{ to = "ways", says = "a line from this box to that one" }, { to = "cables", says = "all lines at once, to be laid side by side" }]
+order = 8.5

@@ -74,12 +74,20 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/ways.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_lines_lie_side_by_side(self):
+        o = subprocess.run([NODE, 'tests/cables.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_silent_download_ends(self):
         o = subprocess.run([NODE, 'tests/net.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
     def test_versions_and_repositories_inside(self):
         o = subprocess.run([NODE, 'tests/versions.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_a_whole_organisation(self):
+        o = subprocess.run([NODE, 'tests/org.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
     def test_a_library_comes_alone(self):

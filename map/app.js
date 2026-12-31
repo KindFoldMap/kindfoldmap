@@ -8,7 +8,7 @@ import { plan, write } from './write.js';
 import { got } from './net.js';
 import { lately, opened, moved, forget, folder, keepFolder, pins, pin, unpin } from './lately.js';
 import { look } from './review.js';
-import { commands, folders, reaches, together } from './pick.js';
+import { commands, folders, reaches, reaching, together } from './pick.js';
 import { side } from './side.js';
 
 const $ = id => document.getElementById(id), plain = s => String(s).replace(/[_-]/g, ' ');
@@ -36,7 +36,7 @@ async function open(get, hash = '', handle = null) {
     world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; shown = new Set(); ticks = new Map(); opened_rows = new Set(); map.lines(null); $('changes').hidden = true; $('lines').classList.remove('on'); $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
     await map.prepare(w); if (now !== turn) return; map.show(w); say(''); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); asked = null; $('ask').classList.remove('on'); $('ask').hidden = !questions(w).length;
     const h = new URLSearchParams(hash.replace(/^#/, '')), b = h.get('b'), n = b ? w.nodes.find(n => n.path === b) : files.start ? w.nodes.find(n => n.path === files.start) : null;
-    if (prop.list.length) await changed();
+    if (prop.list.length) await changed(!!h.get('p'));                                   // the address stays as it came until its changes are taken
     if (files.watch) stop = files.watch(f => { next = next.then(() => trying(() => again(f, now))); });
     const key = files.at.replace(/@[0-9a-f]{40}$|\/tree\/.*$/, ''), fresh = key !== held_key; held_key = key;
     if (typeof files.live !== 'string' && (key.startsWith('github:') || handle && await keepFolder(key, handle))) opened({ key, name: w.name, ...(n?.path ? { box: n.path } : {}), ...(files.closed ? { closed: true } : {}) });
@@ -55,7 +55,7 @@ async function listed(w, p, now) {
 const proposed = p => { const N = p.now(); return path => N.get(path)?.from === path ? N.get(path).text : undefined; };
 /** a proposal that comes with a link. Whoever made the link chose its libraries: on something private, or a folder of one's own, they wait until one asks for them */
 async function linked(hash) {
-  await prop.fromLink(hash); const f = world.files, all = !f.closed && f.live === undefined && f.at.startsWith('github:'); prop.held = all ? undefined : from.strange(world, proposed(prop));
+  await prop.fromLink(hash); told_lost(prop.lost.length); const f = world.files, all = !f.closed && f.live === undefined && f.at.startsWith('github:'); prop.held = all ? undefined : from.strange(world, proposed(prop));
   waiting = ''; await changed(); proposal();
 }
 /** puts a proposed list of libraries on the map at once, and the old one when the proposal is taken back; one stays where one was */
@@ -79,10 +79,11 @@ async function uncommitted(w, files, own) {
     } catch (x) { if (x.old) throw x; try { rest(path, c, `NOT IN THIS PATCH: ${c.how === 'add' ? 'new' : 'changed'}, and it can't be shown as text: ${x.message}`); } catch { w.wrong.push([path, x.message]); } }
   }
   for (const s of p.steps) s.here = true;
-  for (const s of own) try { if (s.do === 'edit' && await p.text(s.path) !== s.before) throw new Error('changed meanwhile'); p.put({ ...s }); } catch { lost.push(s); }
-  p.lost = lost; if (lost.length > (prop?.lost || []).length) say('A proposal of yours no longer fits, because the file changed meanwhile. It is kept in the list.', true);
+  for (const s of own) try { if (s.raw) { if (!await p.there(s.raw)) await p.take(s.raw); continue; } if (s.do === 'edit' && await p.text(s.path) !== s.before) throw new Error('changed meanwhile'); p.put({ ...s }); } catch { lost.push(s); }
+  p.lost = lost; if (lost.length > (prop?.lost || []).length) told_lost(lost.length);
   return p;
 }
+function told_lost(n) { if (n) say(`${n === 1 ? 'A change' : n + ' changes'} of yours no longer ${n === 1 ? 'fits' : 'fit'}, because the file changed meanwhile. ${n === 1 ? 'It is' : 'They are'} kept in the list.`, true); }
 async function again(files, now) {
   if (now !== turn) return; const old = world, anew = files.commit !== old.files.commit || !files.commit; let w = old, moved = anew;
   if (anew) { w = await reading(files, now); await w.fill?.(); } let p; try { p = await uncommitted(w, files, [...mine(), ...(prop.lost || [])]); } catch (x) { if (x.old) return; throw x; }      // it changed once more while we were reading: the next files are on their way
@@ -96,17 +97,19 @@ async function address(n) {
   // opened with a token: what is proposed on it holds private words, so it never goes into the address by itself
   if (world.files.closed) { history.replaceState(null, '', '#' + new URLSearchParams({ at: world.files.at, private: '1', ...(n?.path ? { b: n.path } : {}) })); return; }
   // each repository, and each box in it, has an address of its own; a proposal stays in it until it is empty
-  if (mine().length && whole(world.files.at)) { try { history.replaceState(null, '', await prop.link(undefined, prop.steps.filter(s => !s.here))); held = location.hash; } catch { say('What you made here is too big for the address of this page: a reload would lose it. Tap the green button with the changes, then “Save as a file”.', true); } return; }
-  const at = world.files.at; if (at.startsWith('github:') && !whole(at)) { history.replaceState(null, '', '#' + at.slice(7)); return; }
+  if ((mine().length || prop.lost?.length) && whole(world.files.at)) { try { history.replaceState(null, '', await prop.link(undefined, [...prop.steps.filter(s => !s.here), ...(prop.lost || [])])); held = location.hash; } catch { say('What you made here is too big for the address of this page: a reload would lose it. Tap the green button with the changes, then “Save as a file”.', true); } return; }
+  const at = world.files.at; if (world.files.owner && n?.path) { history.replaceState(null, '', '#' + new URLSearchParams({ at, b: n.path })); return; }
+  if (at.startsWith('github:') && !whole(at)) { history.replaceState(null, '', '#' + at.slice(7)); return; }
   if (!at.startsWith('github:')) { history.replaceState(null, '', location.pathname); return; }
   history.replaceState(null, '', '#' + new URLSearchParams({ at, ...(n?.path ? { b: n.path } : {}) }));
 }
-const repo = s => { try { from.address(s); return s.trim(); } catch { return null; } };
-$('open').addEventListener('submit', e => { e.preventDefault(); const r = repo($('repo').value); if (!r) { say('Write it as owner/repository, or paste its GitHub address.', true); return; } shut(); open(github(r)); });
+const repo = s => { try { from.address(s); return s.trim(); } catch { return null; } }, anyone = s => from.owner(s) || repo(s);          // anyone: a repository, or the name of an account alone
+$('open').addEventListener('submit', e => { e.preventDefault(); const r = anyone($('repo').value); if (!r) { say('Write it as owner/repository, or only the name of an organisation, or paste its GitHub address.', true); return; } shut(); open(github(r)); });
 // a private repository: GitHub gives it only to somebody with a token. The token lives in this variable alone: not stored, not in the address, gone with a reload or with the next repository
 let token = null;                                                  // {for: 'owner/repo', word}
 const which = r => { const a = from.address(r); return `${a.owner}/${a.repo}`.toLowerCase(); };
 const github = (r, more = {}, hash = '') => async say => {
+  const all = from.owner(r); if (all) { token = null; return from.fromOwner(all, { say, open: new URLSearchParams(hash.replace(/^#/, '')).get('b') || '' }); }
   if (token?.for !== which(r)) token = null; const word = token?.word; if (!more.branch) wanted = 'latest';
   try { const f = await from.fromGitHub(r, { ...more, say, ...(word ? { token: word } : {}) }); return word ? { ...f, closed: true } : f; }
   catch (x) { if (word) token = null; if (x.private || x.used && !word) key(r, x.message, more, hash); throw x; }
@@ -141,7 +144,7 @@ function start() {
   if (m && new URLSearchParams(h.slice(1)).get('private')) { key(m[1], '', { branch: m[2] }, h); say(''); }
   else if (m) open(async say => { const o = await own(say).catch(() => null); if (o?.at === at) return o; wanted = ''; return github(m[1], { branch: m[2] }, h)(say); }, h);
   else if (at) { waiting = location.hash; open(own).then(() => say(`This link belongs to a folder named "${at.slice(7)}". Open the same folder with "A folder of mine", and the proposal shows on it.`)); }
-  else { const r = repo(location.hash.slice(1)); r ? open(github(r)) : open(own); }
+  else { const org = from.owner((new URLSearchParams(h.slice(1)).get('at') || h.slice(1)).replace(/^github:/, '')), r = org || repo(h.slice(1)); r ? open(github(r, {}, h), org ? h : '') : open(own); }
 }
 addEventListener('hashchange', () => { const at = Proposal.where(location.hash); if (world && at === world.files.at && location.hash.includes('p=')) trying(async () => { if (prop.list.length && location.hash !== held && !confirm(`${prop.list.length} proposed changes are not handed on yet. Put the ones from this link in their place?`)) return; await linked(location.hash); }); else { came = true; start(); } });
 
@@ -160,7 +163,7 @@ $('lists').addEventListener('pointerdown', e => e.stopPropagation());
 // ---- which state of it: a branch, a tag or a commit. GitHub is asked only when somebody taps here
 const short = id => String(id || '').slice(0, 7);
 let branch = '';                                           // the name under which this commit was chosen; without one, the commit itself stands there
-function versioned() { const f = world.files, id = /@([0-9a-f]{40})$/.exec(f.at)?.[1] || f.commit || '', can = !!f.versions || f.at.startsWith('github:') && f.live === undefined; $('version').hidden = !can; $('version').firstChild.textContent = branch || short(id) || 'version'; }
+function versioned() { const f = world.files, id = /@([0-9a-f]{40})$/.exec(f.at)?.[1] || f.commit || '', can = !!f.versions || f.at.startsWith('github:') && f.live === undefined && !f.owner; $('version').hidden = !can; $('version').firstChild.textContent = branch || short(id) || 'version'; }
 $('version').addEventListener('click', () => trying(async () => {
   const f = world.files, now = turn; shut(); panel(el('h2', { textContent: 'Which branch or commit?' }), el('p', { textContent: 'asking for the branches …' })); const mine = /^github:([^@]+?)(?:@|\/tree\/|$)/.exec(f.at)?.[1], V = await from.versions(f, { token: mine && token?.for === which(mine) ? token.word : '' }); if (now !== turn) return; if (!V) { close(); say('There is no history here to choose from.', true); return; }
   const go = (id, name) => { const r = f.at.startsWith('github:') ? f.at.slice(7).replace(/@.*$|\/tree\/.*$/, '') : null; wanted = name; if (r) open(github(r, { branch: id })); else open(() => f.version(id), '', f.handle || null); };
@@ -205,7 +208,7 @@ function box(n, again) {
   if (n.ghost) { proposal(); return; } if (!again && !prop.list.length) address(n);
   const text = el('div');
   panel(el('h2', { textContent: n.name }), el('small', { textContent: `${plain(n.kind)}${n.path ? ' · ' + n.path : ''}` }), n.says && el('p', { textContent: n.says }), asked?.on.get(n)?.text && el('div', { className: 'one', style: { '--l': asked.on.get(n).yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: asked.asks + ' ' }), asked.on.get(n).text),
-    el('div', { className: 'row' }, el('button', { textContent: 'Go there', on: () => map.go(n) }), n.up && el('button', { className: 'soft', textContent: 'One box up', on: () => visit(n.up) })), ...editing(n),
+    el('div', { className: 'row' }, el('button', { textContent: 'Zoom to it', title: 'Fill the map with this box', on: () => map.go(n) }), n.up && el('button', { className: 'soft', textContent: `↑ ${n.up.name}`, title: 'The box around this one', ariaLabel: `Go to the box around it: ${n.up.name}`, on: () => visit(n.up) })), ...editing(n),
     ...told_side(n, text),
     n.shape && !n.plain && el('p', {}, el('small', { textContent: `Drawn by "${n.shape.name}"${n.shape.library ? ` of the library "${n.shape.library}"` : ''}. What the drawing says is that program's word.` })));
   const texts = () => text.replaceChildren(...(n.texts || []).map(([f, t]) => el('div', {}, el('h3', { textContent: f }), el('pre', { textContent: t.length > 60000 ? t.slice(0, 60000) + '\n… the rest is longer than this panel shows' : t }))));
@@ -215,7 +218,7 @@ function box(n, again) {
 function told_side(n, text) {
   const S = side(n, world), i = S.findIndex(r => r.rest), out = [];
   const one = r => {
-    if (r.part === 'libraries') return libraries(n); if (r.part === 'lay') return n.kids.filter(k => !k.ghost).length > 1 && where_lay(n) ? [lying(n)] : []; if (r.part === 'texts') return [text];
+    if (r.part === 'libraries') return libraries(n); if (r.part === 'lay') return !world.files.owner && n.kids.filter(k => !k.ghost).length > 1 && where_lay(n) ? [lying(n)] : []; if (r.part === 'texts') return [text];
     if (r.part === 'inside') return n.kids.length ? [el('h3', { textContent: `Inside: ${n.kids.length}` }), el('div', { className: 'row' }, ...n.kids.slice(0, 80).map(k => el('button', { className: 'to', textContent: k.name, title: k.path, on: () => visit(k) })), n.kids.length > 80 && `… ${n.kids.length - 80} more on the map`)] : [];
     if (r.part === 'link') return [el('div', { className: 'one', style: { '--l': colour(r.colour) } }, el('b', { textContent: r.title }), r.says && el('small', { textContent: r.says }), el('div', { className: 'ties' }, ...r.links.slice(0, 60).map(([x, s]) => el('div', {}, link(x, r.links.map(y => y[0])), s ? ` ${s}` : '')), r.links.length > 60 && `… ${r.links.length} in all`))];
     if (r.part === 'question') return [el('div', { className: 'one', style: { '--l': r.yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: r.title + ' ' }), r.value)];
@@ -297,37 +300,42 @@ async function lay() {
 }
 // what one can do with a box stands on the box itself
 function editing(n) {
+  if (world.files.owner && !n.closed) {                    // a whole organisation is only looked at: a change belongs to one repository
+    let u = n; while (u && !u.sub) u = u.up; if (!u) return [el('p', { textContent: 'Each box in here is a repository of its own. Tap one to open it in its place.' })];
+    return [el('p', {}, el('button', { className: 'to', textContent: `Open ${u.sub.path} by itself to change it`, on: () => open(github(u.sub.repo || u.sub.open.at.slice(7), {})) }))];
+  }
   if (n.sub?.open) return [el('p', {}, 'This is another repository, opened inside this one. ', el('button', { className: 'to', textContent: 'Open it by itself to change it', on: () => { const m = /^github:([^@]+)/.exec(n.sub.open.at); if (m) open(github(m[1], { branch: n.sub.id })); } }))];
   if (n.closed) return [el('p', { textContent: n.sub?.why || 'What lies in here is not opened.' }), n.sub && !n.sub.open && el('button', { textContent: 'Open this repository here', on: () => trying(async () => { say('opening …'); const f = await from.openSub(world.files, n.path); await open(async () => f, '#' + new URLSearchParams({ b: n.path })); }) })].filter(Boolean);
   const F = files_of(n).filter(f => prop.now && world.files.list.some(x => x.path === f) || prop.now().has(f)), folder = n.dir !== undefined, dir = folder ? n.path : (n.file || '').split('/').slice(0, -1).join('/'), self = n.of || (folder || n.path === n.file ? n.path : ''), pre = dir ? dir + '/' : '', b = (textContent, on, title) => el('button', { className: 'soft', textContent, title, on });
-  return [el('div', { className: 'row edit', role: 'group', ariaLabel: 'Change it' }, ...F.slice(0, 5).map(f => b(F.length > 1 ? `✎ ${f.split('/').pop()}` : '✎ Edit', () => edit(f), `Edit ${f}`)), !n.concept && from.describing(n) && !prop.now().has(from.describing(n)) && b('✎ Say what this is', () => describe(n), 'Give it a name and a sentence; they lie in a file of their own'), folder && b('+ New in here', () => ask('A new file', pre, 'What stands in it', async (p, t) => prop.add(p, t), true)),
-    self && b('Rename or move', () => ask('Its new place and name', self, null, async p => prop.move(self, p))), self && b('Take away', () => done(() => prop.remove(self))), b('Note', () => ask(null, null, 'Your note', async (_, t) => prop.note(self || n.file || world.files.list[0].path, t)))),
-    prop.list.length ? null : el('p', {}, el('small', { textContent: 'Try it: nothing is changed for real. Each change shows on the map, can be undone, and can be handed on.' }))].filter(Boolean);
+  return [el('div', { className: 'row edit', role: 'group', ariaLabel: 'Change it' }, ...F.slice(0, 5).map(f => b(F.length > 1 ? `✎ ${f.split('/').pop()}` : '✎ Edit', () => edit(f), `Edit ${f}`)), !n.concept && from.describing(n) && !prop.now().has(from.describing(n)) && b('✎ Say what this is', () => describe(n), 'Give it a name and a sentence; they lie in a file of their own'), folder && b('+ New file in here', () => ask('A new file', pre, 'What stands in it', async (p, t) => prop.add(p, t), true)),
+    self && b('Rename or move …', () => ask('Its new place and name', self, null, async p => prop.move(self, p))), self && b('Delete', () => done(() => prop.remove(self)), 'Only on this map for now; ↶ brings it back'), b('Add a remark', () => ask(null, null, 'Your remark (it goes along with your changes and alters no file)', async (_, t) => prop.note(self || n.file || world.files.list[0].path, t)))),
+    prop.list.length ? null : el('p', {}, el('small', { textContent: 'Try it: nothing is changed for real. Each change shows on the map. ↶ takes it back, and the green button lists all of them.' }))].filter(Boolean);
 }
 /** the first words about an ordinary file or folder: what it is called and what it is good for. They go where describing() says, and the file itself stays as it is */
 function describe(n) {
   const name = el('input', { value: n.name, ariaLabel: 'Name' }), what = el('input', { placeholder: 'in one sentence, what it is good for', ariaLabel: 'What it is good for' }), K = Object.keys(n.scope?.forms?.kinds || world.forms?.kinds || {}).filter(k => !(k in (world.reader?.packed || {}))), is = el('select', { ariaLabel: 'Kind' }, el('option', { value: 'thing', textContent: 'no special kind' }), ...K.map(k => el('option', { value: k, textContent: plain(k) }))), q = v => JSON.stringify(v);
   panel(el('h2', { textContent: `What is ${n.name}?` }), el('h3', { textContent: 'Name' }), name, el('h3', { textContent: 'What it is good for' }), what, K.length > 0 && el('h3', { textContent: 'Kind' }), K.length > 0 && is,
-    el('div', { className: 'row' }, el('button', { textContent: 'Show it on the map', on: () => done(async () => { if (!what.value.trim()) { say('One sentence is needed: what is it good for?', true); return false; } await prop.add(from.describing(n), `is = ${q(is.value)}\nname = ${q(name.value.trim() || n.name)}\npromise = ${q(what.value.trim())}\n`); }) }), el('button', { className: 'soft', textContent: 'Never mind', on: () => box(n) })));
+    el('div', { className: 'row' }, el('button', { textContent: 'Apply to the map', on: () => done(async () => { if (!what.value.trim()) { say('One sentence is needed: what is it good for?', true); return false; } await prop.add(from.describing(n), `is = ${q(is.value)}\nname = ${q(name.value.trim() || n.name)}\npromise = ${q(what.value.trim())}\n`); }) }), el('button', { className: 'soft', textContent: 'Cancel', on: () => box(n) })));
   $('panel').classList.add('big'); what.focus();
 }
-async function edit(path) { await trying(async () => { const t = await prop.text(path), crs = (t.match(/\r\n/g) || []).length, ends = (t.match(/\r|\n/g) || []).length - crs; if (crs && ends !== crs || t.replace(/\r\n/g, '').includes('\r')) throw new Error(`${path} mixes two kinds of line ends; changing it here would change every line`); const a = el('textarea', { value: t, spellcheck: false, ariaLabel: path }), crlf = t.includes('\r\n'); panel(el('h2', { textContent: path }), a, el('div', { className: 'row' }, el('button', { textContent: 'Show it on the map', on: () => done(async () => { if (await prop.text(path) !== t) { say(`${path} was changed meanwhile, so this is not proposed yet. Copy your text, then open the file again.`, true); return false; } await prop.edit(path, crlf ? a.value.replace(/\n/g, '\r\n') : a.value); }) }), el('button', { className: 'soft', textContent: 'Never mind', on: () => map.here ? box(map.here) : close() }))); $('panel').classList.add('big'); }); }
+async function edit(path) { await trying(async () => { const t = await prop.text(path), crs = (t.match(/\r\n/g) || []).length, ends = (t.match(/\r|\n/g) || []).length - crs; if (crs && ends !== crs || t.replace(/\r\n/g, '').includes('\r')) throw new Error(`${path} mixes two kinds of line ends; changing it here would change every line`); const a = el('textarea', { value: t, spellcheck: false, ariaLabel: path }), crlf = t.includes('\r\n'); panel(el('h2', { textContent: path }), a, el('div', { className: 'row' }, el('button', { textContent: 'Apply to the map', on: () => done(async () => { if (await prop.text(path) !== t) { say(`${path} was changed meanwhile, so this is not proposed yet. Copy your text, then open the file again.`, true); return false; } await prop.edit(path, crlf ? a.value.replace(/\n/g, '\r\n') : a.value); }) }), el('button', { className: 'soft', textContent: 'Cancel', on: () => map.here ? box(map.here) : close() }))); $('panel').classList.add('big'); }); }
 function ask(one, value, two, go, end) {
   const i = one && el('input', { value, ariaLabel: one, autocapitalize: 'off', spellcheck: false, style: { width: '100%' } }), a = two && el('textarea', { ariaLabel: two });
-  panel(one && el('h3', { textContent: one }), i, two && el('h3', { textContent: two }), a, el('div', { className: 'row' }, el('button', { textContent: 'Show it on the map', on: () => done(() => go(i?.value.trim(), a && (end && a.value && !a.value.endsWith('\n') ? a.value + '\n' : a.value))) }), el('button', { className: 'soft', textContent: 'Never mind', on: () => map.here ? box(map.here) : close() }))); $('panel').classList.add('big'); (i || a).focus();
+  panel(one && el('h3', { textContent: one }), i, two && el('h3', { textContent: two }), a, el('div', { className: 'row' }, el('button', { textContent: 'Apply to the map', on: () => done(() => go(i?.value.trim(), a && (end && a.value && !a.value.endsWith('\n') ? a.value + '\n' : a.value))) }), el('button', { className: 'soft', textContent: 'Cancel', on: () => map.here ? box(map.here) : close() }))); $('panel').classList.add('big'); (i || a).focus();
 }
 function done(go) { return next = next.then(() => trying(async () => { if (await go() === false) return; say(''); await changed(); proposal(); })); }      // one after the other with what comes from the folder
-function count() { const k = prop.list.length + (prop.lost || []).length; const b = prop.canBack, f = prop.canForth; $('changes').hidden = !k && !f; $('map').parentElement.classList.toggle('changed', k > 0 || !!f); $('proposal').textContent = k === 1 ? '1 change' : `${k} changes`; $('proposal').disabled = !k; $('back').disabled = !b; $('forth').disabled = !f; $('back').title = b ? 'Undo: ' + said(b) : 'Nothing to undo'; $('forth').title = f ? 'Redo: ' + said(f) : 'Nothing to redo'; }
+function count() { const k = prop.size + (prop.lost || []).length; const b = prop.canBack, f = prop.canForth; $('changes').hidden = !k && !f; $('map').parentElement.classList.toggle('changed', k > 0 || !!f); $('proposal').textContent = k === 1 ? '1 change' : `${k} changes`; $('proposal').disabled = !k; $('back').disabled = !b; $('forth').disabled = !f; $('back').title = b ? 'Undo: ' + said(b) : 'Nothing to undo'; $('forth').title = f ? 'Redo: ' + said(f) : 'Nothing to redo'; }
 function turnback(which) { next = next.then(() => trying(async () => { const s = which === 'back' ? prop.back() : await prop.forth(); if (!s) return; await changed(); say((which === 'back' ? 'Undone: ' : 'Done again: ') + said(s)); const t = $('say').textContent; setTimeout(() => $('say').textContent === t && say(''), 4000); if (pane === 'proposal') proposal(); else if (pane === 'box' && map.here) box(map.here, true); })); }
 for (const w of ['back', 'forth']) $(w).addEventListener('click', () => turnback(w));
 addEventListener('keydown', e => { const w = undoKey(e); if (w && prop) { e.preventDefault(); turnback(w); } });
-async function changed() { await relist(); await lay(); map.marks(prop.list); count(); address(map.here); if (mine().length && world.files.at.startsWith('github:') && !whole(world.files.at)) say('GitHub does not tell the commit now, so a reload would lose what you made here. Tap the green button with the changes, then “Save as a file”.'); }
+async function changed(quiet) { await relist(); await lay(); map.marks(prop.list); count(); if (!quiet) address(map.here); if (mine().length && world.files.at.startsWith('github:') && !whole(world.files.at)) say('GitHub does not tell the commit now, so a reload would lose what you made here. Tap the green button with the changes, then “Save as a file”.'); }
 $('proposal').addEventListener('click', () => proposal());
 async function proposal() {
   const now = turn, p0 = prop, all = await prop.changes(); if (now !== turn || p0 !== prop) return;
   const L = prop.list, own = mine(), gone = prop.lost || []; if (!L.length && !gone.length) { close(); return; }
   const said_of = c => L.filter(s => s.note && [c.path, c.from].includes(s.to ?? s.path)).map(s => s.note), noted = L.filter(s => s.do === 'note' && !all.some(c => [c.path, c.from].includes(s.path))).map(s => ({ do: 'note', path: s.path, how: s.how })).filter((c, i, A) => A.findIndex(x => x.path === c.path) === i), C = [...all, ...noted];
-  const isOwn = c => own.some(s => reaches(s, c)), ownC = C.filter(isOwn), key = together(C, isOwn), ticked = c => ticks.get(key(c)) ?? (!ownC.length || isOwn(c)), W = { edit: ['changed', '#c77700'], add: ['new', '#0b6b3a'], remove: ['taken away', '#b3261e'], move: ['moved', '#6b2fa0'], note: ['remark', '#1f5fbf'] };
+  const by = new Map(C.map(c => [c, []])); for (const s of own) { const r = reaching(s), all = C.filter(r); for (const c of all) by.get(c).push(all); }      // each change → what the steps that reach it reach
+  const isOwn = c => by.get(c)?.length > 0, ownC = C.filter(isOwn), key = together(C, isOwn), ticked = c => ticks.get(key(c)) ?? (!ownC.length || isOwn(c)), W = { edit: ['changed', '#c77700'], add: ['new', '#0b6b3a'], remove: ['taken away', '#b3261e'], move: ['moved', '#6b2fa0'], note: ['remark', '#1f5fbf'] };
   const top = $('panel').hidden || pane !== 'proposal' ? 0 : $('panel').scrollTop, page = typeof world.files.live === 'string' ? 'https://kindfoldmap.github.io/kindfoldmap/' : undefined, git = !!world.files.commit, some = () => prop.only(new Set(C.filter(ticked).map(c => c.path)), all);
   const hands = el('div', { className: 'row' }), count_of = el('p', { ariaLive: 'polite' }), boxes = [];
   const b = (textContent, on, title, soft) => el('button', { textContent, title, className: soft ? 'soft' : '', disabled: !C.some(ticked), on });
@@ -340,10 +348,10 @@ async function proposal() {
       ...(git && C.length > ownC.length ? [b('Commit or pull request …', () => committing(C.filter(c => ticked(c) && !isOwn(c)), C.filter(c => ticked(c) && isOwn(c)).length), 'What to type for a commit of just these', true)] : []));
   };
   const tick = (list, name) => { const i = el('input', { type: 'checkbox', ariaLabel: name }), show = () => { const n = list.filter(ticked).length; i.checked = n === list.length; i.indeterminate = n > 0 && n < list.length; }; i.addEventListener('change', () => { const on = i.checked; for (const c of list) ticks.set(key(c), on); for (const f of boxes) f(); told_top(); }); boxes.push(show); show(); return i; };
-  const undoing = c => { const also = C.filter(x => x !== c && own.some(s => reaches(s, c) && reaches(s, x))).length; return el('button', { className: 'soft', textContent: '↶', title: also ? `Undo this one, and ${also} more that came with it` : 'Undo this one', ariaLabel: `Undo the change to ${c.path}`, on: () => trying(async () => { const out = []; for (let i = prop.steps.length - 1; i >= 0; i--) { const s = prop.steps[i]; if (!s.here && reaches(s, c)) { await prop.without(i); out.push(s); } } prop.undone = out; await changed(); proposal(); }) }); };
+  const undoing = c => { const G = by.get(c), also = (G.length === 1 ? G[0].length : new Set(G.flat()).size) - 1; return el('button', { className: 'soft', textContent: '↶', title: also ? `Undo this one, and ${also} more that came with it` : 'Undo this one', ariaLabel: `Undo the change to ${c.path}`, on: () => trying(async () => { const out = []; for (let i = prop.steps.length - 1; i >= 0; i--) { const s = prop.steps[i]; if (!s.here && reaches(s, c)) { await prop.without(i); out.push(s); } } prop.undone = out; await changed(); proposal(); }) }); };
   const inside = c => { const n = world.nodes.find(n => n.file === c.path || n.path === (c.from || c.path)); return [
     ...said_of(c).map(t => el('p', { textContent: visible(String(t)) })), c.no && el('p', {}, el('small', { textContent: `It can't be shown as text: ${c.no}` })), c.do === 'move' && el('p', { textContent: `It was ${c.from}` }), ...(c.do === 'note' ? [] : look(c)).flatMap(sides),
-    el('div', { className: 'row' }, n && el('button', { className: 'soft', textContent: 'Find it on the map', on: () => { map.go(n); map.select(n); } }))].filter(Boolean); };
+    el('div', { className: 'row' }, isOwn(c) && c.after !== undefined && !c.no && el('button', { className: 'soft', textContent: '✎ Edit again', on: () => edit(c.path) }), n && el('button', { className: 'soft', textContent: 'Find it on the map', on: () => { map.go(n); map.select(n); } }))].filter(Boolean); };
   const row = c => {
     const body = el('div', { hidden: !opened_rows.has(c.path) }), fill = () => body.replaceChildren(...inside(c)), name = el('button', { className: 'name', ariaExpanded: String(!body.hidden), on: () => { body.hidden = !body.hidden; name.ariaExpanded = String(!body.hidden); if (body.hidden) opened_rows.delete(c.path); else { opened_rows.add(c.path); fill(); } } }, el('span', { textContent: c.path.split('/').pop() }), el('small', { textContent: W[c.how || c.do][0] + (c.no || c.how ? ', no text' : '') + (isOwn(c) ? ', by you here' : '') })); if (!body.hidden) fill();
     return el('div', { className: 'one change', style: { '--l': W[c.how || c.do][1] } }, el('div', { className: 'line' }, tick([c], `take ${c.path} along`), name, isOwn(c) && undoing(c)), body);
@@ -354,7 +362,7 @@ async function proposal() {
   panel(el('h2', { textContent: C.length === 1 ? 'One change' : `${C.length} changes` }), el('div', { className: 'hands' }, count_of, hands),
     prop.held?.size > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'not loaded ' }), `This link adds ${prop.held.size === 1 ? 'a library' : 'libraries'}: ${[...prop.held].map(x => visible(String(x))).join(', ')}. What a library draws is a program, and it gets the words of your boxes. `, el('button', { textContent: 'Load it', on: () => done(() => { prop.held = undefined; }) })),
     world.files.closed && el('p', { textContent: 'This repository is private. A link shows the changed lines to whoever gets it. What you proposed is only in this page: a reload loses it, so save it as a file.' }),
-    ...gone.map((p, i) => el('div', { className: 'one', style: { '--l': '#8a8f9c' } }, el('b', { textContent: 'no longer fits ' }), p.path, el('pre', { textContent: p.after !== undefined ? seen(p) : p.to ? '→ ' + p.to : visible(p.note || '') }), el('button', { className: 'soft', textContent: 'Take it out', on: () => done(() => { prop.lost.splice(i, 1); }) }))),
+    ...gone.map((p, i) => el('div', { className: 'one', style: { '--l': '#8a8f9c' } }, el('b', { textContent: 'no longer fits ' }), p.path, p.why && el('p', { textContent: visible(p.why) }), el('pre', { textContent: Array.isArray(p.raw?.lines) ? visible(p.raw.lines.map(x => String(x?.[2] ?? '')).join('')) : p.after !== undefined ? seen(p) : p.to ? '→ ' + p.to : visible(p.note || '') }), el('button', { className: 'soft', textContent: 'Take it out', on: () => done(() => { prop.lost.splice(i, 1); }) }))),
     part(`You made these here on the map: ${ownC.length}`, ownC), part(`In your folder already, not committed: ${C.length - ownC.length}`, C.filter(c => !isOwn(c))),
     C.length > ownC.length && el('p', {}, el('small', { textContent: 'What lies in your folder already was changed there, by you or a program. This page doesn’t take it back; ↶ and ↷ are for what you make here.' })));
   pane = 'proposal'; $('panel').scrollTop = top;

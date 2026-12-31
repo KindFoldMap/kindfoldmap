@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'; import { execFileSync } from 'child_process'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { commands, folders, reaches, together } from '../map/pick.js'; import { Proposal } from '../map/propose.js'; import { NestingMap } from '../map/draw.js';
+import assert from 'node:assert/strict'; import { execFileSync } from 'child_process'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { commands, folders, reaches, reaching, together } from '../map/pick.js'; import { Proposal } from '../map/propose.js'; import { NestingMap } from '../map/draw.js';
 const T = { 'a.txt': 'one\n', 'b/c.txt': 'two\n', 'b/d.txt': 'three\n', 'gone.txt': 'x\n' }, world = { files: { at: 'folder:t', list: Object.keys(T).map(path => ({ path, size: 4 })), text: async p => { if (!(p in T)) throw new Error('is not there'); return T[p]; } } };
 const p = new Proposal(world); await p.edit('a.txt', 'ONE\n', 'so it is loud'); await p.move('b/c.txt', 'b/e.txt'); await p.edit('b/e.txt', 'TWO\n'); await p.remove('gone.txt'); await p.add('new.txt', 'n\n'); p.note('b/d.txt', 'why three?');
 const C = await p.changes(), only = async (...L) => (await (await p.only(new Set(L), C)).patch());
@@ -11,7 +11,10 @@ const odd = commands([{ do: 'edit', path: 'a b/ü.txt' }, { do: 'move', path: 'n
 assert.deepEqual(odd, { lines: ['git reset -q -- .', 'git --literal-pathspecs add -- "a b/ü.txt" "o.txt" "n.txt" "pic.png"', 'git commit -m "say here what changes"'], odd: ['x$(touch y).txt', 'q"; ls.txt'] });                    // a name never becomes a command
 assert.equal(commands(Array.from({ length: 90 }, (_, i) => ({ do: 'add', path: `f${i}` }))).lines.length, 5); assert.deepEqual(commands([]).lines, []);
 // a map that changes its width keeps no sheet of the old one: every second picture would be painted on it
-const m = { c: { getBoundingClientRect: () => ({ width: 100, height: 50 }) }, W: 200, free: { width: 200 }, pic: {}, base: {}, job: {} }; globalThis.devicePixelRatio = 1; NestingMap.prototype.size.call(m); assert.deepEqual([m.free, m.pic, m.base, m.job, m.c.width], [null, null, null, null, 100]);
+const m = { c: { getBoundingClientRect: () => ({ width: 100, height: 50 }) }, W: 200, free: { width: 200 }, pic: {}, base: {}, job: {} }; globalThis.devicePixelRatio = 1; NestingMap.prototype.size.call(m); assert.deepEqual([m.free, m.job, m.c.width], [null, null, 100]);
+// the sidebar opens: no box moves, and the picture there is stays in sight at once; a phone that is turned is laid out anew
+{ const was = [], sized = (w, h) => ({ c: { getBoundingClientRect: () => ({ width: w, height: h }) }, W: 1366, H: 750, like: 1366 / 750, untouched: true, world: {}, pic: {}, base: {}, lay() { was.push('lay'); }, whole() { was.push('whole'); this.pic ??= null; }, paint() { was.push('paint'); }, draw() { was.push('draw'); } }), P = NestingMap.prototype.size;
+  P.call(sized(976, 750)); assert.deepEqual(was.splice(0), ['whole', 'paint']); P.call({ ...sized(976, 750), untouched: false }); assert.deepEqual(was.splice(0), ['draw', 'paint']); P.call(sized(400, 750)); assert.deepEqual(was.splice(0), ['lay', 'whole']); }
 // the lines, typed into a real repository: only what is ticked is in the commit, whatever was staged before
 { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pick-')), sh = l => execFileSync('sh', ['-ec', l], { cwd: d, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' } }), put = (f, x) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), x); };
   try {
@@ -30,4 +33,14 @@ const H = { 'a.py': 'a\n', '.kindfoldmap/a.py.toml': 'is = "thing"\n', 'pic.png'
 { const m = new Proposal(hw); m.put({ do: 'edit', path: 'a.py', before: 'a\n', after: 'folder\n', here: true }); await m.edit('a.py', 'folder\nmine\n'); const l = await m.link('', m.steps.filter(s => !s.here));
   const n = new Proposal(hw); n.put({ do: 'edit', path: 'a.py', before: 'a\n', after: 'folder\n', here: true }); await n.fromLink(l); assert.deepEqual(n.list.map(s => !!s.here), [true, false]); assert.equal(await n.text('a.py'), 'folder\nmine\n');
   await assert.rejects(new Proposal(hw).fromLink(l), /not the same here/); }
+// the folder went on since: only what no longer fits is put aside, with its reason; it stays in the address and comes back when it fits again
+{ const on = (x, more = {}) => { const files = { 'a.txt': 'one\n', 'b.txt': 'two\n', ...more }, p = new Proposal({ files: { at: 'folder:t', list: Object.keys(files).map(path => ({ path, size: 4 })), text: async p => files[p] } }); if (x) p.put({ do: 'edit', path: 'a.txt', before: 'one\n', after: x, here: true }); return p; };
+  const m = on('folder\n'); await m.edit('a.txt', 'folder\nmine\n'); await m.edit('b.txt', 'mine\n'); await m.add('c.txt', 'new\n'); const l = await m.link('', m.steps.filter(s => !s.here));
+  const n = await on('folder went on\n').fromLink(l); assert.deepEqual(n.list.filter(s => !s.here).map(s => s.path), ['b.txt', 'c.txt']); assert.deepEqual(n.lost.map(s => s.path), ['a.txt']); assert.match(n.lost[0].why, /changed in your folder.*Commit or put away/); assert.equal(n.size, 3);
+  const again = await n.link('', [...n.steps.filter(s => !s.here), ...n.lost]), o = await on('folder\n').fromLink(again); assert.equal(o.lost.length, 0); assert.equal(await o.text('a.txt'), 'folder\nmine\n'); assert.equal(o.size, 3);
+  // a link to just what lies in the folder already: nothing is left to propose, and nothing is refused
+  const all = await (await on('folder\n').only(new Set(['a.txt']))).link(''), q = await on('folder\n').fromLink(all); assert.deepEqual([q.lost.length, q.list.length, q.size], [0, 1, 1]);
+  await assert.rejects(on().fromLink(l.slice(0, -9))); for (const bad of [{ do: 'edit', path: '../x', was: 'x', lines: [] }, { do: 'fly', path: 'a' }, null]) { const x = on(); x.steps = [{ raw: bad }]; await assert.rejects(on().fromLink(await x.link('')), /path of a file|nobody can read/); } }
+// a big folder that moved: how many more an undo takes along is known at once
+{ const s = { do: 'move', path: 'old', to: 'new' }, C = Array.from({ length: 3000 }, (_, i) => ({ do: 'move', from: `old/${i}`, path: `new/${i}` })), t = performance.now(), r = reaching(s); assert.equal(C.filter(r).length, 3000); assert(!r({ do: 'edit', path: 'older/1' })); assert(performance.now() - t < 200); }
 console.log('ok');

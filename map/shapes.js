@@ -44,8 +44,8 @@ export function paint(m, marks, x, y, s, ink) {
   const g = m.g; for (const q of marks) {
     const X = x + q.x * s, Y = y + q.y * s; if (q.k !== 'line' && (Y > m.H || X > m.W)) continue;
     if (q.k === 'text') {
-      const f = q.px * s; if (Y + q.h * s < 0 || X + q.w * s < 0 || f < .6) continue; g.fillStyle = f < 3 ? m.tint(ink, .5) : q.ink; if (f >= 3) { g.font = m.font(f, q.bold); g.textAlign = 'left'; g.textBaseline = 'middle'; }
-      q.L.forEach((l, i) => { const t = Y + (i + .5) * f * H; if (t < -f || t > m.H + f) return; if (f < 3) g.fillRect(X, t - f * .25, m.long(l, f, q.bold), f * .5); else g.fillText(l, X, t); });
+      const f = q.px * s; if (Y + q.h * s < 0 || X + q.w * s < 0 || f < .6) continue; g.fillStyle = f < 3 ? m.tint(ink, .5) : q.ink; if (f >= 3) { g.textAlign = 'left'; g.textBaseline = 'middle'; }
+      q.L.forEach((l, i) => { const t = Y + (i + .5) * f * H; if (t < -f || t > m.H + f) return; if (f < 3) g.fillRect(X, t - f * .25, m.long(l, f, q.bold), f * .5); else m.write(l, X, t, f, q.bold); });
     } else if (q.k === 'tick') {
       const a = q.s * s; if (a < 1.5) continue; g.lineWidth = Math.max(.6, a * .11); g.strokeStyle = q.on ? GREEN : GREY; g.fillStyle = q.on ? GREEN : '#fff'; g.fillRect(X, Y, a, a); g.strokeRect(X, Y, a, a);
       if (q.on && a > 4) { g.strokeStyle = '#fff'; g.lineWidth = a * .15; g.beginPath(); g.moveTo(X + a * .2, Y + a * .52); g.lineTo(X + a * .42, Y + a * .74); g.lineTo(X + a * .8, Y + a * .26); g.stroke(); }

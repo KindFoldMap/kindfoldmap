@@ -5,7 +5,9 @@ import { toml, table, isTable } from './toml.js';
 import { around, firstOf, headOf, imports, isMarkdown, language, mentions, names, pieces, readable, tested } from './code.js';
 export { fromGitHub, fromPicker, fromInput, fromDrop, fromLive, address } from './files.js';
 import { anew, picture, pictured } from './picture.js';
-import { Words, libraries } from './uses.js';
+import { Words, libraries, step } from './uses.js';
+import { marked } from './org.js';
+export { fromOwner, owner } from './org.js';
 import { HOME, about, forms as homes } from './home.js';
 export { describing } from './home.js';
 import { finder } from './find.js';
@@ -13,7 +15,7 @@ export { versions } from './versions.js';
 export { openSub, openSubs } from './subs.js';
 export { readable };
 
-const BIG = 400000, AT_ONCE = 32, FILL = { files: 700, bytes: 8e6 }, FOUND = { imports: '#1f5fbf', mentions: '#7a5c00', names: '#55555f', tests: '#0b6b3a', extends: '#6b2fa0' };
+const BIG = 400000, AT_ONCE = 32, FILL = { files: 700, bytes: 8e6 }, FOUND = { imports: '#1f5fbf', mentions: '#7a5c00', names: '#55555f', tests: '#0b6b3a', extends: '#6b2fa0', uses: '#0a6f86' };
 const listed = v => Array.isArray(v) ? v : v === undefined || v === null || v === '' || isTable(v) && !Object.keys(v).length ? [] : [v];
 const base = p => p.slice(p.lastIndexOf('/') + 1), dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '', plain = n => n.replace(/[-_]/g, ' ');
 const LAY = { down: 'down', right: 'right', bag: 'bag', list: 'down', flow: 'right', grid: 'bag' };                     // how the inside lies; the last three are the older words
@@ -23,7 +25,7 @@ async function pool(L, n, f) { let i = 0; await Promise.all(Array.from({ length:
 
 // ---- the shape of a form, as in read.py ----
 const TEXT = ['text', x => typeof x === 'string'], NUMBER = ['a number', x => typeof x === 'number'], YES = ['true or false', x => typeof x === 'boolean'], NAMES = ['a list of names', x => Array.isArray(x) && x.every(y => typeof y === 'string')], LIST = ['a list', Array.isArray];
-const all = (s, w) => Object.fromEntries(w.split(' ').map(n => [n, s])), DRAW = { ...all(NUMBER, 'columns kid_width size'), ...all(TEXT, 'as kids line colour shape of tick chosen unit'), cells: NAMES }, SHAPE = { ...all(TEXT, 'is name'), order: NUMBER, draw: DRAW }, FIELD = { ...all(TEXT, 'says show label unit'), one_of: LIST };
+const all = (s, w) => Object.fromEntries(w.split(' ').map(n => [n, s])), DRAW = { ...all(NUMBER, 'columns kid_width size'), ...all(TEXT, 'as kids line together colour shape of tick chosen unit'), cells: NAMES }, SHAPE = { ...all(TEXT, 'is name'), order: NUMBER, draw: DRAW }, FIELD = { ...all(TEXT, 'says show label unit'), one_of: LIST };
 const FORM = { ...SHAPE, ...all(TEXT, 'like says why asks face back silent starts'), ...all(YES, 'above missing brief'), ...all(NAMES, 'must drop holds to of look words shows faces lines side'), fields: FIELD, found: { in: NAMES, of: NAMES, pattern: TEXT } };
 function shaped(d, shape, p, wrong, at = '') {
   for (const [n, s] of Object.entries(shape)) {
@@ -147,10 +149,22 @@ class Reader {
     const lost = new Map(); for (const x of w.nodes) if (x.concept && x.draw.shape && !x.shape) { const k = `${x.scope.at}\n${x.draw.shape}`; if (!lost.has(k)) { lost.set(k, 1); const L = x.scope.forms.words.several(x.draw.shape), D = x.scope.forms.all[x.scope.forms.words.called(x.draw.shape)]; w.wrong.push([x.file || x.path, 'is shown as a plain box: ' + (L.length ? `the way of drawing "${x.draw.shape}" comes from ${L.join(' and from ')}; write ${L.map(a => `${a}:${x.draw.shape}`).join(' or ')}` : D?.is === 'shape' ? `the way of drawing "${x.draw.shape}" has no ${x.draw.shape.split(':').pop()}.js beside it` : `no way of drawing is called "${x.draw.shape}", neither in forms/ nor in a library on the list`)]); } }
     const odd = new Map(); for (const x of w.nodes) if (x.concept && 'is' in x.data && !(x.kind in x.scope.forms.kinds)) { const k = `${x.scope.at}\n${x.kind}`; if (!odd.has(k)) odd.set(k, []); odd.get(k).push(x); }
     for (const [x, ...more] of odd.values()) { const L = x.scope.forms.words.several(x.kind); w.wrong.push([x.file || x.path, `looks plain${more.length ? `, and ${more.length} more` : ''}: ` + (L.length ? `"${x.kind}" comes from ${L.join(' and from ')}; write ${L.map(a => `${a}:${x.kind}`).join(' or ')}, or take it from one alone` : `no form is called "${x.kind}", neither in forms/ nor in a library on the list ([uses] in the first about.toml)`)]); }
+    await this.account();
     // the opened folder says its sentence at once
     if (!w.root.says) { const r = w.root.readme; if (r) w.root.says = firstOf(await this.words(r)); }
     w.lost = w.nodes.flatMap(x => (x.lost || []).map(l => [x, l])); w.fill = () => this.fill();
     this.say(''); return w;
+  }
+
+  /** an organisation: what GitHub says about each repository, and a line from one that has a library on its list to the repository, and there to the folder, that it comes from. Only what is opened can tell its list */
+  async account() {
+    if (!this.files.owner) return; const w = this.world, by = new Map(); w.root.says = this.files.says; w.root.kids.sort((a, b) => a.path.toLowerCase() < b.path.toLowerCase() ? -1 : 1);      // by name, opened or not: so each keeps its colour
+    for (const u of this.subs.values()) if (u.repo) { by.set(u.repo.toLowerCase(), u); const n = u.open && this.at.get(u.path); if (n) n.says = marked(u) + (n.says || u.says || (n.readme ? firstOf(await this.words(n.readme)) : '')); }
+    for (const s of this.tops) {
+      let u; for (let p = s.at; p && !u; p = dirOf(p)) if (this.subs.get(p)?.repo) u = this.subs.get(p); const L = u && this.T.get(this.about(s.at))?.uses; if (!isTable(L)) continue;
+      for (const v of Object.values(L)) { let to; try { to = step({ repo: u.repo, version: '', path: s.at.slice(u.path.length + 1) }, place(v)); } catch { continue; }
+        const t = by.get(to.repo.toLowerCase()); if (!t || t === u) continue; const p = `${t.path}/${to.path}`; this.link(this.at.get(s.at), 'uses', to.path && this.at.has(p) ? p : t.path); }
+    }
   }
 
   folder(d, up) {
@@ -189,7 +203,7 @@ class Reader {
     // of the hidden folder itself a box shows only what is not said by another box already: the forms, or what could not be read
     for (const p of last) { const left = q => this.dirs.get(q).files.some(f => !used.has(f)) || [...this.dirs.get(q).dirs].some(left); if (left(p)) folders.push(this.folder(p, n)); }
     for (const p of this.files.left) if (dirOf(p) === d) { const k = new Node(w, p, base(p), 'folder', n); k.says = 'Made by programs: not opened here.'; k.closed = k.got = true; k.loading = Promise.resolve(k); folders.push(k); this.at.set(p, k); }
-    for (const u of this.subs.values()) if (!u.open && dirOf(u.path) === d) { const k = new Node(w, u.path, base(u.path), 'folder', n); k.sub = u; k.says = u.why ? `Another repository, not opened: it ${u.why}.` : 'Another repository, not opened yet.'; k.closed = k.got = true; k.loading = Promise.resolve(k); folders.push(k); this.at.set(u.path, k); }
+    for (const u of this.subs.values()) if (!u.open && dirOf(u.path) === d) { const k = new Node(w, u.path, base(u.path), 'folder', n); k.sub = u; k.says = u.repo ? marked(u) + (u.says || (u.why ? '' : 'Not opened yet.')) + (u.why ? ` Could not be opened: ${u.why}.` : '') : u.why ? `Another repository, not opened: it ${u.why}.` : 'Another repository, not opened yet.'; k.closed = k.got = true; k.loading = Promise.resolve(k); folders.push(k); this.at.set(u.path, k); }
     const F = [];
     for (const p of rest) {
       const f = base(p), body = spoken.get(p) || isBody(f) && mine.get(f.split('.')[0]), up = body || n, k = new Node(w, p, f, 'file', up);
@@ -239,7 +253,7 @@ class Reader {
     return S[0][0] < S[1][0] ? S[0][1] : null;
   }
   ends(c) {
-    const links = c.scope.forms.links, out = (n, name, says) => { const l = links[n], to = this.whom(name, c); if (to) c.links.push({ name: n, to, says, colour: l.draw?.colour || '#16161a', dashed: l.draw?.line === 'dashed', written: name }); else (c.lost ??= []).push({ name: n, as: name }); };
+    const links = c.scope.forms.links, out = (n, name, says) => { const l = links[n], to = this.whom(name, c); if (to) c.links.push({ name: n, to, says, colour: l.draw?.colour || '#16161a', dashed: l.draw?.line === 'dashed', together: l.draw?.together, written: name }); else (c.lost ??= []).push({ name: n, as: name }); };
     for (const n in links) for (const x of listed(c.data[n])) {
       const d = isTable(x) ? x : table({ to: x }), to = String(d.to ?? ''); out(n, to, Object.entries(d).filter(([k]) => k !== 'to').map(([k, v]) => `${plain(k)}: ${listed(v).map(y => isTable(y) ? JSON.stringify(y) : y).join(', ')}`).join('; '));
       for (const m in d) if (m in links && m !== 'to') for (const y of listed(d[m])) out(m, String(y), 'with: ' + to);

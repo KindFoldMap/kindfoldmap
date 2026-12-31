@@ -6,6 +6,7 @@ from .read import listed, toml
 from .uses import NAME, near
 
 SHOWS = ('text', 'list', 'count', 'pairs', 'files', 'table', 'bars', 'code', 'hidden')
+TOGETHER = ('cable', 'apart')              # how several lines lie: side by side as one cable, or each by itself
 AS, LINES, KIDS, FACES = ('box', 'row', 'steps', 'chip', 'hidden'), ('arrow', 'line', 'dashed', 'way', 'none'), ('down', 'right', 'bag', 'list', 'flow', 'grid'), ('idea', 'design', 'code')
 FORMS = ('kind', 'link', 'view', 'shape', 'technology')
 EVERYWHERE = {'is', 'name', 'order', 'draw'}            # what every concept may say
@@ -94,6 +95,8 @@ def concepts(w):
         if c.found: continue
         opens = c.data.get('draw', {}).get('opens')
         if opens is not None and not (isinstance(opens, str) and opens in w.views): yield f, 'draw.opens', unknown(w, opens, w.views, 'view')
+        lie = c.data.get('draw', {}).get('together')
+        if lie is not None and lie not in TOGETHER: yield f, 'draw.together', f'"{lie}" is none of: {", ".join(TOGETHER)}'
         shape = c.data.get('draw', {}).get('shape')
         if shape is not None and shape not in w.shapes: yield f, 'draw.shape', unknown(w, shape, w.shapes, 'shape')
         if c.up is None and not c.data: yield 'about.toml', '', 'is missing: the first folder doesn’t say what the whole is', REMARK; continue
@@ -146,11 +149,11 @@ def forms(w):
             if not plain_file(os.path.join(w.folder, w.form(n + '.js'))): yield f, '', f'a shape is drawn by its code, and there is no forms/{n}.js'
             continue
         if i == 'link':
-            yield from known(d.get('to', []), w.kinds, f, 'to', 'kind'); yield from drawn(d.get('draw', {}), f, line=LINES); continue
+            yield from known(d.get('to', []), w.kinds, f, 'to', 'kind'); yield from drawn(d.get('draw', {}), f, line=LINES, together=TOGETHER); continue
         if 'like' in d: yield from known(d['like'], w.kinds, f, 'like', 'kind')
         yield from known(d.get('holds', []), w.kinds, f, 'holds', 'kind')
         if 'face' in d and d['face'] not in FACES: yield f, 'face', f'"{d["face"]}" is none of: {", ".join(FACES)}'
-        D = d.get('draw', {}); yield from drawn(D, f, **{'as': AS, 'kids': KIDS}); yield from known(D.get('shape', []), w.shapes, f, 'draw.shape', 'shape'); has = [*w.kinds.get(n, d).get('fields', {}), *w.links]
+        D = d.get('draw', {}); yield from drawn(D, f, **{'as': AS, 'kids': KIDS, 'together': TOGETHER}); yield from known(D.get('shape', []), w.shapes, f, 'draw.shape', 'shape'); has = [*w.kinds.get(n, d).get('fields', {}), *w.links]
         for x in ('of', 'tick', 'chosen'):
             if x in D and D[x] not in has: yield f, 'draw.' + x, f'the form {n} knows no such field: "{D[x]}"{near(D[x], has)}'
         for x, s in d.get('fields', {}).items():

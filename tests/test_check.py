@@ -38,6 +38,10 @@ class Rules(Folder):
     def test_must(self): self.rule(OVEN, {'oven.toml': 'is = "part"\npromise = ""'}, 'oven.toml', 'promise')
     def test_field_is_known(self): self.rule(OVEN, {'oven.toml': 'is = "part"\npromise = "gets hot"\npromize = "x"'}, 'oven.toml', 'promize', True)
 
+    def test_how_many_lines_lie(self):
+        x = OVEN['oven.toml'] + '\n[draw]\ntogether = "%s"'; self.rule({'oven.toml': x % 'apart'}, {'oven.toml': x % 'cabel'}, 'oven.toml', 'draw.together')
+        x = 'is = "link"\nsays = "feeds it"\n[draw]\ntogether = "%s"'; self.rule({**OVEN, 'forms/feeds.toml': x % 'cable'}, {**OVEN, 'forms/feeds.toml': x % 'cabel'}, 'forms/feeds.toml', 'draw.together')
+
     def test_misspelt_in_a_table(self):
         x = 'is = "idea"\npromise = "x"\nexamples = [{ n = 2, twice = 4 }, { n = 3, %s = 6 }]'
         self.rule({'double.toml': x % 'twice'}, {'double.toml': x % 'twise'}, 'double.toml', 'examples.twise', True)

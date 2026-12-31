@@ -132,6 +132,7 @@ export class Proposal {
   async link(page = globalThis.location ? location.href.split('#')[0] : '', of = this.steps) {
     const steps = [];
     for (const s of of) {
+      if (s.raw) { steps.push(s.raw); continue; }                      // it came with a link and didn't fit: it goes on as it came
       const t = {do: s.do, path: s.path};
       for (const k of ['to', 'note', 'bare']) if (s[k]) t[k] = s[k];
       if (s.do === 'add') t.after = s.after;
@@ -150,7 +151,8 @@ export class Proposal {
     return /^github:[\w-]{1,60}\/(?!\.\.?@)[\w.-]{1,100}@[0-9a-f]{40}$/.test(at) || /^folder:[^\/\\\p{C}]{1,255}$/u.test(at) ? at : null;
   }
 
-  /** puts the proposal of a link here, all of it or nothing. What lies changed in the folder stays, and the link's changes come on top */
+  /** puts the proposal of a link here. What lies changed in the folder stays, and the link's changes come on top.
+      A commit never changes, so there a link fits as a whole or is refused. A folder does change: what no longer fits goes into lost, and the rest is taken */
   async fromLink(hash) {
     const at = Proposal.where(hash), p = new URLSearchParams(String(hash).replace(/^[^#]*#/, '')).get('p') ?? '';
     if (!at || !/^[\w-]+$/.test(p) || p.length > MOST.packed) throw new Error('this link holds no proposal that can be read');
@@ -158,21 +160,42 @@ export class Proposal {
     let steps;
     try { steps = JSON.parse(await unpack(p)); } catch { throw new Error('this link is damaged or was cut off'); }
     if (!Array.isArray(steps) || steps.length > MOST.steps) throw new Error('this link holds no proposal that can be read');
-    const fresh = new Proposal(this.world); for (const s of this.steps) if (s.here) fresh.put({...s});
+    const fresh = new Proposal(this.world), lost = [], folder = at.startsWith('folder:'); for (const s of this.steps) if (s.here) fresh.put({...s});
     for (const s of steps) {
-      if (!s || typeof s !== 'object') throw new Error('this link holds a change that nobody can read');
-      const {path, to, after, was, lines: l} = s, note = s.note ?? '';
-      if (s.do === 'note') fresh.note(path, note);
-      else if (s.do === 'add') await fresh.add(path, after, whole(note));
-      else if (s.do === 'move') await fresh.move(path, to, whole(note), s.bare === true);
-      else if (s.do === 'edit' || s.do === 'remove') {
-        const file = fresh.now().has(path), before = file ? await (s.do === 'remove' && was === undefined ? fresh.text(path).catch(() => undefined) : fresh.text(path)) : undefined;
-        if (file && (before === undefined ? was : mark(before)) !== was) throw new Error(`"${path}" is not the same here as where the proposal was made`);
-        if (s.do === 'edit') await fresh.edit(path, mended(before, l), whole(note)); else await fresh.remove(path, whole(note), s.bare === true);
-      } else throw new Error('this link holds a change that nobody can read');
+      if (!s || typeof s !== 'object' || !['note', 'add', 'move', 'edit', 'remove'].includes(s.do)) throw new Error('this link holds a change that nobody can read');
+      try { if (!folder || !await fresh.there(s)) await fresh.take(s); } catch (x) { if (!folder) throw x; good(s.path); lost.push({do: s.do, path: s.path, ...(typeof s.to === 'string' && {to: s.to}), ...(typeof s.note === 'string' && {note: s.note}), raw: s, why: x.message}); }
     }
-    this.steps = fresh.steps; this.files = null; this.undone = [];
+    this.steps = fresh.steps; this.files = null; this.undone = []; this.lost = lost;
     return this;
+  }
+
+  /** one step as a link holds it, on top of the others; an error says why it can't be taken */
+  async take(s) {
+    const {path, to, after, was, lines: l} = s, note = s.note ?? '';
+    if (s.do === 'note') return this.note(path, note);
+    if (s.do === 'add') return this.add(path, after, whole(note));
+    if (s.do === 'move') return this.move(path, to, whole(note), s.bare === true);
+    const file = this.now().has(path), before = file ? await (s.do === 'remove' && was === undefined ? this.text(path).catch(() => undefined) : this.text(path)) : undefined;
+    if (file && (before === undefined ? was : mark(before)) !== was) throw new Error(this.steps.some(x => x.here && [x.path, x.to].includes(path)) ? `"${path}" is changed in your folder, so this can't be shown on top of it. Commit or put away yours first.` : `"${path}" is not the same here as where the proposal was made`);
+    return s.do === 'edit' ? this.edit(path, mended(before, l), whole(note)) : this.remove(path, whole(note), s.bare === true);
+  }
+  /** did the folder itself change in just this way already? Then there is nothing left to propose */
+  async there(s) {
+    const now = this.now(), here = this.steps.some(x => x.here && [x.path, x.to].includes(s.path)); if (!here && s.do !== 'move') return false;
+    if (s.do === 'remove') return !now.has(s.path);
+    if (s.do === 'move') return this.steps.some(x => x.here && x.do === 'move' && x.path === s.path && x.to === s.to);
+    if (s.do === 'add') return now.has(s.path) && await this.text(s.path).catch(() => undefined) === s.after;
+    if (s.do !== 'edit' || !now.has(s.path)) return false;
+    const old = await this.old(now.get(s.path).from ?? s.path).catch(() => undefined); return old !== undefined && mark(old) === s.was && mended(old, s.lines) === await this.text(s.path);
+  }
+
+  /** how many files are changed, and remarks on others: as many as the list has rows */
+  get size() {
+    const now = this.now(), gone = new Set(this.world.files.list.map(f => f.path)), S = new Set();
+    for (const [p, f] of now) { if (f.from !== p || f.text !== undefined) { S.add(p); if (f.from !== null && !now.has(f.from)) gone.delete(f.from); } gone.delete(p); }
+    const from = new Set([...S].map(p => now.get(p).from)); for (const p of gone) S.add(p);
+    for (const s of this.steps) if (s.do === 'note' && !from.has(s.path)) S.add(s.path);
+    return S.size;
   }
 
   /** the address of GitHub's form for a new issue, filled in; null when the folder is not from GitHub. The person reads and sends it. */

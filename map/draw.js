@@ -1,26 +1,27 @@
 // The nesting map: one poster, boxes in boxes, drawn on one canvas. Zooming is distance and nothing else: at every distance the same things are drawn in the same places.
 // Every box is as big as what is in it. The name of a box stands in a strip of its own, the larger the box, the larger its name, so the big regions can be read from afar; nothing lies over what is inside.
+// The lines between the boxes lie on a sheet of their own over all this (strands.js).
 // How the inside of a box lies is said by the box itself: n.lay = "down", "right" or "bag"; n.shape is a way of drawing from a library (door.js), n.draw.size lets it stand larger, with all that is in it.
 import { readable } from './code.js';
 import { pictured } from './picture.js';
 import { facts, factsKey, loose, seenBy, paint } from './shapes.js';
 import { drawn } from './door.js';
-import { aside, way } from './ways.js';
+import { Strands } from './strands.js';
 const FONT = 'system-ui,-apple-system,"Segoe UI",sans-serif', MONO = 'ui-monospace,Menlo,Consolas,monospace', INK = '#16161a';
 const HUES = ['#1f5fbf', '#0b6b3a', '#a63a00', '#6b2fa0', '#8a5a10', '#0a6f86', '#a3195b', '#4a5a12', '#55555f', '#b3261e'];
 const MARK = { add: '#0b6b3a', edit: '#c77700', remove: '#b3261e', move: '#6b2fa0', note: '#1f5fbf' };
 const T = 13, ROW = 1.32, WIDE = 82, COL = WIDE * T * .602 + 18;      // a text on the poster: the size of its signs, its rows, how many signs side by side, a column
 
-const NONE = new Set(), holds = (a, b) => { while (b && b !== a) b = b.up; return !!b; };      // a box and what lies in it: the nesting shows that, a line would only cross it
+const NONE = new Set(), TURNED = 1.6, SIGN = 20;             // so much wider or higher, and the boxes are laid out anew. SIGN: the one size of letters that is ever asked for, see write()
 export class NestingMap {
   constructor(canvas, on = {}) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.ruler = document.createElement('canvas').getContext('2d'); this.on = on; this.world = null; this.here = null; this.names = null; this.told = null; this.list = [];
-    this.wide = new Map(); this.cut = new Map(); this.pins = new Map(); this.tints = new Map(); this.asked = false; this.fly = null;
+    this.wide = new Map(); this.cut = new Map(); this.pins = new Map(); this.tints = new Map(); this.asked = false; this.fly = null; this.strands = new Strands(this);
     new ResizeObserver(() => this.size()).observe(canvas); this.hands(); this.size();
   }
 
   // ---- where things lie: each box has its place (X, Y, w, h) and the scale of what is in it (z) on the poster, once and for all
-  show(world) { this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.pairs = null; this.names = null; this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); this.whole(false); }
+  show(world) { this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.strands.other(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); this.whole(false); }
   // the same folder read anew: one stays where one was, on the same box at the same size, as long as that box is still there
   swap(world) {
     if (!this.world || this.untouched) { const h = this.here; this.show(world); this.here = h && world.nodes.find(n => n.path === h.path) || null; return; }
@@ -31,8 +32,9 @@ export class NestingMap {
   size() {
     const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 3), old = this.W;
     this.W = r.width; this.H = r.height; this.d = d; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d);
-    this.job = this.pic = this.base = this.free = null; if (!this.world) return;                    // free, too: a sheet of the old size would come up in every second picture
-    if (!old || this.untouched) { this.lay(); this.whole(false); } else this.draw();
+    this.job = this.free = null; if (!this.world || !this.W || !this.H) return;                    // free, too: a sheet of the old size would come up in every second picture
+    const like = this.W / this.H, turned = !old || !this.like || Math.max(like / this.like, this.like / like) > TURNED; if (this.untouched && turned) { this.pic = this.base = null; this.lay(); }      // a sidebar moves no box; a phone that is turned does
+    if (this.untouched || !old) this.whole(false); else this.draw(true); if (this.pic) this.paint();      // at once, or the empty canvas would be seen for a moment: the picture there is, until the new one is painted
   }
   *each(n = this.world.root) { yield n; for (const k of n.kids) yield* this.each(k); }
   hue(n, c, i) {
@@ -53,7 +55,7 @@ export class NestingMap {
     const by = new Map(), F = this.figures ??= new Map(); for (const [key, a] of asks) { const L = by.get(a.shape.code) || []; L.push([key, a]); by.set(a.shape.code, L); }
     await Promise.all([...by].map(async ([code, L]) => { const R = await drawn(code, L.map(x => x[1].box)); L.forEach(([key, a], i) => { F.set(key, R[i]); if (R[i].bad) a.n.world.wrong.push([a.n.path, `is shown as a plain box, because the way of drawing "${a.shape.name}" ${R[i].bad}`]); }); })); if (F.size > 5000) for (const k of [...F.keys()].slice(0, F.size - 4000)) F.delete(k);
   }
-  lay_once() { this.roads = new Map(); this.stands = new Map(); const r = this.world.root; this.big(r, this.W && this.H ? this.W / this.H : 1.4); this.put(r, 0, 0, 1); }
+  lay_once() { this.like = this.W / this.H; if (!this.quiet) this.strands.anew(); this.stands = new Map(); const r = this.world.root; this.big(r, this.W && this.H ? this.W / this.H : 1.4); this.put(r, 0, 0, 1); }
   shown(n) { return n.isPicture ??= !!n.file && n.file === n.path && n.dir === undefined && !n.concept && !!this.world.files.bytes && pictured(n.file, n.size); }
   text(n) {                                               // how many rows its text takes; a file is measured by its size, so that nothing moves when it is read
     if (n.file && n.dir === undefined && !n.concept || n.ghost && !n.texts?.length) return n.closed || n.file && !readable(n.file) ? 0 : Math.ceil((n.size || 0) / 30);
@@ -72,6 +74,7 @@ export class NestingMap {
     n.own = this.shown(n) ? { w: 300, h: 220, rx: 0, ry: 0 } : own ? block(c) : { w: 0, h: 0, rx: 0, ry: 0 }; n.inner = 1; let iw = n.own.w, ih = n.own.h;
     if (K.length) {
       if (!n.shape?.code) for (const k of K) this.big(k);
+      if (!n.up && this.world.files.owner) { const most = Math.max(...K.map(k => k.w * k.h)); for (const k of K) { const f = Math.max(1, Math.sqrt(most / (k.w * k.h)) / 6); k.w *= f; k.h *= f; k.g *= f; } }      // how big a repository is nobody knows before it is opened: so each is large enough beside the largest that its name can be read
       const L = K.filter(k => !k.ghost), G = K.filter(k => k.ghost), flow = n.lay === 'down' || n.lay === 'right';
       if (flow || code) {
         const [kw, kh] = flow ? this.row(n, [...L, ...G]) : this.pack(n, [...L, ...G], like);
@@ -83,6 +86,7 @@ export class NestingMap {
         if (best[1]) { n.own = best[1]; } [iw, ih] = this.pack(n, [...(best[1] ? [n.own] : []), ...S, ...G], like);
       }
     }
+    if (K.length > 1 && !code && !n.shape?.code) [iw, ih] = this.strands.widen(n, own ? [n.own, ...K] : K, iw, ih);
     const fk = factsKey(n), B = !n.concept ? null : n.facts?.key === fk ? n.facts.B : (n.facts = { key: fk, B: facts(this, n) }).B; if (A || B) n.fig = !B ? A : !A ? B : { w: Math.max(A.w, B.w), h: A.h + 12 + B.h, marks: [...A.marks, ...B.marks.map(q => ({ ...q, y: q.y + A.h + 12 }))] };
     n.more = ih > 0 || !!B; if (n.fig) { const f = n.fig, below = f.h + (ih ? 14 : 0); n.own.ry += below; for (const k of K) k.ry += below; iw = Math.max(iw, f.w); ih += below; }
     const size = n.g = n.concept || n.dir !== undefined ? Math.max(1, Math.min(9, +n.draw?.size || 1)) : 1;
@@ -154,17 +158,17 @@ export class NestingMap {
   }
 
   // ---- what the page asks for
-  select(n) { this.here = n; this.pairs = null; this.draw(); }
-  lines(names) { this.names = names && new Set(names); this.pairs = null; this.draw(); }
+  select(n) { this.here = n; this.strands.other(); this.draw(true); }
+  lines(names) { this.names = names && new Set(names); this.strands.other(); this.draw(true); }
   // the answers to a question: Map node → {yes, text}. What lies around an answer stays bright, too, or one wouldn't see where it is
   answers(on) { this.told = on; this.path = on && new Set(); for (let n of on ? on.keys() : []) for (; n; n = n.up) this.path.add(n); this.draw(); }
-  changed(n) { this.pairs = null; if (n) { for (const [k, r] of this.roads) if (holds(n, r.a) || holds(n, r.b)) this.roads.delete(k); this.stands.clear(); n.cut = null; this.inks(n); if (n.kids.length && n.dir === undefined && !n.concept && n.w) { const { w, h } = n; this.big(n); if (!n.first) this.fit(n, w, h); this.put(n, n.X, n.Y, n.z); } } this.draw(); }
+  changed(n) { this.strands.pairs = null; if (n) { this.strands.changed(n); this.stands.clear(); n.cut = null; this.inks(n); if (n.kids.length && n.dir === undefined && !n.concept && n.w) { const { w, h } = n; this.big(n); if (!n.first) this.fit(n, w, h); this.put(n, n.X, n.Y, n.z); } } this.draw(); }
   // a file that was read keeps its place and size; what was found in it is made to fit there
   fit(n, w, h) { const { m, h: top } = n.head, W = w - 2 * m, H = h - top - 2 * m, kw = Math.max(...n.kids.map(k => k.rx + k.w)), kh = Math.max(...n.kids.map(k => k.ry + k.h)); n.inner = Math.min(W / kw, H / kh); n.w = w; n.h = h; }
   // proposed changes: what is new or moved gets a box of its own where it would lie; nothing else moves away from its place except its neighbours
   marks(list) {
     for (const g of this.ghosts || []) g.up.kids = g.up.kids.filter(k => k !== g);
-    this.ghosts = []; this.pairs = null; this.list = list; this.pins = new Map(); const at = new Map(); for (const n of this.each()) at.set(n.path, n);
+    this.ghosts = []; this.strands.other(); this.list = list; this.pins = new Map(); const at = new Map(); for (const n of this.each()) at.set(n.path, n);
     for (const p of list) {
       let q = p.path; while (q && !at.has(q)) q = q.split('/').slice(0, -1).join('/');        // a change in a file that is no box of its own shows on the box around it
       const n = at.get(q) || this.world.root; if (p.do !== 'add') this.pins.set(n, this.pins.get(n) === 'edit' ? 'edit' : p.do === 'edit' || q === p.path ? p.do : 'edit');
@@ -182,21 +186,21 @@ export class NestingMap {
   // A picture of what is in sight is painted beside the screen, a few milliseconds in each frame. What is done in one go is shown at once. A big map takes several frames:
   // until its picture is ready the last one is moved and enlarged along with the hand, over the picture of the whole, so no map is too big to be moved
   paint() {
-    const same = p => p && p.stamp === this.stamp && p.cam.s === this.cam.s && p.cam.x === this.cam.x && p.cam.y === this.cam.y;
+    const same = p => p && p.stamp === this.stamp && p.w === this.W && p.h === this.H && p.cam.s === this.cam.s && p.cam.x === this.cam.x && p.cam.y === this.cam.y;
     if (!this.job && !same(this.pic)) this.job = this.begin();
-    if (this.job && this.go_on(this.job, this.pic ? 8 : 1e9)) { const p = this.job, r = this.rootBox(p.cam); this.job = null; this.free = this.pic?.c; this.pic = p; if (r.x >= -1 && r.y >= -1 && r.x + r.w <= this.W + 1 && r.y + r.h <= this.H + 1 && this.base?.stamp !== p.stamp) { const c = this.base?.c || this.sheet(); c.getContext('2d').drawImage(p.c, 0, 0); this.base = { c, cam: p.cam, stamp: p.stamp }; } this.ask(p.want); }
+    if (this.job && this.go_on(this.job, this.pic ? 8 : 1e9)) { const p = this.job, r = this.rootBox(p.cam); this.job = null; this.free = this.pic?.c.width === p.c.width && this.pic.c.height === p.c.height ? this.pic.c : null; this.pic = p; if (r.x >= -1 && r.y >= -1 && r.x + r.w <= this.W + 1 && r.y + r.h <= this.H + 1 && this.base?.stamp !== p.stamp) { const c = this.base?.c.width === p.c.width && this.base.c.height === p.c.height ? this.base.c : this.sheet(); c.getContext('2d').drawImage(p.c, 0, 0); this.base = { c, cam: p.cam, stamp: p.stamp, w: p.w, h: p.h }; } this.ask(p.want); }
     const g = this.g; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.globalAlpha = 1; g.fillStyle = '#dfe3ea'; g.fillRect(0, 0, this.W, this.H);
-    const at = p => { const s = this.cam.s / p.cam.s; return { x: this.cam.x - p.cam.x * s, y: this.cam.y - p.cam.y * s, w: this.W * s, h: this.H * s }; }, show = (p, q) => g.drawImage(p.c, q.x, q.y, q.w, q.h), q = at(this.pic);
+    const at = p => { const s = this.cam.s / p.cam.s; return { x: this.cam.x - p.cam.x * s, y: this.cam.y - p.cam.y * s, w: p.w * s, h: p.h * s }; }, show = (p, q) => g.drawImage(p.c, q.x, q.y, q.w, q.h), q = at(this.pic);
     if (same(this.pic)) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.pic.c, 0, 0); g.setTransform(this.d, 0, 0, this.d, 0, 0); }
     else { if (this.base && this.base.cam !== this.pic.cam && (q.x > 0 || q.y > 0 || q.x + q.w < this.W || q.y + q.h < this.H)) show(this.base, at(this.base)); show(this.pic, q); this.draw(true); }
-    this.rings(); this.on.moved?.(this.around());
+    this.strands.paint(g); this.rings(); this.strands.label(g); this.on.moved?.(this.around());
   }
   sheet() { const c = document.createElement('canvas'); c.width = this.c.width; c.height = this.c.height; return c; }
-  begin() { const c = this.free || this.sheet(), g = c.getContext('2d'); this.free = null; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.globalAlpha = 1; g.setLineDash([]); g.fillStyle = '#dfe3ea'; g.fillRect(0, 0, this.W, this.H); return { c, g, cam: { ...this.cam }, stamp: this.stamp, seen: [], want: [], todo: [[this.world.root, 1]] }; }
+  begin() { const c = this.free || this.sheet(), g = c.getContext('2d'); this.free = null; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.globalAlpha = 1; g.setLineDash([]); g.fillStyle = '#dfe3ea'; g.fillRect(0, 0, this.W, this.H); return { c, g, w: this.W, h: this.H, cam: { ...this.cam }, stamp: this.stamp, seen: [], want: [], todo: [[this.world.root, 1]] }; }
   // paints on for so many milliseconds; true when all is there
   go_on(j, ms) {
     const { g, cam } = this, end = performance.now() + ms; let n = 0; this.g = j.g; this.cam = j.cam; this.seen = j.seen; this.want = j.want;
-    try { while (j.todo.length) { if (++n % 32 === 0 && performance.now() > end) return false; const [x, veil, said] = j.todo.pop(); if (said) { this.g.globalAlpha = veil; this.answer(said, this.box(x)); } else this.one(x, this.box(x), veil, j.todo); } if (!this.paved(performance.now() + Math.min(ms, 25))) this.pave(); this.strings(); return true; }
+    try { while (j.todo.length) { if (++n % 32 === 0 && performance.now() > end) return false; const [x, veil, said] = j.todo.pop(); if (said) { this.g.globalAlpha = veil; this.answer(said, this.box(x)); } else this.one(x, this.box(x), veil, j.todo); } return true; }
     finally { this.g = g; this.cam = cam; }
   }
   // at most 200 pictures are kept, so a phone can bear them: what is out of sight goes first, and when all of them are in sight no more are fetched
@@ -234,9 +238,9 @@ export class NestingMap {
     const g = this.g, { px, q, rows, m } = n.head, p = px * s, at = n.front ? n.front.w * p / T : 0, l = r.x + m * s + at, w = r.w - 2 * m * s - at; if (p < 1.2 || r.y + n.head.h * s < 0) return; let y = r.y + (m * .7 + px * .62) * s, a = this.long(n.name, p, true);
     if (at) this.within(r.x, r.y, m * s + at, n.head.h * s, () => paint(this, n.front.marks, r.x + m * s, y - p * .5, p / T, ink));
     if (p < 3) { g.fillStyle = this.tint(ink, .25); g.fillRect(l, y - p * .25, Math.min(a, w), p * .5); return; }
-    g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = ink; g.font = this.font(p, true); g.fillText(a > w * 1.01 ? this.short(n.name, p, w, true) : n.name, l, y);
-    const k = Math.max(9, px * .4) * s, kind = String(n.kind || '').replace(/[_-]/g, ' '); if (k > 3 && kind && kind !== 'folder' && kind !== 'file' && kind !== 'thing' && a + this.long(kind, k) + k * 1.4 < w) { g.font = this.font(k); g.fillStyle = '#4a4a55'; g.fillText(kind, l + a + k, y + p * .12); }
-    if (rows) { const f = q * s; y += (px * .55 + q * .75) * s; if (f < 3) { g.fillStyle = this.tint(ink, .5); for (let i = 0; i < rows; i++) g.fillRect(l, y - f * .25 + i * f * 1.3, w * (i === rows - 1 ? .7 : .97), f * .5); return; } g.font = this.font(f); g.fillStyle = INK; const L = n.said?.k === n.says + rows ? n.said.L : (n.said = { k: n.says + rows, L: this.wrap(String(n.says).slice(0, 400), q, n.w / (n.g || 1) - 2 * m - at / s, rows) }).L; L.forEach((x, i) => g.fillText(x, l, y + i * f * 1.3)); }
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = ink; this.write(a > w * 1.01 ? this.short(n.name, p, w, true) : n.name, l, y, p, true);
+    const k = Math.max(9, px * .4) * s, kind = String(n.kind || '').replace(/[_-]/g, ' '); if (k > 3 && kind && kind !== 'folder' && kind !== 'file' && kind !== 'thing' && a + this.long(kind, k) + k * 1.4 < w) { g.fillStyle = '#4a4a55'; this.write(kind, l + a + k, y + p * .12, k); }
+    if (rows) { const f = q * s; y += (px * .55 + q * .75) * s; if (f < 3) { g.fillStyle = this.tint(ink, .5); for (let i = 0; i < rows; i++) g.fillRect(l, y - f * .25 + i * f * 1.3, w * (i === rows - 1 ? .7 : .97), f * .5); return; } g.fillStyle = INK; const L = n.said?.k === n.says + rows ? n.said.L : (n.said = { k: n.says + rows, L: this.wrap(String(n.says).slice(0, 400), q, n.w / (n.g || 1) - 2 * m - at / s, rows) }).L; L.forEach((x, i) => this.write(x, l, y + i * f * 1.3, f)); }
   }
   // its text, whole, in columns; from afar the rows are only strokes, as on a real poster
   words(n, r, s, ink) {
@@ -247,8 +251,8 @@ export class NestingMap {
     const per = Math.max(26, Math.min(WIDE, L.wide)) * .602 + 18 / T; let f = 0, c = 1; for (let k = 1; k < 90; k++) { const a = Math.min(W / k / per, H / Math.ceil(L.length / k) / ROW); if (k === 1 || a > f * 1.12 && Math.ceil(L.length / k) > 5) { f = a; c = k; } else if (a < f * .7) break; }
     f = Math.min(f, T * s * 1.5); const rows = Math.max(1, Math.floor(H / (f * ROW) + .01)), cw = f * per; c = Math.ceil(L.length / rows);
     if (f * ROW < .9) { g.fillStyle = this.tint(ink, .72); for (let j = 0; j < c; j++) g.fillRect(x + j * cw, y, cw * .72, Math.min(rows, L.length - j * rows) * f * ROW); return; }
-    g.font = this.font(f, false, true); g.textAlign = 'left'; g.textBaseline = 'top'; g.fillStyle = f < 3.2 ? this.tint(ink, .5) : INK;
-    for (let j = 0; j < c; j++) { const X = x + j * cw; if (X > this.W || X + cw < 0) continue; const from = Math.max(0, Math.floor(-y / (f * ROW))), to = Math.min(rows, Math.ceil((this.H - y) / (f * ROW))); for (let i = from; i < to; i++) { const t = L[j * rows + i]; if (!t) continue; const Y = y + i * f * ROW; if (f < 3.2) { const a = t.length - t.trimStart().length; g.fillRect(X + a * f * .6, Y + f * .3, (t.length - a) * f * .6, Math.max(.45, f * .5)); } else g.fillText(t, X, Y); } }
+    g.textAlign = 'left'; g.textBaseline = 'top'; g.fillStyle = f < 3.2 ? this.tint(ink, .5) : INK;
+    for (let j = 0; j < c; j++) { const X = x + j * cw; if (X > this.W || X + cw < 0) continue; const from = Math.max(0, Math.floor(-y / (f * ROW))), to = Math.min(rows, Math.ceil((this.H - y) / (f * ROW))); for (let i = from; i < to; i++) { const t = L[j * rows + i]; if (!t) continue; const Y = y + i * f * ROW; if (f < 3.2) { const a = t.length - t.trimStart().length; g.fillRect(X + a * f * .6, Y + f * .3, (t.length - a) * f * .6, Math.max(.45, f * .5)); } else this.write(t, X, Y, f, false, true); } }
   }
   // small arrows between the boxes of a row or a column: it is read in this direction
   way(n, s, ink) {
@@ -259,10 +263,12 @@ export class NestingMap {
   // the answer as a stripe at the lower edge of its box
   answer(a, r) {
     const g = this.g, px = Math.max(9, Math.min(15, r.h * .1)), w = r.w - 8, c = a.yes ? '#0b6b3a' : '#b3261e', L = a.text && r.w > 60 && r.h > 34 ? this.wrap(a.text, px, w - 10, Math.max(1, Math.min(6, Math.floor(r.h * .42 / (px * 1.25)))), true) : [], h = L.length ? L.length * px * 1.25 + 7 : Math.max(3, Math.min(8, r.h * .12));
-    g.fillStyle = c; g.fillRect(r.x + 2, r.y + r.h - h - 2, r.w - 4, h); g.fillStyle = '#fff'; g.font = this.font(px, true); g.textAlign = 'left'; g.textBaseline = 'middle'; L.forEach((l, i) => g.fillText(l, r.x + 9, r.y + r.h - h + 2 + px * (.62 + i * 1.25)));
+    g.fillStyle = c; g.fillRect(r.x + 2, r.y + r.h - h - 2, r.w - 4, h); g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; L.forEach((l, i) => this.write(l, r.x + 9, r.y + r.h - h + 2 + px * (.62 + i * 1.25), px, true));
   }
+  /** all writing goes through here. A size of letters that was not used before costs WebKit 12 to 15 ms, and each distance has sizes of its own: so there is one size, and the canvas makes it larger or smaller */
+  write(t, x, y, px, bold, mono, g = this.g) { const d = this.d, k = d * px / SIGN; g.font = this.font(SIGN, bold, mono); g.setTransform(k, 0, 0, k, d * x, d * y); g.fillText(t, 0, 0); g.setTransform(d, 0, 0, d, 0, 0); }
   font(px, bold, mono) { return `${bold ? '700 ' : ''}${px}px ${mono ? MONO : FONT}`; }
-  long(s, px, bold) { const k = (bold ? 'b' : 'n') + s; let v = this.wide.get(k); if (v === undefined) { this.ruler.font = this.font(20, bold); v = this.ruler.measureText(s).width / 20; if (this.wide.size > 40000) this.wide.clear(); this.wide.set(k, v); } return v * px; }
+  long(s, px, bold) { const k = (bold ? 'b' : 'n') + s; let v = this.wide.get(k); if (v === undefined) { this.ruler.font = this.font(SIGN, bold); v = this.ruler.measureText(s).width / SIGN; if (this.wide.size > 40000) this.wide.clear(); this.wide.set(k, v); } return v * px; }
   short(s, px, w, bold) { if (this.long(s, px, bold) <= w) return s; let a = 0, b = s.length; while (a < b) { const m = a + b + 1 >> 1; if (this.long(s.slice(0, m) + '…', px, bold) <= w) a = m; else b = m - 1; } return a > 1 ? s.slice(0, a).trimEnd() + '…' : ''; }
   wrap(s, px, w, most, bold) {
     const out = []; let line = '';
@@ -282,26 +288,7 @@ export class NestingMap {
     while (L.length && !L[L.length - 1].trim()) L.pop(); L.wide = L.reduce((m, l) => Math.max(m, l.length), 0); n.cut = { k, L }; return L;
   }
 
-  // ---- what hangs together
-  // each line runs to the very box, at every distance, and takes the gaps between the boxes like a road between houses (ways.js), so that it crosses no name and no text
-  paved(end) {                                             // looks for the ways, as far as the time allows; true when all are found. No picture waits for them: the rest come with the next ones. Each is found once, and placed anew in every picture
-    const here = this.here, mine = n => { while (n) { if (n === here) return true; n = n.up; } return false; };
-    if (!this.pairs) {                                     // two relationships of one sort between the same two boxes are one line
-      this.pairs = []; const seen = new Set(), add = (a, b, l, own) => { const k = a.path + '\n' + b.path; if (seen.has(k + '\n' + l.name)) return; seen.add(k + '\n' + l.name); this.pairs.push([a, b, l, own, k]); };
-      if (here || this.names) for (const n of this.each()) for (const l of n.links) { const a = !!here && mine(n), b = !!here && mine(l.to), own = a !== b && !(a && this.told_by(n).has(l)) && !holds(n, l.to) && !holds(l.to, n); if (own || this.names?.has(l.name)) add(n, l.to, l, own); }
-      for (const x of this.ghosts || []) if (x.from) add(x.from, x, { name: 'moves', colour: MARK.move, dashed: true }, true); this.pairs.sort((a, b) => a[3] - b[3]);
-    }
-    for (const [a, b, , , k] of this.pairs) if (!this.roads.has(k)) { if (performance.now() > end) return false; this.roads.set(k, { a, b, P: way(a, b, n => this.walls(n), n => this.gutter(n)) }); }
-    return true;
-  }
-  // goes on looking between the pictures, a little at a time, and shows what is there about every second
-  pave() {
-    if (this.paving) return; let shown = performance.now(); const go = () => { this.paving = 0; if (this.paved(performance.now() + 12)) { this.draw(); return; } if (performance.now() - shown > 1000) { shown = performance.now(); this.draw(); } this.paving = setTimeout(go, 4); }; this.paving = setTimeout(go, 4);
-  }
-  strings() {
-    this.g.globalAlpha = 1; const many = this.pairs.length > 60;
-    for (const [i, [a, , l, own, k]] of this.pairs.entries()) { const P = this.roads.get(k)?.P; if (P) this.road(P, this.gutter(a.up || a), i, this.colour(l.colour || '#16161a'), l.dashed, own ? 2.4 : many ? 1.3 : 1.8); }
-  }
+  // ---- what the lines need to know (strands.js)
   gutter(n) { const m = n.head.m * n.z; return n.gap ? Math.min(n.gap * n.inner * n.z, 2 * m) : 2 * m; }
   walls(n) { let L = this.stands.get(n); if (!L) this.stands.set(n, L = this.standing(n)); return L; }
   standing(n) {                                            // what stands in a box: its name and sentence, its figure, its own text, and the boxes inside it
@@ -309,21 +296,14 @@ export class NestingMap {
     if (n.fig && !n.held?.size) L.push([x, y, x + n.fig.w * s, y + n.fig.h * s]); if (n.own.h) L.push([x + n.own.rx * s, y + n.own.ry * s, x + (n.own.rx + n.own.w) * s, y + (n.own.ry + n.own.h) * s]);
     for (const k of n.kids) L.push([k.X, k.Y, k.X + k.bw, k.Y + k.bh]); return L;
   }
-  road(P, gap, i, c, dashed, wide) {
-    const { x: X, y: Y, s } = this.cam, N = P.length - 1, Q = aside(P, ((i * 3) % 7 - 3) / 3).map(([x, y]) => ({ x: X + x * s, y: Y + y * s }));      // several in the same gap lie beside each other
-    if (Math.max(...Q.map(q => q.x)) < 0 || Math.min(...Q.map(q => q.x)) > this.W || Math.max(...Q.map(q => q.y)) < 0 || Math.min(...Q.map(q => q.y)) > this.H) return;
-    const g = this.g, w = Math.min(wide * 1.6, Math.max(1, Math.min(wide, gap * s * .3))) , z = Q[N], a = Q[N - 1], t = Math.atan2(z.y - a.y, z.x - a.x), e = Math.min(5 + w * 2.2, Math.max(4, Math.hypot(z.x - a.x, z.y - a.y))), r = Math.min(10, gap * s * .5);
-    g.lineJoin = 'round'; for (const [col, W] of [['#fff', w + 2.4], [c, w]]) { g.setLineDash(dashed && col === c ? [7, 5] : []); g.strokeStyle = col; g.lineWidth = W; g.beginPath(); g.moveTo(Q[0].x, Q[0].y); for (let j = 1; j < N; j++) g.arcTo(Q[j].x, Q[j].y, Q[j + 1].x, Q[j + 1].y, Math.min(r, Math.hypot(Q[j].x - Q[j - 1].x, Q[j].y - Q[j - 1].y) / 2, Math.hypot(Q[j].x - Q[j + 1].x, Q[j].y - Q[j + 1].y) / 2)); g.lineTo(z.x - Math.cos(t) * e * .6, z.y - Math.sin(t) * e * .6); g.stroke(); }
-    g.setLineDash([]); g.fillStyle = c; g.beginPath(); g.moveTo(z.x, z.y); g.lineTo(z.x - Math.cos(t - .42) * e, z.y - Math.sin(t - .42) * e); g.lineTo(z.x - Math.cos(t + .42) * e, z.y - Math.sin(t + .42) * e); g.closePath(); g.fill();
-    g.beginPath(); g.arc(Q[0].x, Q[0].y, w * 1.1, 0, 7); g.fill();
-  }
   rings() { if (!this.here) return; const r = this.box(this.here), g = this.g; g.globalAlpha = 1; for (const [c, w] of [['#16161a', 7], ['#ffc83d', 4]]) { g.strokeStyle = c; g.lineWidth = w; g.strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4); } }
   around() { let n = this.world.root; for (; ;) { const k = n.kids.find(k => { const r = this.box(k); return r.x <= this.W * .3 && r.y <= this.H * .3 && r.x + r.w >= this.W * .7 && r.y + r.h >= this.H * .7; }); if (!k) return n; n = k; } }
   // a mark can stand for something that lies elsewhere: a tap on it means that one
   /** the links of n that its own drawing shows already, as the steps in swimlanes: no line is drawn over them unless one asks for that sort */
   told_by(n) { if (!n.fig || !n.shape || n.plain) return NONE; const L = n.links.filter(l => !l.found); return new Set(n.fig.marks.filter(q => q.to !== undefined).map(q => L[q.to])); }
   leads(n, x, y, r) { if (!n.fig || !n.shape || n.plain) return null; const s = r.w / n.bw * n.z, X = (x - r.x) / s - n.head.m, Y = (y - r.y) / s - n.head.h - n.head.m, q = n.fig.marks.find(q => q.to !== undefined && X >= q.x && X <= q.x + q.w && Y >= q.y && Y <= q.y + q.h); return q ? n.links.filter(l => !l.found)[q.to]?.to || null : null; }
-  under(x, y) { const p = this.pic; if (!p) return null; const e = this.cam.s / p.cam.s, S = p.seen; x = (x - this.cam.x) / e + p.cam.x; y = (y - this.cam.y) / e + p.cam.y; for (let i = S.length - 1; i >= 0; i--) { const [n, r] = S[i]; if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && (Math.min(r.w, r.h) * e >= 24 || !n.up)) return this.leads(n, x, y, r) || n; } return null; }
+  /** the box at this place of the screen. itself: also where its drawing leads to another one */
+  under(x, y, itself) { const p = this.pic; if (!p) return null; const e = this.cam.s / p.cam.s, S = p.seen; x = (x - this.cam.x) / e + p.cam.x; y = (y - this.cam.y) / e + p.cam.y; for (let i = S.length - 1; i >= 0; i--) { const [n, r] = S[i]; if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && (Math.min(r.w, r.h) * e >= 24 || !n.up)) return !itself && this.leads(n, x, y, r) || n; } return null; }
 
   // ---- hands: one finger moves, two enlarge, a tap chooses, a second tap on the same box goes to it
   hands() {
@@ -337,7 +317,8 @@ export class NestingMap {
     const up = e => {
       const a = F.get(e.pointerId); F.delete(e.pointerId); if (!a || F.size || !this.world) return;
       if (way >= 6) { if (way < 99 && e.type === 'pointerup' && e.timeStamp - v.t < 60 && Math.hypot(v.x, v.y) > .25) this.slide(v.x, v.y); return; }
-      if (e.type !== 'pointerup') return; const n = this.under(a.x, a.y); if (!n) { this.select(null); this.on.onSelect?.(null); return; }
+      if (e.type !== 'pointerup') return; const t = this.strands.near(a.x, a.y, e.pointerType === 'mouse' ? 6 : 12, this.under(a.x, a.y, true)); this.strands.lift(t);
+      if (t) { clearTimeout(this.telling); last = null; const L = t.lines.map(p => ({ from: p.a, to: p.b, link: p.link })); this.on.onLine?.(L[0], L); return; } const n = this.under(a.x, a.y); if (!n) { this.select(null); this.on.onSelect?.(null); return; }
       // what the page shows for a box waits a moment: it could move or cover the box before the second tap of a double tap
       const again = last && last.n === n && e.timeStamp - last.t < 450; last = { n, t: e.timeStamp }; clearTimeout(this.telling); this.select(n); if (again) { last = null; this.go(n); this.on.onOpen?.(n); return; } this.telling = setTimeout(() => { if (this.here === n) this.on.onSelect?.(n); }, 280);
     };

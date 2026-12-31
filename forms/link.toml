@@ -10,6 +10,7 @@ back = ""                    # how the other end reads it: "is used by"
 
 [draw]
 line   = "arrow"             # arrow, line, dashed, way, none
+# together = "apart"         # each line by itself; left out: "cable", side by side
 colour = "#16161a"
 '''
 

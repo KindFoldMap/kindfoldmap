@@ -1,0 +1,5 @@
+is = "part"
+name = "Cables"
+promise = "lines that go the same way lie side by side like a ribbon cable, and leave it one after the other"
+talks_to = [{ to = "ways", says = "how far a strand may move in its street" }]
+order = 8.7

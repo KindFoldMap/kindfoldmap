@@ -1,7 +1,7 @@
 // What was opened lately: a list in this browser alone. It holds names and places, never a file's text and never a token.
-//   entry = {key: 'github:owner/repo' or 'folder:name', name, box?: where one was, closed?: a private repository, when}
+//   entry = {key: 'github:owner/repo', 'github:owner' for a whole organisation, or 'folder:name', name, box?: where one was, closed?: a private repository, when}
 const PLACE = 'kindfold lately', MOST = 12;
-const real = e => e && typeof e.key === 'string' && /^(github:[\w-]+\/[\w.-]+|folder:.+)$/s.test(e.key) && e.key.length < 400 && typeof e.name === 'string';
+const real = e => e && typeof e.key === 'string' && /^(github:[\w-]+(?:\/[\w.-]+)?|folder:.+)$/s.test(e.key) && e.key.length < 400 && typeof e.name === 'string';
 
 import { moved as anew } from './uses.js';
 export function lately(store = safe()) { try { const L = JSON.parse(store.getItem(PLACE) || '[]'); return Array.isArray(L) ? L.filter(real).slice(0, MOST) : []; } catch { return []; } }
@@ -10,7 +10,7 @@ export function opened(e, store = safe()) { return keep([{ ...e, when: Date.now(
 export function moved(key, box, store = safe()) { const L = lately(store), e = L.find(x => x.key === key); if (e) { if (box) e.box = box; else delete e.box; keep(L, store); } }
 export function forget(key, store = safe()) { shut(key); return keep(key ? lately(store).filter(x => x.key !== key) : [], store); }
 // What one wants at hand: pinned by the user, renamed, or taken off. Until something is changed there, three maps to begin with.
-//   pin = {key: 'github:owner/repo' or 'folder:name', name}
+//   pin = {key: as above, name}
 const PINS = 'kindfold pins', FIRST = [['KindFoldMap/kindfoldmap', 'KindFoldMap'], ['KindFoldMap/kindfold-example', 'An evening out'], ['KindFoldMap/kindfold-library', 'Standard library']].map(([r, name]) => ({ key: 'github:' + r, name }));
 export function pins(store = safe()) { try { const L = JSON.parse(store.getItem(PINS)); return Array.isArray(L) ? L.filter(real).slice(0, 40).map(p => p.key.startsWith('github:') ? { ...p, key: 'github:' + anew(p.key.slice(7)) } : p) : FIRST; } catch { return FIRST; } }
 const keepPins = (L, store) => { try { store.setItem(PINS, JSON.stringify(L)); } catch { } return L; };

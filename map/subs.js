@@ -1,5 +1,5 @@
 // Another repository inside this one (a git submodule): opened at exactly the commit that the outer one names, and shown as its own map in its box.
-//   Files may have subs: [{path, id: the commit, open?: Files of the inner one, why?: why it could not be opened}] and sub(path) → Promise<Files>
+//   Files may have subs: [{path, id: the commit, repo?: owner/name when it stands in the list of an account (org.js), open?: Files of the inner one, why?: why it could not be opened}] and sub(path) → Promise<Files>
 
 /** .gitmodules → Map(path → address), as git reads it: the last word counts */
 export function modules(text) {
@@ -27,7 +27,7 @@ export function join(files, path, inner) {
   const by = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
   return {
     ...files, list: [...files.list, ...inner.list.map(f => ({ ...f, path: put(f.path) }))].sort(by), left: [...files.left, ...inner.left.map(put)], wrong: [...files.wrong, ...inner.wrong.map(([p, x]) => [put(p), x])],
-    subs: [...files.subs.map(s => s.path === path ? { path, id: s.id, open: inner } : s), ...(inner.subs || []).map(s => ({ ...s, path: put(s.path) }))],
+    subs: [...files.subs.map(s => s.path === path ? { ...s, open: inner, why: undefined } : s), ...(inner.subs || []).map(s => ({ ...s, path: put(s.path) }))],
     text: to('text'), bytes: to('bytes'), sub: to('sub'),
     // the folder changed: the inner one stays open while the outer one still names the same commit
     ...(files.watch && { watch: fn => files.watch(f => { const now = f.subs?.find(s => s.path === path), was = files.subs.find(s => s.path === path); return fn(now && now.id === was.id ? join(f, path, inner) : f); }) })
@@ -41,6 +41,7 @@ export async function openSub(files, path) {
 }
 /** opens the first ones by itself, side by side. Each costs a question to GitHub, so not all of many; the others wait for a tap */
 export async function openSubs(files, { most = 4, say = () => { } } = {}) {
+  if (files.owner) return files;                           // a whole organisation: each one waits for its tap
   const L = (files.subs || []).filter(s => !s.open && !s.why).slice(0, most); if (!L.length) return files;
   say(L.length === 1 ? 'opening the repository inside it …' : `opening ${L.length} repositories inside it …`);
   const got = await Promise.all(L.map(s => files.sub(s.path).then(f => [s.path, f], x => [s.path, null, x.message])));

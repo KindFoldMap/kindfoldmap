@@ -88,6 +88,8 @@ columns = 3                      # at most so many side by side, fewer where it 
 
 **Forms are concepts, too.** `forms/kind.toml`, `link.toml` and `view.toml` say what a form has to say. So the program can check and draw `forms/` like any other folder.
 
+**Many lines.** `line` says how one line looks, `together` how many of them lie. With `"cable"`, which holds when nobody says anything, each is a thin strand, and those that go the same way lie side by side and leave one after the other. The streets between the boxes are laid out wide enough for the lines inside a folder that stand in its files. A folder can say it in the `[draw]` of its `about.toml` for all lines between the things in it, and a kind for every box of its sort; the innermost box around both ends that says it wins, then the form of the link.
+
 A single concept may have a `[draw]` of its own, too: it changes only what it names, for instance `kids = "down"` for this one alone. The first folder can say there which question its picture opens with, `opens = "what-comes-first"` (the name of a view); left out, it opens with the first one in order.
 
 **Found, not written.** Some concepts lie in a text already, such as the functions in pseudocode. A form can say how to find them; then nobody writes them down twice.
@@ -138,6 +140,7 @@ back   = "is asked by"           # how the other end reads it
 to     = ["part", "project"]     # which kinds may stand at the other end; missing = any
 [draw]
 line   = "arrow"                 # arrow, line, dashed, way, none
+together = "cable"               # how several lie: cable (side by side, like a ribbon cable), apart (each by itself)
 colour = "#16161a"
 
 [fields.over]                    # what a single link may say, besides says
