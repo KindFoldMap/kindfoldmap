@@ -27,7 +27,7 @@ export function beside(repo, path) {
   return { repo: moved(`${repo.split('/')[0]}/${name}`), version: '', path: rest.join('/') };
 }
 /** our own libraries lived under another owner before; the old address and the new one are the same library, not two */
-const moved = repo => repo.replace(/^YoraiLeviAIAgentBot(?=\/kindfold-(?:library|example)$)/i, 'KindFoldMap');
+export const moved = repo => repo.replace(/^YoraiLeviAIAgentBot(?=\/kindfold-(?:library|example)$)/i, 'KindFoldMap').replace(/^YoraiLeviAIAgentBot\/kindfold$/i, 'KindFoldMap/kindfoldmap');
 /** a place as one line */
 export const written = p => p.repo ? p.repo + (p.path && '/' + p.path) + (p.version && '@' + p.version) : p.path || '.';
 

@@ -40,7 +40,7 @@ def beside(repo, path):
 
 def moved(repo):
     """our own libraries lived under another owner before; the old address and the new one are the same library, not two"""
-    return re.sub(r'(?i)^YoraiLeviAIAgentBot(?=/kindfold-(?:library|example)$)', 'KindFoldMap', repo)
+    return re.sub(r'(?i)^YoraiLeviAIAgentBot/kindfold$', 'KindFoldMap/kindfoldmap', re.sub(r'(?i)^YoraiLeviAIAgentBot(?=/kindfold-(?:library|example)$)', 'KindFoldMap', repo))
 
 
 def listed(uses, wrong):

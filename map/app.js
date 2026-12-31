@@ -20,7 +20,7 @@ let wanted = '', withFolder = false, world = null, prop = null, stop = null, pan
 const map = new NestingMap($('map'), { onSelect: n => n ? box(n) : close(), onOpen: () => { }, moved: crumbs, covered: () => $('panel').hidden || innerWidth >= 900 ? 0 : $('panel').offsetHeight });
 window.kindfoldmap = { map, open, get world() { return world; }, get proposal() { return prop; } };       // for whoever wants to try something in the browser's console
 
-function say(text, bad) { $('say').textContent = text || ''; $('say').classList.toggle('bad', !!bad); }
+function say(text, bad) { $('say').textContent = straight(text || ''); $('say').classList.toggle('bad', !!bad); }
 const mine = () => prop ? prop.list.filter(s => !s.here) : [];                                 // what was proposed here on the map; the others are changes in the folder that are not committed yet
 async function trying(what) { try { return await what(); } catch (x) { say(x.message || String(x), true); } }
 
@@ -326,7 +326,7 @@ async function proposal() {
   const now = turn, p0 = prop, R = await review(prop); if (now !== turn || p0 !== prop) return;
   $('panel').classList.remove('big'); const W = { edit: 'change', add: 'new', remove: 'take away', move: 'move', note: 'note' }, C = { edit: '#c77700', add: '#0b6b3a', remove: '#b3261e', move: '#6b2fa0', note: '#1f5fbf' }, L = prop.list;
   const gone = prop.lost || []; if (!L.length && !gone.length) { close(); return; }
-  const here = L.filter(p => p.here).length, page = typeof world.files.live === 'string' ? 'https://yoraileviaiagentbot.github.io/kindfold/' : undefined, names = [...new Set(L.filter(p => p.here).map(p => p.to || p.path))];
+  const here = L.filter(p => p.here).length, page = typeof world.files.live === 'string' ? 'https://kindfoldmap.github.io/kindfoldmap/' : undefined, names = [...new Set(L.filter(p => p.here).map(p => p.to || p.path))];
   const out = () => here && !withFolder ? prop.alone() : prop, choice = (yes, t) => el('button', { className: 'to' + (withFolder === yes ? ' on' : ''), textContent: t, on: () => { withFolder = yes; proposal(); } }), hand = L.length > 0 && (!here || withFolder || L.length > here);
   panel(el('h2', { textContent: L.length === 1 ? 'What you changed' : `What you changed: ${L.length}` }), here > 0 && el('p', { textContent: `${here} in the folder, not committed yet${L.length > here ? `; ${L.length - here} here on the map` : ''}` }),
     prop.held?.size > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'not loaded ' }), `This link adds ${prop.held.size === 1 ? 'a library' : 'libraries'}: ${[...prop.held].map(x => visible(String(x))).join(', ')}. What a library draws is a program, and it gets the words of your boxes. `, el('button', { textContent: 'Load it', on: () => done(() => { prop.held = undefined; }) })),

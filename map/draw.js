@@ -31,7 +31,7 @@ export class NestingMap {
   size() {
     const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 3), old = this.W;
     this.W = r.width; this.H = r.height; this.d = d; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d);
-    this.job = this.pic = this.base = null; if (!this.world) return;
+    this.job = this.pic = this.base = this.free = null; if (!this.world) return;                    // free, too: a sheet of the old size would come up in every second picture
     if (!old || this.untouched) { this.lay(); this.whole(false); } else this.draw();
   }
   *each(n = this.world.root) { yield n; for (const k of n.kids) yield* this.each(k); }

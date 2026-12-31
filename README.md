@@ -2,16 +2,16 @@
 
 KindFoldMap opens any repository or folder as one map: boxes inside boxes, from the whole down to a single function, with the lines between them. You zoom in, look around, and propose changes on the map.
 
-**Work in progress.** Everything here can still change. The map: https://yoraileviaiagentbot.github.io/kindfold/
+**Work in progress.** Everything here can still change. The map: https://kindfoldmap.github.io/kindfoldmap/
 
 It works with every repository as it is. It shows more when a folder says what it means: each folder and each file stands for one concept: a big picture, an action, a thought, a task, a part of a program, a function. You write down what it is and what it hangs together with. The program draws it, and the picture can answer questions.
 
 ## The map
 
-Open https://yoraileviaiagentbot.github.io/kindfold/ and write `owner/repository`, or choose a folder of your own computer.
+Open https://kindfoldmap.github.io/kindfoldmap/ and write `owner/repository`, or choose a folder of your own computer.
 
 - **Zoom and drag** with fingers, mouse or keys. It is one big poster, and zooming only brings you closer to it: everything is always there, in the same place, every box as big as what is in it.
-- **Tap a box** to read it and to see its lines. **Lines** shows all of one sort, those that go the same way side by side.
+- **Tap a box** to read it and to see its lines. **Lines** shows all of one sort, those that go the same way side by side, like a ribbon cable. **Tap a line** and it says what it connects.
 - **Change** any box: tap it and use the buttons under its sentence: edit, something new, rename or move, take away, or a note. The change shows on the map, with undo and redo beside it (also Ctrl+Z). A tap on "1 change" shows each one before and after; you hand it on as a link, as a file for `git apply`, or as a suggestion on GitHub. Your files stay as they are, unless it is a folder of your own and you press "Write it into my folder" and then, below the names of the files, once more.
 - Each repository, and each box in it, has an address of its own.
 - **Your own list** opens when you tap the project's name at the top left: what you pinned, under the names you give, and what you opened lately, each with the place it opens. The browser's Back button leads to the project before, and the key `/` to the search.
@@ -20,7 +20,7 @@ Open https://yoraileviaiagentbot.github.io/kindfold/ and write `owner/repository
 
 It runs in your browser. There is no server of ours, and what you open goes nowhere. A public repository comes straight from GitHub, which answers about 60 questions an hour without a login; each opening takes two. When they are used up, the map takes the latest release from jsDelivr, a free public copy of GitHub, and says so.
 
-**You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://yoraileviaiagentbot.github.io/kindfold/#KindFoldMap/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
+**You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://kindfoldmap.github.io/kindfoldmap/#KindFoldMap/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
 
 On the map: tap a box and choose "down", "right" or "as a bag". The map obeys at once, and your choice is a proposal like any other. This works in every repository, also in one that knows nothing of KindFoldMap. It writes that one line and nothing else.
 
@@ -63,7 +63,7 @@ The map needs nothing of this. The program checks a folder against its forms, ru
 It needs Python 3.11 or newer, and nothing else.
 
 ```
-git clone https://github.com/YoraiLeviAIAgentBot/kindfold kindfold && cd kindfold
+git clone https://github.com/KindFoldMap/kindfoldmap && cd kindfoldmap
 python3 -m kindfold draw . out      # then open out/index.html
 python3 -m kindfold check .         # which promises are broken?
 python3 -m kindfold try .           # do the programs do what their idea says?
@@ -101,8 +101,8 @@ Own kinds, links and questions exist elsewhere: LikeC4 has them for software dia
 ## Maps to begin with
 
 - **KindFoldMap itself** is this repository, and the map opens with it: what must stay true, what was weighed, the program, the website, and what is left to do. `read.toml` lies beside `read.py` and says what it is for.
-- [**An evening out**](https://yoraileviaiagentbot.github.io/kindfold/#KindFoldMap/kindfold-example): 24 concepts, from friends who share a bill down to one function in two languages. Begin here. [Its repository](https://github.com/KindFoldMap/kindfold-example)
-- [**Agents in rooms**](https://yoraileviaiagentbot.github.io/kindfold/#YoraiLeviAIAgentBot/agents-in-rooms): how an AI agent can take part in a chat or a call like everybody else. A design only; nothing of it is built or tried. It shows how far a folder carries: ideas, evenings told as stories, parts, contracts, experiments, a plan. [Its repository](https://github.com/YoraiLeviAIAgentBot/agents-in-rooms)
+- [**An evening out**](https://kindfoldmap.github.io/kindfoldmap/#KindFoldMap/kindfold-example): 24 concepts, from friends who share a bill down to one function in two languages. Begin here. [Its repository](https://github.com/KindFoldMap/kindfold-example)
+- [**Our shared world**](https://kindfoldmap.github.io/kindfoldmap/#our-shared-world/our-shared-world): how an AI agent can take part in a chat or a call like everybody else. A design only; nothing of it is built or tried. It shows how far a folder carries: ideas, evenings told as stories, parts, contracts, experiments, a plan. [Its repository](https://github.com/our-shared-world/our-shared-world)
 
 Each lies in a repository of its own. The map opens them like any other.
 
