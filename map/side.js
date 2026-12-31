@@ -19,7 +19,7 @@ export function side(n, world) {
     if (word === 'fields') for (const [k, f] of rows.field) put('f ' + k, f, rest); else if (word === 'links') for (const [k, t] of rows.link) put(k, t, rest); else if (word === 'questions') for (const v of Object.keys(V)) put('q ' + v, question(v), rest);
     else if (word === 'kind') { if (form.says || form.why) put('kind', { part: 'kind', title: plain(n.kind), value: form.says || '', why: form.why || '' }, rest); } else put(word, { part: word }, rest);
   };
-  for (const w of own ? form.side : FIRST) {
+  for (const w of own ? new Set(form.side) : FIRST) {                                                        // each word once: a stranger's list may be long
     if (PARTS.includes(w)) some(w); else if (rows.field.has(w)) put('f ' + w, rows.field.get(w)); else if (L[w]) for (const k of ['> ' + w, '< ' + w]) put(k, rows.link.find(x => x[0] === k)?.[1]); else if (V[w]) put('q ' + w, question(w));
   }
   if (own) for (const w of FIRST) some(w, true); return out;

@@ -11,7 +11,9 @@ import { review } from './review.js';
 import { side } from './side.js';
 
 const $ = id => document.getElementById(id), plain = s => String(s).replace(/[_-]/g, ' ');
-const el = (tag, over = {}, ...kids) => { const { style, on, ...o } = over, e = Object.assign(document.createElement(tag), o); for (const [k, v] of Object.entries(style || {})) e.style.setProperty(k, v); if (on) e.addEventListener('click', on); e.append(...kids.filter(k => k !== null && k !== undefined && k !== false)); return e; };
+// signs that turn the writing round could make a stranger's sentence say something else, so they are written out
+const straight = t => typeof t === 'string' ? t.replace(/[\u202a-\u202e\u2066-\u2069]/g, c => `⟨${c.charCodeAt(0).toString(16).toUpperCase()}⟩`) : t;
+const el = (tag, over = {}, ...kids) => { const { style, on, ...o } = over; for (const k of ['textContent', 'title', 'ariaLabel']) if (k in o) o[k] = straight(o[k]); const e = Object.assign(document.createElement(tag), o); for (const [k, v] of Object.entries(style || {})) e.style.setProperty(k, v); if (on) e.addEventListener('click', on); e.append(...kids.filter(k => k !== null && k !== undefined && k !== false).map(straight)); return e; };
 const colour = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#8a8f9c';
 let wanted = '', withFolder = false, world = null, prop = null, stop = null, pane = '', shown = new Set(), asked = null, turn = 0, held = '', waiting = '';                   // waiting: a link to a proposal for a folder that is not open yet
 
@@ -218,7 +220,7 @@ function told_side(n, text) {
     if (r.part === 'question') return [el('div', { className: 'one', style: { '--l': r.yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: r.title + ' ' }), r.value)];
     if (r.part === 'kind') return [el('p', {}, el('small', { textContent: `${/^[aeiou]/i.test(r.title) ? 'An' : 'A'} ${r.title}: ${r.value}` })), r.why && el('p', {}, el('small', { textContent: r.why }))].filter(Boolean);
     const v = r.value; if (r.show === 'count') return [el('p', {}, el('b', { textContent: r.title + ': ' }), String([].concat(v).length))];
-    if (Array.isArray(v) && v.every(x => x && typeof x === 'object' && !Array.isArray(x))) { const C = [...new Set(v.flatMap(x => Object.keys(x)))]; return [el('h3', { textContent: r.title, title: r.says }), el('div', { className: 'table' }, el('table', {}, el('tr', {}, ...C.map(c => el('th', { textContent: plain(c) }))), ...v.slice(0, 200).map(x => el('tr', {}, ...C.map(c => el('td', { textContent: Array.isArray(x[c]) && x[c].every(y => typeof y !== 'object') ? x[c].join(' · ') : told(x[c] ?? '') }))))))]; }
+    if (Array.isArray(v) && v.every(x => x && typeof x === 'object' && !Array.isArray(x))) { const C = [...new Set(v.flatMap(x => Object.keys(x)))]; return [el('h3', { textContent: r.title, title: r.says }), el('div', { className: 'table' }, el('table', {}, el('tr', {}, ...C.map(c => el('th', { textContent: plain(c) }))), ...v.slice(0, 200).map(x => el('tr', {}, ...C.map(c => el('td', { textContent: Array.isArray(x[c]) && x[c].every(y => typeof y !== 'object') ? x[c].join(' · ') : told(x[c] ?? '') })))))), v.length > 200 && el('p', {}, el('small', { textContent: `… ${v.length} in all` }))].filter(Boolean); }
     return [el('p', { title: r.says }, r.title && el('b', { textContent: r.title + ': ' }), typeof v === 'object' && !(Array.isArray(v) && v.every(x => typeof x !== 'object')) ? el('pre', { textContent: told(v) }) : [].concat(v).join(' · '))];
   };
   S.forEach((r, j) => { const L = one(r); if (j >= i && i >= 0 && L.length && !out.rest && L[0] !== text) { out.rest = true; out.push(el('h3', { className: 'rest', textContent: 'Also in here' })); } out.push(...L); }); return out;
@@ -303,7 +305,7 @@ function editing(n) {
 }
 /** the first words about an ordinary file or folder: what it is called and what it is good for. They go where describing() says, and the file itself stays as it is */
 function describe(n) {
-  const name = el('input', { value: n.name, ariaLabel: 'Name' }), what = el('input', { placeholder: 'in one sentence, what it is good for', ariaLabel: 'What it is good for' }), K = Object.keys(n.scope?.forms?.kinds || world.forms?.kinds || {}).filter(k => k !== 'kind' && k !== 'thing'), is = el('select', { ariaLabel: 'Kind' }, el('option', { value: 'thing', textContent: 'no special kind' }), ...K.map(k => el('option', { value: k, textContent: plain(k) }))), q = v => JSON.stringify(v);
+  const name = el('input', { value: n.name, ariaLabel: 'Name' }), what = el('input', { placeholder: 'in one sentence, what it is good for', ariaLabel: 'What it is good for' }), K = Object.keys(n.scope?.forms?.kinds || world.forms?.kinds || {}).filter(k => !(k in (world.reader?.packed || {}))), is = el('select', { ariaLabel: 'Kind' }, el('option', { value: 'thing', textContent: 'no special kind' }), ...K.map(k => el('option', { value: k, textContent: plain(k) }))), q = v => JSON.stringify(v);
   panel(el('h2', { textContent: `What is ${n.name}?` }), el('h3', { textContent: 'Name' }), name, el('h3', { textContent: 'What it is good for' }), what, K.length > 0 && el('h3', { textContent: 'Kind' }), K.length > 0 && is,
     el('div', { className: 'row' }, el('button', { textContent: 'Show it on the map', on: () => done(async () => { if (!what.value.trim()) { say('One sentence is needed: what is it good for?', true); return false; } await prop.add(from.describing(n), `is = ${q(is.value)}\nname = ${q(name.value.trim() || n.name)}\npromise = ${q(what.value.trim())}\n`); }) }), el('button', { className: 'soft', textContent: 'Never mind', on: () => box(n) })));
   $('panel').classList.add('big'); what.focus();
