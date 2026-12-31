@@ -4,20 +4,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>KindFoldMap: a map of any repository</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="map.css">
+<!-- all modules at once: found one through the other they would cost a phone four ways there and back -->
+<link rel="modulepreload" href="ask.js"><link rel="modulepreload" href="border.js"><link rel="modulepreload" href="built.js"><link rel="modulepreload" href="cables.js"><link rel="modulepreload" href="code.js"><link rel="modulepreload" href="door.js"><link rel="modulepreload" href="draw.js"><link rel="modulepreload" href="files.js"><link rel="modulepreload" href="find.js"><link rel="modulepreload" href="git.js"><link rel="modulepreload" href="home.js"><link rel="modulepreload" href="lately.js"><link rel="modulepreload" href="lay.js"><link rel="modulepreload" href="live.js"><link rel="modulepreload" href="net.js"><link rel="modulepreload" href="org.js"><link rel="modulepreload" href="own.js"><link rel="modulepreload" href="pick.js"><link rel="modulepreload" href="picture.js"><link rel="modulepreload" href="propose.js"><link rel="modulepreload" href="prose.js"><link rel="modulepreload" href="read.js"><link rel="modulepreload" href="review.js"><link rel="modulepreload" href="shapes.js"><link rel="modulepreload" href="sheet.js"><link rel="modulepreload" href="side.js"><link rel="modulepreload" href="strands.js"><link rel="modulepreload" href="subs.js"><link rel="modulepreload" href="toml.js"><link rel="modulepreload" href="tree.js"><link rel="modulepreload" href="uses.js"><link rel="modulepreload" href="versions.js"><link rel="modulepreload" href="ways.js"><link rel="modulepreload" href="write.js">
 <header>
+  <button id="list" class="soft" aria-label="The folders as a list" title="The folders as a list" aria-expanded="false"></button>
   <button id="where" class="soft" aria-expanded="false" title="Open something else"><b id="what">KindFoldMap</b></button>
   <button id="version" class="soft" title="Another branch or commit" hidden><span></span></button>
   <input id="find" placeholder="Find a box" aria-label="Find a box" autocapitalize="off" spellcheck="false">
-  <button id="ask" class="soft" title="Questions this map can answer" hidden>Ask</button>
-  <button id="lines" class="soft" title="Show what hangs together">Lines</button>
+  <div id="looks" role="group" aria-label="What the map shows"></div>
+  <button id="wrong" class="soft" hidden></button>
+  <div id="changes" hidden><button id="back" class="soft" aria-label="Undo">↶</button><button id="forth" class="soft" aria-label="Redo">↷</button><button id="proposal"></button></div>
+  <div id="way"><button id="was" class="soft tool" title="Back to where you were" aria-label="Back to where you were"></button><button id="then" class="soft tool" title="Forth again" aria-label="Forth again"></button><nav id="crumbs" aria-label="Where you are"></nav><div id="zoom"></div><div id="say" role="status">opening … If this stays, the browser is too old for the map: it takes Safari 15.4, Firefox 101 or Chrome 108, or a newer one.</div></div>
 </header>
 <main>
-  <canvas id="map" aria-label="Map: boxes in boxes. Arrow keys move, plus and minus zoom, Escape goes one box up."></canvas>
-  <nav id="crumbs" aria-label="Where you are"></nav>
-  <button id="wrong" class="soft" hidden></button>
-  <div id="say" role="status">opening … If this stays, the browser is too old for the map: it takes Safari 15.4, Firefox 101 or Chrome 108, or a newer one.</div>
-  <div id="zoom"><button data-z="1.6" aria-label="closer">+</button><button data-z="0.625" aria-label="farther">−</button><button data-z="0" aria-label="the whole map">▣</button></div>
-  <div id="changes" hidden><button id="back" class="soft" aria-label="Undo">↶</button><button id="forth" class="soft" aria-label="Redo">↷</button><button id="proposal"></button></div>
+  <aside id="side" hidden></aside>
+  <canvas id="map" aria-label="Map: boxes in boxes. Arrow keys move, plus and minus zoom, Enter goes to the chosen box, Shift and Enter to the one around it, Escape lets go of what is chosen."></canvas>
+  <div id="card" hidden></div>
+  <div id="menu" hidden></div>
   <div id="found" hidden></div>
   <div id="doors" hidden>
     <form id="open"><input id="repo" placeholder="owner/repository, or an owner" aria-label="GitHub repository, or an organisation" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button>Open</button></form>

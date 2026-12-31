@@ -1,6 +1,7 @@
 """The website of this repository: the map as first page, README.md as about.html, and KindFoldMap itself and its forms as one long page each."""
 import hashlib, json, os, re, shutil, tomllib
 from . import border, text
+from .built import VERSION, alike, tags_of
 from .draw import CSS, draw, e, only, q
 from .home import CLOSED, HOME
 from .live import BIGGEST, HUB, MAP, MOST, Here, Live, Trouble, every
@@ -44,14 +45,14 @@ LONG, PICTURE = 400000, ('.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bm
 def the_map(out, folder, name=''):
     """the map in the browser, with this folder beside it, so that the first map asks nobody. Each repository checked out inside, at every depth, lies in a file of its own.
     What goes along is read out of commits and nowhere else: the files, the repositories inside, the list of libraries and what these give. The folder as it lies here is only counted, for whoever calls this; and nothing says where on this computer it lies.
-    Gives (repositories, files, bytes of the first page and of the rest, [what is closed], how much is not committed, [(repository inside, the commit named for it, the one it stands at)])"""
-    at = Here(folder); live = Live(at); here = os.environ.get('GITHUB_REPOSITORY') if name else None; more = os.path.join(out, 'in'); size, count, closed, other = [0, 0], [0, 0], [], []
+    Gives (repositories, files, bytes of the first page and of the rest, [what is closed], how much is not committed, [(repository inside, the commit named for it, the one it stands at)], [(library, how many forms came along, from where)], [(library, why it didn't come along)])"""
+    at = Here(folder); live = Live(at); here = os.environ.get('GITHUB_REPOSITORY') if name else None; more = os.path.join(out, 'in'); size, count, closed, other, came, stayed, stand, wanted = [0, 0], [0, 0], [], [], {}, {}, {}, set()
     def put(b, end=''):
         f = hashlib.sha256(b).hexdigest()[:24] + end; os.makedirs(more, exist_ok=True); size[1] += len(b)
         with open(os.path.join(more, f), 'wb') as o: o.write(b)
         return 'in/' + f
     def one(v, commit, way, wrong=()):
-        a = v.at; files, _, w, ids = v.tree(commit); F, others, left, subs, wrong = {}, {}, set(), [], [*w, *wrong]; count[0] += 1; count[1] += len(files); pre = way + '/' * bool(way)
+        a = v.at; stand[way] = a, commit; files, _, w, ids = v.tree(commit); F, others, left, subs, wrong = {}, {}, set(), [], [*w, *wrong]; count[0] += 1; count[1] += len(files); pre = way + '/' * bool(way)
         for p, (oid, n, _) in files.items():
             L = p.split('/'); shut = next((i for i, x in enumerate(L) if x in CLOSED), None)
             if shut is not None: left.add('/'.join(L[:shut + 1])); continue
@@ -59,7 +60,7 @@ def the_map(out, folder, name=''):
             b = live.texts.get(oid)
             try: t = b.decode('utf8')
             except UnicodeDecodeError: t = None
-            if t is not None and len(b) <= LONG: F[p] = t
+            if t is not None and len(b) <= LONG: F[p] = t; wanted.update(x for m in re.finditer(r'''built_for\s*=\s*(?:"([^"\n]+)"|'([^'\n]+)')''', t if p.endswith('.toml') else '') for x in m.groups() if x)
             else: others[p] = [len(b), put(b)] if t is not None or p.lower().endswith(PICTURE) else [len(b)]
         for p, oid in sorted(ids.items()):
             if any(x in CLOSED for x in p.split('/')): continue
@@ -75,8 +76,8 @@ def the_map(out, folder, name=''):
             subs.append({'path': p, 'id': oid, 'file': put(b, '.json'), 'many': len(o['files']) + len(o['others']), 'size': len(b)})
         url = address(a); origin = border.repo_at(url) if border.HUB.fullmatch(url) else ''      # another address can be a folder of this computer, with somebody's name in it
         title = a.name if way else name or origin.split('/')[-1] or a.name; called = lambda p: written(beside(here, p[2]) if here and p[2].startswith('../') else p)
-        return {'name': title, 'at': f'github:{here}@{commit}' if here and not way else 'folder:' + ('kindfold' if name and not way else title), 'origin': origin, 'files': F, 'others': others, 'left': sorted(left), 'wrong': wrong, 'cut': len(files) >= MOST, 'subs': subs,
-                'libraries': {called(p): {'uses': uses, 'forms': forms} for p, (uses, forms) in libraries(v, files).items() if p[0] or p[2].startswith('../')}}      # the others lie in this repository
+        return {'name': title, 'at': f'github:{here}@{commit}' if here and not way else 'folder:' + ('kindfold' if name and not way else title), 'origin': origin, 'commit': commit, 'files': F, 'others': others, 'left': sorted(left), 'wrong': wrong, 'cut': len(files) >= MOST, 'subs': subs,
+                'libraries': {called(p): {'uses': uses, 'forms': forms} for p, (uses, forms) in libraries(v, files, came, stayed).items() if p[0] or p[2].startswith('../')}}      # the others lie in this repository
     try:
         if not at.gitdir: raise Trouble(f'{folder} is no repository of git: a page to hand over holds what is committed, and nothing else')
         if at.start: raise Trouble(f'{folder} is a folder inside the repository {at.top}, and a page to hand over holds a whole repository: name that one, or make this folder a repository of its own')
@@ -87,9 +88,12 @@ def the_map(out, folder, name=''):
             if re.fullmatch(r'[0-9a-f]{24}(\.json)?', f): os.remove(os.path.join(more, f))
         for f in os.listdir(MAP):
             if f.endswith(('.html', '.css', '.js')) or f == 'forms.json': shutil.copyfile(os.path.join(MAP, f), os.path.join(out, f)); size[0] += os.path.getsize(os.path.join(out, f))
-        b = json.dumps(one(live, commit, ''), ensure_ascii=False, default=str).encode(); size[0] += len(b)
+        o = one(live, commit, '')
+        if wanted:                                         # a tag that nobody asks for is nobody's business: it may be of this computer alone
+            o['tags'] = {way: T for way, (a, c) in stand.items() if (T := {n: x for n, x in tags_of(lambda *w: a.git(*w).decode('utf8', 'replace')).items() if x == c and VERSION.fullmatch(n) or any(alike(n, y) for y in wanted)})}
+        b = json.dumps(o, ensure_ascii=False, default=str).encode(); size[0] += len(b)
         with open(os.path.join(out, 'own.json'), 'wb') as f: f.write(b)
-        return (*count, size, closed, sum(len(x['changed']) for _, x in every(live.fresh())), other)
+        return (*count, size, closed, sum(len(x['changed']) for _, x in every(live.fresh())), other, sorted((n, k, at) for (n, at), k in came.items()), sorted(stayed.items()))
     finally: live.texts.close(); at.close()
 
 
@@ -99,9 +103,10 @@ def address(at): return at.git('config', '--get', 'remote.origin.url', may=(0, 1
 def head(at): return at.git('rev-parse', '--verify', '--quiet', 'HEAD^{commit}', may=(0, 1)).decode().strip()
 
 
-def libraries(v, files):
-    """{place: (its list, its forms)} of all libraries that the committed list of a repository names, and those that these name in turn. One that lies on this computer is read out of its last commit, too"""
-    top, own, seen, tried, closing = v.at.top, border.origin(v.at.top), {}, {}, []
+def libraries(v, files, came, stayed):
+    """{place: (its list, its forms)} of all libraries that the committed list of a repository names, and those that these name in turn. One that lies on this computer is read out of its last commit, too.
+    came, stayed: what is to be told to whoever hands the page over: {(library, from where): how many forms}, {library: why not}"""
+    top, own, seen, tried, closing, origins = v.at.top, border.origin(v.at.top), {}, {}, [], {}
     def text(texts, F, path):
         def read(f):
             x = F.get(f'{path}/{f}' if path else f)
@@ -110,14 +115,17 @@ def libraries(v, files):
         return read
     def reader(place):
         repo, _, path = place
-        if repo: return raw(place, top, True, tried)
+        if repo: origins[place] = f'the repository {repo} on GitHub'; return raw(place, top, True, tried)
         if not path.startswith('../'): return text(v.texts, files, path)
         at = found(top, path)
         if at:
             u = Live(Here(at)); is_, want = border.origin(u.at.top), own and beside(own, path)[0]
-            if u.at.gitdir and (c := head(u.at)) and not (is_ and want and not border.same(is_, want)): closing.append(u.texts); return text(u.texts, u.tree(c)[0], u.at.start)      # another repository that only has the same name isn't handed over
-        if not border.HUB.fullmatch(address(v.at)): raise LookupError(f'no commit holds {path}')
-        return raw(beside(own, path), top, True, tried)
+            c = head(u.at) if u.at.gitdir else ''
+            why = 'nothing of it is committed' if not c else f'{at} has no remote, so nothing says that it is the library meant' if address(v.at) and not address(u.at) else f'{at} is another repository, {is_ or "not on GitHub"}' if want and not border.same(is_, want) else ''
+            if not why: closing.append(u.texts); origins[place] = f'{at}, commit {c[:7]}'; return text(u.texts, u.tree(c)[0], u.at.start)
+        else: why = 'it lies neither beside the folder nor in it'
+        if not border.HUB.fullmatch(address(v.at)): raise LookupError(why)
+        origins[place] = f'the repository {beside(own, path)[0]} on GitHub'; return raw(beside(own, path), top, True, tried)
     def uses_of(f):
         try: d = tomllib.loads(text(v.texts, files, '')(f).decode()).get('uses')
         except (LookupError, UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError): return {}
@@ -131,7 +139,8 @@ def libraries(v, files):
                     to = step(at, name)
                     if to in seen or deep >= DEEP or len(seen) >= MANY: continue
                     seen[to] = given(reader(to))
-                except (LookupError, ValueError, Trouble): continue      # it doesn't come along; the page says so when it misses it
+                except (LookupError, ValueError, Trouble) as x: stayed[name] = str(x.args[0] if x.args else x); continue      # it doesn't come along; the page says so when it misses it
+                if to in origins: came[written(to), origins[to]] = len(seen[to][1])
                 if seen[to][0]: todo.append((to, seen[to][0], deep + 1))
         return seen
     finally:

@@ -1,0 +1,19 @@
+// node tests/room.mjs → how much room each box gets, and where: nothing becomes a speck, and little stays empty. For tests/test_map.py
+import assert from 'node:assert/strict'; import fs from 'fs'; import { NestingMap } from '../map/draw.js'; import { read } from '../map/read.js'; import { thick } from '../map/cables.js'; import { Strands } from '../map/strands.js';
+const forms = JSON.parse(fs.readFileSync('map/forms.json', 'utf8')), map = async (L, W = 1366, H = 750) => {
+  const T = new Map(L), w = await read({ name: 'x', at: 'folder:x', list: L.map(([path, t]) => ({ path, size: t.length })), subs: [], left: [], wrong: [], text: async p => T.get(p) }, { forms });
+  const m = Object.assign(Object.create(NestingMap.prototype), { world: w, W, H, d: 1, wide: new Map(), ruler: { measureText: s => ({ width: s.length * 11 }) } }); m.strands = new Strands(m); m.lay(); return Object.assign(m, { at: p => w.nodes.find(n => n.path === p) }); };
+const about = (more = '') => `is = "thing"\npromise = "one of them"\n${more}`, area = n => n.bw * n.bh, inside = (k, u) => k.X >= u.X && k.Y >= u.Y && k.X + k.bw <= u.X + u.bw + .01 && k.Y + k.bh <= u.Y + u.bh + .01, apart = (a, b) => a.X + a.bw <= b.X + .01 || b.X + b.bw <= a.X + .01 || a.Y + a.bh <= b.Y + .01 || b.Y + b.bh <= a.Y + .01;
+const sound = m => { for (const n of m.world.nodes) for (const [i, k] of n.kids.entries()) { assert(inside(k, n), `${k.path} sticks out`); for (const o of n.kids.slice(i + 1)) assert(apart(k, o), `${k.path} lies on ${o.path}`); } };
+{ // very different neighbours: the small one is larger than its text alone would make it, and the larger stay larger
+  const m = await map([['about.toml', about()], ...[['big', 60000], ['mid', 9000], ['small', 300]].flatMap(([n, k]) => [[`${n}/about.toml`, about()], [`${n}/text.md`, 'word '.repeat(k / 5)]])]), [a, b, c] = ['big', 'mid', 'small'].map(m.at); sound(m); assert(area(a) > area(b) && area(b) > area(c), 'the order of sizes stays'); assert(c.z > b.z && b.z > a.z && c.z <= a.z * 3.001); }
+{ // streets grow for a cable as thick as it is drawn, not for each line at full width
+  assert.equal(thick(5), 5); assert.equal(Math.round(thick(56)), 14); assert(thick(400) < 30);
+  const L = [['about.toml', about()], ['forms/asks.toml', 'is = "link"\nsays = "asks"\n']]; for (const n of 'abcd') { L.push([`${n}/about.toml`, about()]); for (let i = 0; i < 30; i++) L.push([`${n}/${n}${i}.toml`, about(n === 'a' ? `asks = ["d${i}", "c${i}", "b${i}"]\n` : '') + `more = "${'word '.repeat(30)}"\n`]); }
+  const m = await map(L), plain = await map(L.map(([p, t]) => [p, t.replace(/asks = .*\n/, '')])), root = x => x.world.root; sound(m); assert(root(m).w * root(m).h < root(plain).w * root(plain).h * 1.25, 'the streets take the room of the boxes'); }
+// a long row is folded like the lines of a text, in the same order; a short one stays as it is
+for (const way of ['down', 'right']) for (const [many, fold] of [[3], [14], [14, false], [14, true]]) {
+  const m = await map([['about.toml', about()], ['row/about.toml', about(`[draw]\nkids = "${way}"\n${fold === undefined ? '' : `fold = ${fold}\n`}`)], ...Array.from({ length: many }, (_, i) => [`row/s${String(i).padStart(2, '0')}.toml`, about(`order = ${i}\n`).replace('order', 'order')])]), r = m.at('row'), K = r.kids, lines = new Set(K.map(k => k.fold || 0)).size; sound(m);
+  assert.equal(lines > 1, many === 14 && fold !== false, `${way} ${many} ${fold}`); assert.deepEqual(m.world.wrong, []); const long = way === 'down' ? r.bh / r.bw : r.bw / r.bh; if (many === 14 && fold !== false) assert(long < 4, `still a thread: ${long}`);
+  for (let i = 1; i < K.length; i++) { const [a, b] = [K[i - 1], K[i]], [along, across] = way === 'down' ? ['Y', 'X'] : ['X', 'Y']; assert(b.fold === a.fold ? b[along] > a[along] : b.fold === a.fold + 1 && b[across] > a[across], 'the order stays'); } }
+console.log('ok');

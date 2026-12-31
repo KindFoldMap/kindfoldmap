@@ -1,0 +1,10 @@
+is = "idea"
+name = "Nothing happens by itself"
+promise = "nothing on the map moves, appears or vanishes unless somebody did it, and every step can be taken back"
+order = 7.5
+examples = [
+  { given = "a tap opens a panel beside the map", get = "no box moves, unless it would lie under the panel" },
+  { given = "Escape, while a line is held", get = "the line is let go, and the map stays where it is" },
+  { given = "a repository is closed, and the page is opened again", get = "it is still closed" },
+  { given = "a remark is taken back", get = "the map is as it was before" },
+]

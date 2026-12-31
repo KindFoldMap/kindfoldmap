@@ -1,6 +1,6 @@
 """Says every broken promise: what a form asks for and a concept does not keep, with the file and the field."""
 import difflib, os, re
-from . import border, home
+from . import built, home
 from .home import HOME, plain_file
 from .read import listed, load, toml
 from .uses import NAME, near
@@ -9,7 +9,7 @@ SHOWS = ('text', 'list', 'count', 'pairs', 'files', 'table', 'bars', 'code', 'hi
 TOGETHER = ('cable', 'apart')              # how several lines lie: side by side as one cable, or each by itself
 AS, LINES, KIDS, FACES = ('box', 'row', 'steps', 'chip', 'hidden'), ('arrow', 'line', 'dashed', 'way', 'none'), ('down', 'right', 'bag', 'list', 'flow', 'grid'), ('idea', 'design', 'code')
 FORMS = ('kind', 'link', 'view', 'shape', 'technology')
-EVERYWHERE = {'is', 'name', 'order', 'draw'}            # what every concept may say
+EVERYWHERE = {'is', 'name', 'version', 'order', 'draw'}            # what every concept may say
 EMPTY = (None, '', [], {})
 REMARK = 'remark'                                       # worth a look, but no broken promise
 HOLES = {'name', 'kind', 'fields', 'links', 'text', 'inside'}
@@ -123,9 +123,14 @@ def concepts(w):
         for n, l in w.links.items():
             for x in listed(c.data.get(n)):
                 for y in x if isinstance(x, dict) else ():
-                    if y not in ('to', 'says', *l.get('fields', {}), *w.links): yield f, f'{n}.{y}', f'the form {n} knows no such field{near(y, [*l.get("fields", {}), *w.links])}', REMARK
+                    if y == 'built_for' and not (isinstance(x[y], str) and x[y].strip()): yield f, f'{n}.{y}', 'has to be text, in quotes: a version, a tag or a commit, such as "1.2"'
+                    if y not in ('to', 'says', 'built_for', *l.get('fields', {}), *w.links): yield f, f'{n}.{y}', f'the form {n} knows no such field{near(y, [*l.get("fields", {}), *w.links])}', REMARK
         for n, l, x, z, _ in w.ends(c):
             if z is not None and z.repo is not None: continue                             # see across()
+            p = w.page(x, c)
+            if p:
+                if p[2]: yield f, n, f'"{x}" {p[2]}'
+                continue
             if z is None and '//' in x and not w.outside(x): yield f, n, f'"{x}" is no name: write owner/repository//name, or ../repository//name, without a version'; continue
             if z is None: yield f, n, f'"{x}" stands more than once; write parent/{x}' if several(w, x, c) else f'nothing is called "{x}"{near(x, w.by)}'
             elif not w.is_a(z.kind, l.get('to')): yield f, n, f'"{x}" is {a(z.kind)}; {n} may point only at {", ".join(l["to"])}'
@@ -133,26 +138,18 @@ def concepts(w):
 
 def across(w):
     """the links that leave the repository, in here and in each repository inside: tested where the other one is on this computer, in here or beside it"""
-    seen = {}                                               # where a repository lies → (which one it is, as it is read by itself)
-    def inside(w, at):
-        for c in w.all():
-            if c.dir and os.path.realpath(c.dir) not in seen:
-                try: o = load(c.dir, w.fetch)
-                except OSError: continue
-                seen[os.path.realpath(c.dir)] = c.repo, o, f'{at}{c.path}/'; inside(o, f'{at}{c.path}/')
-    seen[os.path.realpath(w.folder)] = w.repo if w.modules or any(c.repo is not None for c in w.all()) else '', w, ''; inside(w, '')
-    def lies(repo):
-        for r, o, _ in seen.values():
-            if border.same(r, repo): return o
-        q = os.path.join(os.path.dirname(w.top), repo.split('/')[1])
-        if home.plain_folder(q) and os.path.lexists(os.path.join(q, '.git')) and border.same(border.origin(q), repo): o = load(q, w.fetch); seen[os.path.realpath(q)] = repo, o, None; return o
+    others = built.Others(w); lies = others.lies
     away = {}
-    for own, o, at in list(seen.values()):
+    for own, o, at in list(others.seen.values()):
         for c in o.all():
             if c.repo is not None: continue
-            for n, _, x, z, _ in o.ends(c):
+            for n, _, x, z, s in o.ends(c):
+                f = at + file_of(c); want = s.get('built_for')
+                if z is not None and isinstance(want, str) and want.strip():
+                    r = others.built(o, c, x, z, want)
+                    if not r[1]: yield f, n, f'"{x}": {built.told(want, r)}', REMARK
                 if z is None or z.repo is None: continue
-                repo, name = o.outside(x); there = lies(repo); f = at + file_of(c)
+                repo, name = o.outside(x); there = lies(repo)
                 if there is None: away.setdefault(repo, (f, n, x)); continue
                 if not name: continue
                 *up, key = name.split('/'); L = [k for k in there.by.get(key, []) if there._under(k, up)]

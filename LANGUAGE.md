@@ -27,9 +27,17 @@ talks_to = ["notice-who-is-speaking"]     # a link: the folder or file name of a
   ```toml
   talks_to = [{ to = "../room//door", says = "somebody wants to come in" }]
   ```
-  In a map that holds both, each as a git submodule, the line runs to the box itself. Opened alone, a project shows the other one at its edge as a dashed box. No version stands in the link: the outer repository says which commit is meant. `kindfold check` follows such a link into every repository that lies inside this one or beside it.
+  In a map that holds both, each as a git submodule, the line runs to the box itself. Opened alone, a project shows the other one at its edge as a dashed box. Which commit is meant is never part of the name: the outer repository says it. `kindfold check` follows such a link into every repository that lies inside this one or beside it.
+- **A link can say which version of the other end this side was built for:** `built_for`, on every link, in one repository or across two.
+  ```toml
+  makes_real = { to = "../contract//terms", built_for = "1.2" }
+  ```
+  It is text, in quotes: a version, a tag or a commit (7 signs of it or more). The other end says what it is now with `version = "1.4"` in its own `about.toml` or `NAME.toml`; without one, the nearest box around it in its repository that gives a version speaks for it. If none does, the tags of its repository are compared with the commit it stands at. A commit is always compared with that commit. `v1.2` and `1.2` are the same; which of two versions is newer is never worked out.
+  If they differ, the line carries a "!" and it and its box say "built for 1.2, now 1.4". Where the newer version stands in another box than the one the link names, that box is named too, "now 1.4 (in The contract)"; a tap on the sign at the box leads there. What can't be found out carries a "?" and says "not known", with the reason; nothing is guessed. `kindfold check` lists both as remarks: they are worth a look, but no broken promise.
+- **A link can name a page on the web:** `"https://example.org/spec"` in place of a name, also as `{ to = "https://example.org/spec", says = "the rules it follows" }`. It is no box and has no line: it stands as a small sign, "↗ example.org", at the lower edge of the box that names it, and opens in a new tab after a tap. The map never fetches it, so nobody checks whether the page is there. Only a plain `https://` address is taken, without a name or password before the host; `http:`, `javascript:`, `data:` and every other scheme are a broken promise. `built_for` says nothing about a page on the web.
 - **The body in a technology** is any other file: `add.py` beside `add.toml` belongs to `add`; every other file belongs to the folder it lies in. It is shown as code, word by word.
 - **Long text** stands in `.md` files in the same folder. README.md comes first.
+- `version` says which version a concept is, as text. It holds for everything inside that gives none of its own.
 - `order` sorts brothers; without it, by name.
 
 ## Words that nobody sees
@@ -95,7 +103,7 @@ columns = 3                      # at most so many side by side, fewer where it 
 
 **Many lines.** `line` says how one line looks, `together` how many of them lie. With `"cable"`, which holds when nobody says anything, each is a thin strand, and those that go the same way lie side by side and leave one after the other. The streets between the boxes are laid out wide enough for the lines inside a folder that stand in its files. A folder can say it in the `[draw]` of its `about.toml` for all lines between the things in it, and a kind for every box of its sort; the innermost box around both ends that says it wins, then the form of the link.
 
-A single concept may have a `[draw]` of its own, too: it changes only what it names, for instance `kids = "down"` for this one alone. The first folder can say there which question its picture opens with, `opens = "what-comes-first"` (the name of a view); left out, it opens with the first one in order.
+A single concept may have a `[draw]` of its own, too: it changes only what it names, for instance `kids = "down"` for this one alone. On the map a long row or column goes on in the next line, like a text, and an arrow leads there; `fold = false` beside `kids` keeps it in one. The first folder can say there which question its picture opens with, `opens = "what-comes-first"` (the name of a view); left out, it opens with the first one in order.
 
 **Found, not written.** Some concepts lie in a text already, such as the functions in pseudocode. A form can say how to find them; then nobody writes them down twice.
 
@@ -213,4 +221,4 @@ It needs Python 3.11 or newer, and nothing else. A form in FOLDER wins over a li
 
 - `world.root`: the first concept. Each concept: `path` (relative), `key` (folder or file name), `kind`, `name`, `library` (which one its kind comes from, or ""), `data` (all fields as written; links under the names they have here), `text` (list of (file name, text)), `files` (the same for its body in a technology), `kids`, `up`, `file` (where its words lie, or ""), `of` (the file that hidden words speak about, or "").
 - `world.kinds`, `world.links`, `world.views`: the forms by name, `like` already worked in.
-- `world.find(name, from_concept)`: the concept a link means, or None; `world.ends(concept)`: its links as (link, form, name as written, concept or None, what it says); `world.is_a(kind, [kinds])`; `world.wrong`: what can't be read; `world.remarks`: what is worth a look; `world.all()`: every concept.
+- `world.find(name, from_concept)`: the concept a link means, or None; `world.ends(concept)`: its links as (link, form, name as written, concept or None, what it says); `world.page(name, concept)`: a link to the web, as (address, host, why it is refused), or None; `world.is_a(kind, [kinds])`; `world.wrong`: what can't be read; `world.remarks`: what is worth a look; `world.all()`: every concept.

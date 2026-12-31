@@ -147,7 +147,9 @@ class Commands(unittest.TestCase):
         for a in (('check', '/not-here'), ('draw', '/not-here', '/out')):
             code, says = self.run_(*a); self.assertEqual(code, 2); self.assertIn('/not-here', says)
 
-    def test_help(self): self.assertEqual(self.run_()[0], 2)
+    def test_help(self):
+        self.assertEqual(self.run_()[0], 2)
+        for w in (('site', '--help'), ('site', '-x'), ('draw', '.', '--help'), ('new', '-h')): self.assertEqual(self.run_(*w)[0], 2); self.assertFalse(os.path.exists(w[-1]))
 
 
 if __name__ == '__main__': unittest.main()

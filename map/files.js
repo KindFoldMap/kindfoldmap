@@ -69,7 +69,9 @@ export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}
   }
   if (t.truncated) { wrong.push(['', 'GitHub gave only a part of the list: the repository is too big for one answer']); say('only a part of the files: the repository is too big for one answer'); }
   return {
-    name: repo, at: `github:${O}@${id}`, start: start || '', list: tidy(list), left: [...left], wrong, cut: !!t.truncated,
+    name: repo, at: `github:${O}@${id}`, start: start || '', list: tidy(list), left: [...left], wrong, cut: !!t.truncated, stands: id,
+    // one question, and only when a link says which version it was built for
+    async tags() { const T = await (await ask(`${api}/tags?per_page=100`)).json(); if (T.length === 100) throw new Error('it has more tags than GitHub names at once'); return Object.fromEntries(T.map(t => [t.name, t.commit.sha])); },
     text: once(async path => exact(await bytes(path))), bytes, subs,
     async sub(path) {
       const s = subs.find(s => s.path === path), url = s && ids.has('.gitmodules') && modules(exact(await bytes('.gitmodules'))).get(path); if (!url) throw new Error('is another repository, and .gitmodules does not say where it lies');

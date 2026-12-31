@@ -38,7 +38,7 @@ export async function fromLive(word, { say = () => { } } = {}) {
     if (w.cut) wrong.push(['', `only the first ${list.length} files are shown`]);
     const bytes = async q => (await ask('text', { ...q, ...at })).arrayBuffer(), text = async q => exact(await bytes(q));
     return {
-      name: w.name, at: w.at, origin: w.origin, start: w.start, list, left: [...left], wrong, cut: w.cut, live: word, commit: state(w), rev: w.rev, changed: tidy(changed), bytes: path => bytes({ path, side: 'committed', commit: w.commit }),
+      name: w.name, at: w.at, origin: w.origin, start: w.start, list, left: [...left], wrong, cut: w.cut, live: word, commit: state(w), stands: w.commit, tags: async () => (await ask('tags', at || {})).json(), rev: w.rev, changed: tidy(changed), bytes: path => bytes({ path, side: 'committed', commit: w.commit }),
       text(path) { const id = ids.get(path), get = () => text({ path, side: 'committed', commit: w.commit }); if (!id) return get(); if (!kept.has(id)) { const t = get(); kept.set(id, t); t.catch(() => kept.delete(id)); } return kept.get(id); }, now: path => text({ path, side: 'now', rev: w.rev }),
       near: true, subs: subs.map(s => ({ path: s.path, id: s.id, ...(s.why ? { why: s.why } : { many: s.world.list.length, size: s.world.list.reduce((n, f) => n + f.size, 0) }) })),
       async sub(path) { const s = subs.find(s => s.path === path && s.world); if (!s) throw new Error('is not there'); return lines(one(s.world, (way ? way + '/' : '') + path)); },

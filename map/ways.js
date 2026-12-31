@@ -86,16 +86,18 @@ export class Streets {
     }
     if (best) return best; const p = [a[2], (a[1] + a[3]) / 2], q = b ? [b[0], (b[1] + b[3]) / 2] : [gate[0], gate[1]], m = (p[0] + q[0]) / 2; return corners(gate?.[2] ? [p, [q[0], p[1]], q] : [p, [m, p[1]], [m, q[1]], q]);
   }
+  /** is the way between two neighbours looked for from b to a? */
+  turned(A, B) { const wa = this.weight(A), wb = this.weight(B); return wa > wb || wa === wb && (A.X - B.X || A.Y - B.Y) > 0; }
   /** from box a to box b, as corners on the poster; null when one holds the other. rooms: for each stretch, the boxes it runs in */
   way(a, b) {
     const U = [a], V = [b], top = L => L[L.length - 1]; while (top(U).deep > top(V).deep) U.push(top(U).up); while (top(V).deep > top(U).deep) V.push(top(V).up);
     while (top(U) !== top(V)) { U.push(top(U).up); V.push(top(V).up); } if (U.length < 2 || V.length < 2) return null;
-    const room = top(U), A = U[U.length - 2], B = V[V.length - 2], wa = this.weight(A), wb = this.weight(B), turned = wa > wb || wa === wb && (A.X - B.X || A.Y - B.Y) > 0, [S, G, sn, gn] = turned ? [B, A, B !== b, A !== a] : [A, B, A !== a, B !== b];
+    const room = top(U), A = U[U.length - 2], B = V[V.length - 2], turned = this.turned(A, B), [S, G, sn, gn] = turned ? [B, A, B !== b, A !== a] : [A, B, A !== a, B !== b];
     let P = this.tree(room, G, null, gn)?.from(rect(S), sn) || this.near(room, rect(S), rect(G), null, sn, gn); if (turned) P = [...P].reverse();
     const parts = [[room, P]], side = (n, [x, y]) => Math.abs(x - n.X) < 1e-6 || Math.abs(x - n.X - n.bw) < 1e-6 ? 0 : 1;
     const down = (L, p, add) => { for (let i = L.length - 2; i > 0; i--) { const gate = [...p, side(L[i], p)], Q = this.tree(L[i], null, gate)?.from(rect(L[i - 1]), i > 1) || this.near(L[i], rect(L[i - 1]), null, gate, i > 1); add(L[i], Q); p = Q[0]; } };
     down(U, P[0], (n, Q) => parts.unshift([n, Q])); down(V, P[P.length - 1], (n, Q) => parts.push([n, [...Q].reverse()]));
-    const out = corners(parts.flatMap(x => x[1])); out.rooms = out.slice(1).map(() => []);
+    const out = corners(parts.flatMap(x => x[1])); out.turned = turned; out.rooms = out.slice(1).map(() => []);
     for (const [n, Q] of parts) for (let i = 1; i < Q.length; i++) { const [x, y] = [(Q[i][0] + Q[i - 1][0]) / 2, (Q[i][1] + Q[i - 1][1]) / 2]; for (let k = 1; k < out.length; k++) { const p = out[k - 1], q = out[k]; if (x >= Math.min(p[0], q[0]) - 1e-6 && x <= Math.max(p[0], q[0]) + 1e-6 && y >= Math.min(p[1], q[1]) - 1e-6 && y <= Math.max(p[1], q[1]) + 1e-6 && Math.abs(Q[i][0] - Q[i - 1][0]) < 1e-6 === Math.abs(p[0] - q[0]) < 1e-6) { if (!out.rooms[k - 1].includes(n)) out.rooms[k - 1].push(n); break; } } }
     return out;
   }

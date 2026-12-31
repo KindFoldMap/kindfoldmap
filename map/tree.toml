@@ -1,0 +1,5 @@
+is = "part"
+name = "The list of folders"
+promise = "the same boxes as a list beside the map: one opens a level without moving the map, sees what lies beside a box, and goes there"
+makes_real = ["nothing-happens-by-itself"]
+order = 14.5

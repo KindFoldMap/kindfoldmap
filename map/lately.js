@@ -8,7 +8,7 @@ export function lately(store = safe()) { try { const L = JSON.parse(store.getIte
 const keep = (L, store) => { try { store.setItem(PLACE, JSON.stringify(L)); } catch { } return L; };             // a browser that keeps nothing still opens everything
 export function opened(e, store = safe()) { return keep([{ ...e, when: Date.now() }, ...lately(store).filter(x => x.key !== e.key)].slice(0, MOST), store); }
 export function moved(key, box, store = safe()) { const L = lately(store), e = L.find(x => x.key === key); if (e) { if (box) e.box = box; else delete e.box; keep(L, store); } }
-export function forget(key, store = safe()) { shut(key); return keep(key ? lately(store).filter(x => x.key !== key) : [], store); }
+export function forget(key, store = safe()) { shut(key); if (key) keep_shut(key, [], store); else try { store.removeItem(OPEN); store.removeItem(SHUT); } catch { } return keep(key ? lately(store).filter(x => x.key !== key) : [], store); }
 // What one wants at hand: pinned by the user, renamed, or taken off. Until something is changed there, three maps to begin with.
 //   pin = {key: as above, name, at?: the branch, tag or commit it stays on; without it, always the latest}
 const PINS = 'kindfold pins', FIRST = [['KindFoldMap/kindfoldmap', 'KindFoldMap'], ['KindFoldMap/kindfold-example', 'An evening out'], ['KindFoldMap/kindfold-library', 'Standard library']].map(([r, name]) => ({ key: 'github:' + r, name }));
@@ -29,3 +29,13 @@ const ask = async (mode, go) => { const d = await db(); try { return await new P
 export const keepFolder = (key, handle) => ask('readwrite', s => s.put(handle, key)).then(() => true, () => false);
 export const folder = key => ask('readonly', s => s.get(key)).catch(() => null);
 const shut = key => { if (typeof indexedDB !== 'undefined') ask('readwrite', s => key ? s.delete(key) : s.clear()).catch(() => { }); };
+
+// ---- which repositories of an organisation were open the last time
+const OPEN = 'kindfold open', SHUT = 'kindfold shut';
+const opens = (store, at = OPEN) => { try { const o = JSON.parse(store.getItem(at)); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
+/** their names, or null when nobody opened or closed one here yet */
+export function were_open(owner, store = safe()) { const L = opens(store)[owner.toLowerCase()]; return Array.isArray(L) ? L.filter(x => typeof x === 'string').slice(0, 100) : null; }
+export function keep_open(owner, names, store = safe()) { try { const o = opens(store); delete o[owner.toLowerCase()]; store.setItem(OPEN, JSON.stringify(Object.fromEntries([...Object.entries(o).slice(-19), [owner.toLowerCase(), names.slice(0, 100)]]))); } catch { } }
+// ---- which repositories inside another one were closed here: every other one opens by itself, as far as it goes
+export function was_shut(key, store = safe()) { const L = opens(store, SHUT)[key]; return Array.isArray(L) ? L.filter(x => typeof x === 'string').slice(0, 100) : []; }
+export function keep_shut(key, paths, store = safe()) { try { const o = opens(store, SHUT), none = !(key in o) && !paths.length; if (none) return; delete o[key]; store.setItem(SHUT, JSON.stringify(Object.fromEntries([...Object.entries(o).slice(-19), ...(paths.length ? [[key, paths.slice(0, 100)]] : [])]))); } catch { } }

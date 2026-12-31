@@ -22,7 +22,7 @@ export function repoOf(url, outer) {
   m = m?.replace(/\/+$/, '').replace(/\.git$/, ''); return m && /^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/.test(m) ? m : null;
 }
 
-/** Files with the inner repository in its place. Its changes that are not committed are its own (theirs()), and nothing is proposed on it from here (propose.js) */
+/** Files with the inner repository in its place. Its changes that are not committed are its own (theirs()), and what is proposed in it goes into a proposal of its own (propose.js) */
 export function join(files, path, inner) {
   const pre = path + '/', put = p => p ? pre + p : path, mine = p => p.startsWith(pre), to = name => files[name] && (p => mine(p) ? inner[name] ? inner[name](p.slice(pre.length)) : Promise.reject(new Error('is not there')) : files[name](p));
   const by = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
@@ -39,25 +39,44 @@ export function join(files, path, inner) {
 export async function openSub(files, path) {
   const s = files.subs?.find(s => s.path === path); if (files.near && (!s || s.open || s.why)) return files;
   try { return join(files, path, await files.sub(path)); }
-  catch (x) { return { ...files, subs: files.subs.map(s => s.path === path ? { ...s, why: x.message } : s) }; }
+  catch (x) { return closed(files, path, x.message); }
+}
+/** closes it again: its box stays, and what lies in it is gone from the map */
+export function shutSub(files, path) {
+  const out = p => !p.startsWith(path + '/'); return { ...files, list: files.list.filter(f => out(f.path)), left: files.left.filter(out), wrong: files.wrong.filter(([p]) => out(p)), subs: files.subs.filter(s => out(s.path)).map(s => s.path === path ? { ...s, open: undefined, why: undefined, shut: true } : s) };
 }
 /** opens the first ones by itself, side by side. Each costs a question to GitHub, so not all of many; the others wait for a tap */
-export async function openSubs(files, { most = 8, say = () => { } } = {}) {
-  if (files.owner || files.near) return files;             // a whole organisation: each one waits for its tap; near: openNear() has done it
-  const L = (files.subs || []).filter(s => !s.open && !s.why).slice(0, most); if (!L.length) return files;
+export const BY_ITSELF = 8;
+export async function openSubs(files, { most = BY_ITSELF, say = () => { }, only = null, shut = [], under = '' } = {}) {
+  if (files.near) { if (under) files = await openNear(files, PHONE, under); for (const p of shut) if (files.subs?.find(s => s.path === p)?.open) files = shutSub(files, p); return files; }       // openNear() has done it; what one closed here stays closed
+  // a whole organisation: those that were open the last time (only), or all when they are few; the others wait for a tap
+  const L = (files.subs || []).filter(s => !s.open && !s.why && !s.shut && !shut.includes(s.path) && s.path.startsWith(under && under + '/') && (!files.owner || (only ? only.includes(s.path) : files.subs.length <= FEW))).slice(0, most); if (!L.length) return files;
   say(L.length === 1 ? 'opening the repository inside it …' : `opening ${L.length} repositories inside it …`);
   const got = await Promise.all(L.map(s => files.sub(s.path).then(f => [s.path, f], x => [s.path, null, x.message])));
-  for (const [p, f, why] of got) files = f ? join(files, p, f) : { ...files, subs: files.subs.map(s => s.path === p ? { ...s, why } : s) };
+  for (const [p, f, why] of got) files = f ? join(files, p, f) : closed(files, p, why);
   return files;
 }
+/** the repositories that these paths lie in and that are not open; those inside them show only when they are */
+export const needed = (files, paths) => (files.subs || []).filter(s => !s.open && !s.why && paths.some(p => p === s.path || p.startsWith(s.path + '/')));
+/** opens the repositories that these paths lie in, from the outside in, but no more than `most`: each costs a question to GitHub. shut: those that stay as they are */
+export async function openFor(files, paths, most = Infinity, shut = []) {
+  for (let L; (L = needed(files, paths).filter(s => !shut.includes(s.path)).slice(0, most)).length; most -= L.length) {
+    const outer = files, got = await Promise.all(L.map(s => outer.sub(s.path).then(f => [s.path, f], x => [s.path, null, x.message])));
+    for (const [p, f, why] of got) files = f ? join(files, p, f) : closed(files, p, why);
+  }
+  return files;
+}
+const closed = (files, path, why) => ({ ...files, subs: files.subs.map(s => s.path === path ? { ...s, why } : s) });
 
+const FEW = 6;
 const PHONE = { files: 3000, bytes: 4e6 };                  // so much opens by itself. The outer ones first; what comes on top waits for a tap
-/** opens the repositories that lie here, at every depth, until it would be too much for a phone. Always goes on with the smaller ones: one big repository doesn't close the others */
-export async function openNear(files, most = PHONE) {
-  let n = files.list.length, b = files.list.reduce((k, f) => k + f.size, 0), row = files.subs || [];
+/** opens the repositories that lie here, at every depth, until it would be too much for a phone. under: only those inside this one. Always goes on with the smaller ones: one big repository doesn't close the others */
+export async function openNear(files, most = PHONE, under = '') {
+  let n = files.list.length, b = files.list.reduce((k, f) => k + f.size, 0), row = (files.subs || []).filter(s => s.path.startsWith(under && under + '/'));
   while (row.length) {
-    const L = [...row].sort((x, y) => x.size - y.size), at = row; row = [];
-    for (const s of L) if (!s.open && !s.why && n + s.many <= most.files && b + s.size <= most.bytes) { files = await openSub(files, s.path); if (files.subs.find(x => x.path === s.path)?.open) { n += s.many; b += s.size; } }
+    const at = row, L = [...row].sort((x, y) => x.size - y.size).filter(s => { if (s.open || s.why || n + s.many > most.files || b + s.size > most.bytes) return false; n += s.many; b += s.size; return true; });
+    const outer = files, got = await Promise.all(L.map(s => outer.sub(s.path).then(f => [s.path, f], x => [s.path, null, x.message])));      // those of one depth side by side: one after the other, each would cost a phone a way there and back
+    for (const [p, f, why] of got) files = f ? join(files, p, f) : closed(files, p, why);
     const was = new Set(at.map(s => s.path)), up = s => at.some(x => s.path.startsWith(x.path + '/')); row = files.subs.filter(s => !was.has(s.path) && !s.open && up(s));
   }
   return files;

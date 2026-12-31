@@ -1,6 +1,11 @@
-// Many lines like a ribbon cable: each is one thin strand, and strands that go the same way lie side by side without a gap, so a cable is as thick as it has strands.
+// Many lines like a ribbon cable: each is one thin strand, and strands that go the same way lie side by side without a gap, so a cable is the thicker the more strands it has.
 // ways.js says through which streets each line goes. Here it is decided in which order the strands lie in a street, so that one after the other leaves the cable without crossing the rest, and where exactly each lies.
 const NEAR = 1e-5, PASSES = 3;
+/** so many strands fill a street as wide as it is laid. A cable of more still gets thicker with each, but ever more slowly: eight times as many are twice as thick. Else a hundred of them in a wide empty street are a block, and no cable */
+export const FULL = 7;
+const slim = row => row > FULL ? (FULL / row) ** (2 / 3) : 1;
+/** as many strands wide is a cable of n */
+export const thick = n => n * slim(n);
 
 /** one straight stretch of a strand. x: 0 when it runs up and down (its place is an x), 1 when it runs sideways. e: where it begins and ends on the poster, the lower number first; r: the same, as it lies now */
 class Stretch {
@@ -28,13 +33,13 @@ function order(A, B) {
 /** lays all the strands [{key, sort, a, b, P}] beside each other. pitch(n): how wide a strand is in the box n at most. Afterwards each strand has Q, its corners; w, how wide each stretch is; L, its stretches, each with how many lie side by side there (row); cut, how much of each corner is cut off.
  *  It stops now and then, so that the page can go on */
 export function* cables(strands, streets, pitch) {
-  const all = []; for (const s of strands) { s.L = []; for (let i = 0; i + 1 < s.P.length; i++) { const t = new Stretch(s, i); t.pitch = Math.min(...s.P.rooms[i].map(pitch)); s.L.push(t); all.push(t); } }
+  const all = []; for (const s of strands) { s.L = []; for (let i = 0; i + 1 < s.P.length; i++) { const t = new Stretch(s, i); t.full = t.pitch = Math.min(...s.P.rooms[i].map(pitch)); s.L.push(t); all.push(t); } }
   for (const x of [0, 1]) { let n = 0, last = -Infinity; for (const t of all.filter(t => t.x === x).sort((a, b) => a.at - b.at)) { if (t.at - last > NEAR) n++; last = t.at; t.street = n; } }
   for (const t of all) t.span(0); const S = yield* line_up(all);
   for (let pass = 0; pass < PASSES; pass++) {
     let k = 0; for (const t of all) { t.span(pass); const [lo, hi] = streets.room(t.s.P, t.i, t.s.a, t.s.b, t.r), rim = Math.min(t.pitch * .6, (Math.min(t.at - lo, hi - t.at)) * .3); t.free = [lo + rim, hi - rim]; if (++k % 100 === 0) yield; }
     for (const L of S) yield* place(L);
-    for (const t of all) for (const o of [t.next(0), t.next(1)]) if (o) t.most = Math.min(t.most ?? t.pitch, o.w * 5); for (const t of all) { t.pitch = Math.min(t.pitch, t.most ?? t.pitch); t.most = undefined; }      // no cable swells all at once
+    for (const t of all) { const [a, b] = [t.next(0), t.next(1)]; if (a || b) t.most = Math.min(a ? a.w * 5 : t.pitch, b ? b.w * 5 : t.pitch, a && b ? Math.max(a.w, b.w) * 1.5 : t.pitch); } for (const t of all) { t.pitch = Math.min(t.pitch, t.most ?? t.pitch, t.full * slim(t.row)); t.most = undefined; }      // no cable swells all at once, nor between two bends only because its street is wide there
   }
   let k = 0; for (const s of strands) {                     // what still touches something goes back to the middle of its street, where nothing stands
     for (const t of s.L) t.span(1); if (s.L.some(t => { const [lo, hi] = streets.room(s.P, t.i, s.a, s.b, t.r); return t.pos < lo - NEAR || t.pos > hi + NEAR; })) for (const t of s.L) t.pos = t.at;
@@ -67,18 +72,18 @@ function* line_up(L) {
 }
 /** how wide each is, and where it lies. S: in their order */
 function* place(S) {
-  let sky = [], k = 0; for (const t of S) { t.before = []; t.after = []; }      // only those that a stretch sees below itself matter: they keep away from what lies behind them
+  let sky = [], k = 0; for (const t of S) { t.before = []; t.after = []; t.met = null; }      // only those that a stretch sees below itself matter: they keep away from what lies behind them
   for (const t of S) {
     const [a, b] = t.r; let lo = 0, hi = sky.length; while (lo < hi) { const m = lo + hi >> 1; if (sky[m][1] <= a + NEAR) lo = m + 1; else hi = m; } let e = lo; const put = [];
-    for (; e < sky.length && sky[e][0] < b - NEAR; e++) { const [p, q, o] = sky[e]; if (o.s !== t.s && o.free[1] > t.free[0] + NEAR && t.before[t.before.length - 1] !== o && !t.before.includes(o)) { t.before.push(o); o.after.push(t); } if (p < a) put.push([p, a, o]); if (q > b) put.push([b, q, o]); }
+    for (; e < sky.length && sky[e][0] < b - NEAR; e++) { const [p, q, o] = sky[e]; if (o.s !== t.s && o.free[1] > t.free[0] + NEAR && o.met !== t) { o.met = t; t.before.push(o); o.after.push(t); } if (p < a) put.push([p, a, o]); if (q > b) put.push([b, q, o]); }
     put.push([a, b, t]); put.sort((x, y) => x[0] - y[0]); sky.splice(lo, e - lo, ...put); if (++k % 300 === 0) yield;
   }
   const gap = (a, b) => (a.w + b.w) / 2, same = (t, L) => L.filter(o => o.street === t.street), root = t => { while (t.top !== t) t = t.top = t.top.top; return t; };
   for (const t of S) t.w = t.pitch; for (let round = 0; round < 12; round++) {      // as wide as they may be; where a row of them doesn't fit between what stands on both sides, that row gets thinner
-    let bad = 0; for (const t of S) {
-      t.pos = t.free[0] + t.w / 2; t.from = null; for (const o of t.before) if (o.pos + gap(o, t) > t.pos) { t.pos = o.pos + gap(o, t); t.from = o; } if (t.pos + t.w / 2 <= t.free[1] + NEAR) continue;
-      bad++; let o = t; while (o.from) o = o.from; const lo = o.free[0], f = Math.max(.02, (t.free[1] - lo) / (t.pos + t.w / 2 - lo)) * .97; for (o = t; o; o = o.from) o.w *= f; let on = lo; const row = []; for (o = t; o; o = o.from) row.push(o); for (const r of row.reverse()) { r.pos = on + r.w / 2; on += r.w; }
-    } yield; if (!bad) break;
+    let bad = 0; for (const t of S) { t.pos = t.free[0] + t.w / 2; t.from = null; t.less = 1; for (const o of t.before) if (o.pos + gap(o, t) > t.pos) { t.pos = o.pos + gap(o, t); t.from = o; } t.lo = t.from ? t.from.lo : t.free[0]; }
+    for (let i = S.length - 1; i >= 0; i--) {              // the whole row is measured first and gets thinner once. Once for each strand in it, and nothing would be left of a row of three hundred
+      const t = S[i], over = t.pos + t.w / 2, there = t.free[1] - t.lo; if (over > t.free[1] + NEAR && there > NEAR) { bad++; t.less = Math.min(t.less, there / (over - t.lo) * .999); } if (t.from) t.from.less = Math.min(t.from.less, t.less);
+    } for (const t of S) t.w *= t.less; yield; if (!bad) break;
   }
   for (const t of S) { t.top = t; t.off = 0; const B = same(t, t.before); for (const o of B) { t.off = Math.max(t.off, o.off + gap(o, t)); root(o).top = t; } t.lone = !B.length; }
   for (const t of S) if (t.lone) { const A = same(t, t.after); if (A.length) t.off = Math.min(...A.map(o => o.off - gap(o, t))); } yield;

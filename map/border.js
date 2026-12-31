@@ -1,5 +1,5 @@
 // Across the border of a repository: a link may name a box in another one, "owner/repository//name", or "../repository//name" for the one beside this one. The same rules as in kindfold/border.py.
-// Which repository a submodule is, its address in .gitmodules says; which commit is meant, the outer repository says. So a link carries no version.
+// Which repository a submodule is, its address in .gitmodules says; which commit is meant, the outer repository says. So the name in a link carries no version; what this side was built for stands beside it, as built_for (built.js).
 import { repoOf } from './subs.js';
 import { moved } from './uses.js';
 const dots = s => /^\.+$/.test(s), owner = r => (r || './').split('/')[0];

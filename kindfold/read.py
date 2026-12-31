@@ -1,6 +1,6 @@
 """Reads a folder of concepts, and the forms that say what each kind of concept is."""
 import functools, os, re, tomllib
-from . import border, home
+from . import border, built, home
 from .home import HOME, plain_file
 from .uses import Words, near, texts, top_of
 
@@ -179,8 +179,16 @@ class World:
     def to(self, name, c):
         """whom a link means, in here or across the border"""
         o = self.outside(name)
-        if not o: return self.find(name, c)
+        if not o: return self.find(name, c) if not name.startswith('https://') else None      # a page on the web is no box: see page()
         return (self.find(o[1], c) if o[1] else self.root) if border.same(o[0], self.repo) else self.over(o[0], c)
+
+    def page(self, name, c):
+        """a link to the web: (address, host, '') or ('', '', why it is refused); None when it names something else"""
+        p = built.page(name); return p if p and (p[0] or not self.to(name, c)) else None
+
+    def named(self, name):
+        """the one concept of this name, asked from outside; None when there is none, or more than one"""
+        *up, key = name.split('/'); L = [k for k in self.by.get(key, []) if self._under(k, up)]; return L[0] if len(L) == 1 else None
 
     def _find(self, c):
         """a kind may say how it is found inside a text: [found] of, in, pattern"""
@@ -307,8 +315,8 @@ def toml(p, wrong):
 
 TEXT, NUMBER, YES, NAMES, LIST = 'text', 'a number', 'true or false', 'a list of names', 'a list'
 IS = {TEXT: str, NUMBER: (int, float), YES: bool, NAMES: list, LIST: list}
-DRAW = {**dict.fromkeys(('columns', 'kid_width', 'size'), NUMBER), **dict.fromkeys(('as', 'kids', 'line', 'together', 'colour', 'shape', 'of', 'tick', 'chosen', 'unit'), TEXT), 'cells': NAMES}
-SHAPE = {'is': TEXT, 'name': TEXT, 'order': NUMBER, 'draw': DRAW}                       # the words every concept shares
+DRAW = {**dict.fromkeys(('columns', 'kid_width', 'size'), NUMBER), **dict.fromkeys(('as', 'kids', 'line', 'together', 'colour', 'shape', 'of', 'tick', 'chosen', 'unit'), TEXT), 'cells': NAMES, 'fold': YES}
+SHAPE = {'is': TEXT, 'name': TEXT, 'version': TEXT, 'order': NUMBER, 'draw': DRAW}                       # the words every concept shares
 FIELD = {**dict.fromkeys(('says', 'show', 'label', 'unit'), TEXT), 'one_of': LIST}
 FORM = {**SHAPE, **dict.fromkeys(('like', 'says', 'why', 'asks', 'face', 'back', 'silent', 'starts'), TEXT), **dict.fromkeys(('above', 'missing', 'brief'), YES),
         **dict.fromkeys(('must', 'drop', 'holds', 'to', 'of', 'look', 'words', 'shows', 'faces', 'lines', 'side'), NAMES),

@@ -1,6 +1,6 @@
 """Across the border of a repository: a link may name a box in another one, "owner/repository//name", or "../repository//name" for the one beside this one. map/border.js follows the same rules.
 
-Which repository a submodule is, its address in .gitmodules says; which commit is meant, the outer repository says. So a link carries no version."""
+Which repository a submodule is, its address in .gitmodules says; which commit is meant, the outer repository says. So the name in a link carries no version; what this side was built for stands beside it, as built_for (built.py)."""
 import os, re, subprocess
 from .uses import calm, moved, top_of
 

@@ -159,6 +159,8 @@ export async function fromGit(dir, { name, say = () => { }, observe, more, at, a
     const list = M => [...M].map(([name, id]) => ({ name, id })).sort((a, b) => a.name < b.name ? -1 : 1), on = /^ref: refs\/heads\/(.+)$/.exec((await words('HEAD')).trim())?.[1], tip = await head(), id = at ? await peel(at) : tip, branches = list(B), name = at ? branches.find(b => b.id === id)?.name : on;
     branches.sort((a, b) => (b.name === on) - (a.name === on)); return { now: { id, ...(name && { name }) }, first: on, branches, tags: list(T), more: false, commits: from => commits(from ? B.get(from) || T.get(from) || from : id) };
   }
+  /** {tag: the commit it means in the end}; one that means something else, or can't be read, is left out */
+  async function tags() { const o = {}; await pool((await versions()).tags, 16, async t => { try { o[t.name] = await peel(t.id); } catch { } }); return o; }
   async function commits(from) {                            // the newest 30, along all parents
     const out = [], seen = new Set(), get = async id => { if (seen.has(id)) return null; seen.add(id); try { const t = raw.decode((await store.get(id)).data), i = t.indexOf('\n\n'), h = t.slice(0, i), m = /^committer .*> (\d+) /m.exec(h); return { id, says: t.slice(i + 2).trim().split('\n')[0], when: new Date(Number(m?.[1] || 0) * 1000), who: /^author (.*?) </m.exec(h)?.[1] || '', up: [...h.matchAll(/^parent ([0-9a-f]+)$/gm)].map(x => x[1]) }; } catch (x) { if (out.length) return null; throw x; } };       // a shallow copy ends somewhere
     let next = [await get(await peel(from))]; while (next.length && out.length < 30) { next.sort((a, b) => b.when - a.when); const { up, ...c } = next.shift(); out.push(c); for (const p of up) { const x = await get(p); if (x) next.push(x); } } return out;
@@ -242,7 +244,7 @@ export async function fromGit(dir, { name, say = () => { }, observe, more, at, a
   function* parents(p) { for (let i = p.lastIndexOf('/'); i > 0; i = p.lastIndexOf('/', i - 1)) yield p.slice(0, i); }
 
   const as = s => { const text = path => { const w = s.was.get(path); if (!w) return Promise.reject(new Error('is not there')); if (!files.has(w.id)) { const t = kept(s, path).then(b => b || store.get(w.id).then(o => o.data)).then(exact); files.set(w.id, t); t.catch(() => files.delete(w.id)); } return files.get(w.id); }; return ({
-    name, at: 'folder:' + name, origin, start: '', list: s.list, left: s.left, wrong: s.wrong, subs: s.subs, cut: s.cut, live: true, commit: s.commit, changed: s.changed,
+    name, at: 'folder:' + name, origin, start: '', list: s.list, left: s.left, wrong: s.wrong, subs: s.subs, cut: s.cut, live: true, commit: s.commit, stands: s.commit, tags, changed: s.changed,
     ...(!at && more), text, versions, version: id => fromGit(dir, { name, say, at: id }),
     async sub(path) { const u = s.subs.find(u => u.path === path); if (!u) throw new Error('is not there'); return sub(u.id, path); },
     async ignores(path) {                   // would git leave a new file of this name out? as the lists stand now

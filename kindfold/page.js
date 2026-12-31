@@ -36,7 +36,7 @@ document.addEventListener('click',function(e){var b=e.target.closest('button');i
 if(d.v){ask(+d.v);if(small())V.scrollIntoView()}else if(d.l){on[d.l]=!on[d.l];mark();lines()}else if(d.z=='0')size(V.clientWidth/1700);else if(d.z=='-1')size(1);else if(d.z)size(z*+d.z)});
 var x=0,y=0,moved=false,drag=null;V.addEventListener('pointerdown',function(e){x=e.clientX;y=e.clientY;moved=false;if(e.pointerType=='mouse')drag=[x,y,V.scrollLeft,V.scrollTop]});
 addEventListener('pointermove',function(e){if(drag){if(Math.abs(e.clientX-x)+Math.abs(e.clientY-y)>8)moved=true;V.scrollLeft=drag[2]-e.clientX+drag[0];V.scrollTop=drag[3]-e.clientY+drag[1]}});['pointerup','pointercancel'].forEach(function(n){addEventListener(n,function(){drag=null})});
-V.addEventListener('click',function(e){if(e.target.closest('.go')||moved){moved=false;return}var g=e.target.closest('[data-go]');if(g){var t=B[g.dataset.go];stand(t);go(t);return}
+V.addEventListener('click',function(e){if(e.target.closest('.go,.web')||moved){moved=false;return}var g=e.target.closest('[data-go]');if(g){var t=B[g.dataset.go];stand(t);go(t);return}
 var f=e.target.closest('.fine');if(f){if(small()&&f.classList.contains('open')&&f.querySelector('h4')&&!e.target.closest('h4'))return;    // on a phone only its heading closes it: a finger in the text is reading
 go(null,e.target.closest('.fine>*')||f);return}var b=e.target.closest('.c');if(b){stand(b);go(b)}});
 size(matchMedia('(max-width:899px)').matches?1:V.clientWidth/1700);if(DATA.views.length)ask(0);addEventListener('load',lines);

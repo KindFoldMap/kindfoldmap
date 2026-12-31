@@ -10,23 +10,47 @@ It works with every repository as it is. It shows more when a folder says what i
 
 Open https://kindfoldmap.github.io/kindfoldmap/ and write `owner/repository`, or only the name of an organisation or a person, or choose a folder of your own computer.
 
-- **Zoom and drag** with fingers, mouse or keys. It is one big poster, and zooming only brings you closer to it: everything is always there, in the same place, every box as big as what is in it.
-- **Tap a box** to read it and to see its lines. **Lines** shows all of one sort, those that go the same way side by side, like a ribbon cable. **Tap a line** and it says what it connects. Where other repositories lie inside, *Only between repositories* shows what they have to do with each other, from border to border.
-- **Change** any box: tap it and use the buttons under its sentence: edit, something new, rename or move, take away, or a note. A Markdown text is written where you read it: headings, lists and bold words look as they are, from left to right or from right to left, and what you don't touch stays letter by letter. The change shows on the map, with undo and redo beside it (also Ctrl+Z). A tap on "1 change" shows each one before and after; you hand it on as a link, as a file for `git apply`, or as a suggestion on GitHub. Your files stay as they are, unless it is a folder of your own and you press "Write it into my folder" and then, below the names of the files, once more.
+**Nothing moves, appears or vanishes unless you did it, and every step can be taken back.** Everything below goes by this rule.
+
+**Find your way**
+
+- **Two fingers, or a finger or the mouse that drags, move the map**; pinching, or the wheel with Ctrl or Cmd, takes you closer. It is one big poster: everything is always there, in the same place, every box as big as what is in it.
+- **Tap a box** to read it. Tap it twice, and it fills the map.
+- **The row above the map** says where you are, from the whole down to this box; the small arrow behind each name lists what lies in it. At its left end, arrows lead back to where you were and forth again; at its right end, buttons go one box out, fill the map with this box, or show the whole.
+- **The list of folders** lies beside the map; the first button at the top opens and closes it. The list and the map always mean the same box.
+- The key `/` leads to the search, the browser's Back button to the project before. **See it on GitHub** opens the folder or file itself.
+
+**Follow one thing**
+
+- **Rest on a line**, and a card beside it says what the two ends have to do with each other. **Tap it**, and the card stays: why, what goes across, and which other boxes to look at if the far end changes. Where the files don't say why, the map says so. Tap the line again, or empty ground, or press Escape: it is let go, and the map stays where it is.
+- Lines take the gaps between the boxes, like roads between houses, so they cover no name and no text. Those that go the same way lie side by side, like a ribbon cable; a tap on the cable lists every line in it.
+
+**Choose what you see:** three buttons above the map, and each says what is on.
+
+- **Lines**: which sorts are drawn. All of them are, until you choose otherwise, and your browser remembers it.
+- **Highlight**: which kinds of boxes stand out, while the others fade.
+- **Questions**: one question to all boxes, for example "What happens if it fails?". Those that answer carry their answer. The button is there only when the project brings questions along.
+
+**Say something, change something**
+
+- The buttons at a box edit its text, make something new in it, rename or move it, delete it, or put a remark on it. What you change stands in its box at once, and no other box moves. A file opens over the whole map; the list of folders beside it leads from file to file, and what you have begun is kept. Code opens as plain text. A Markdown text is written where you read it: headings, lists and bold words look as they are, from left to right or from right to left, and what you don't touch stays letter by letter.
+- What you did stands on the box as a word, and at the top of what the box says, with "Take it back". Undo and redo lie beside it, also as Ctrl+Z. Something deleted keeps its place with a dashed border: the file is there until somebody takes your proposal over.
+- The green button lists all changes, before and after. You hand them on as a link, as a file for `git apply`, or as a suggestion on GitHub. Your files stay as they are, unless it is a folder of your own and you press "Write mine into my folder" and then, below the names of the files, once more.
+- A box inside another repository is changed the same way. Each repository gets a proposal of its own.
+
+**Open and come back**
+
+- **Your own list** opens when you tap the project's name at the top left: what you pinned, under the names you give, and what you opened lately, each with the place it opens.
 - Each repository, and each box in it, has an address of its own.
-- **Your own list** opens when you tap the project's name at the top left: what you pinned, under the names you give, and what you opened lately, each with the place it opens. The browser's Back button leads to the project before, and the key `/` to the search.
+- **A whole organisation**: write its name alone and every public repository is a box, with its description. Up to six open by themselves. In a larger one you open those you want, and the browser remembers which. "Close", in the list of folders, puts one away again. Up to 100 repositories, those that were worked on last.
 - **Another branch, tag or commit**: tap "latest" beside the name. A git submodule opens as its own map inside its box.
 - **Several repositories, one design**: a link can name a box in another repository (`"../room//door"`). Where both lie in one map the line runs from box to box; where only one is open, the other stands dashed at its edge, and a tap opens it.
-- **A whole organisation**: write its name alone and every public repository is a box, with its description. Tap one to open it in its place; a line shows which one takes its libraries from another. Up to 100 repositories, those that were worked on last.
-- **Lines** between boxes that hang together take the gaps, like roads between houses, so they cover no name and no text.
 
-It runs in your browser. There is no server of ours, and what you open goes nowhere. A public repository comes straight from GitHub, which answers about 60 questions an hour without a login; each opening takes two, the list of an organisation one. When they are used up, the map takes the latest release from jsDelivr, a free public copy of GitHub, and says so.
+It runs in your browser. There is no server of ours, and what you open goes nowhere. A public repository comes straight from GitHub, which answers about 60 questions an hour without a login; each opening takes two, and one more for each git submodule that opens along with it, eight at most; the list of an organisation takes one. When they are used up, the map takes the latest release from jsDelivr, a free public copy of GitHub, and says so.
 
-**You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://kindfoldmap.github.io/kindfoldmap/#KindFoldMap/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
+**You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other; a long row goes on in the next line or column, unless `fold = false` stands beside it) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://kindfoldmap.github.io/kindfoldmap/#KindFoldMap/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
 
 On the map: tap a box and choose "down", "right" or "as a bag". The map obeys at once, and your choice is a proposal like any other. This works in every repository, also in one that knows nothing of KindFoldMap. It writes that one line and nothing else.
-
-**You decide which libraries a project uses.** Tap its outermost box: under "Libraries on its list" you see what each one brings and how often it is used. Take one off, put one on, or leave out single words; the map obeys at once, and that, too, is only a proposal. A library that comes with somebody else's link waits for your "Load it" when a private repository or a folder of your own is open.
 
 ### Your own folder, private or on another computer
 
@@ -40,7 +64,7 @@ python3 -m kindfold open owner/repository
 
 It opens the same map in your browser, on your own computer only. Every git submodule checked out in the folder comes along, at every depth, with its own changes marked on it. It uses the git and SSH access you already have. For a folder, here or over SSH, the map follows every change, and whatever isn't committed yet stands on it as proposed. A repository from GitHub is fetched once, when you open it. The other computer needs git and the usual commands of Linux or a Mac. Tried so far on Linux only, and over SSH only to the same computer.
 
-To hand the map over as a page, `python3 -m kindfold site OUT my-folder` writes a small website into `OUT`: what is committed, with every committed submodule that is checked out, and nothing else: no change that waits, no name of a new file, no address on your computer. A submodule comes at the commit it stands at; the command says so when the repository around it names another one. `my-folder` is a whole repository, not a folder inside one. Whoever has the page can read all these files, so look first at what is in them. It needs a web server, any will do: `python3 -m http.server -d OUT`.
+To hand the map over as a page, `python3 -m kindfold site OUT my-folder` writes a small website into `OUT`: what is committed, with every committed submodule that is checked out, and nothing else: no change that waits, no name of a new file, no address on your computer. A submodule comes at the commit it stands at; the command says so when the repository around it names another one. It also names each library whose forms came along, and where they are from. A library beside the folder comes only when its remote says that it is the one meant; one without a remote only when your folder has none either. `my-folder` is a whole repository, not a folder inside one. Whoever has the page can read all these files, so look first at what is in them. It needs a web server, any will do: `python3 -m http.server -d OUT`.
 
 The website alone opens a private GitHub repository too, also on a phone: tap the name at the top left, then "A private repository", and type in a token of yours that may only read that repository's contents. The token goes only to GitHub and is gone when you reload. Tried so far against a made-up GitHub, not with a real token.
 
@@ -59,6 +83,8 @@ An idea stands once. It can have many bodies, in any language or technology, and
 ## The forms lie apart
 
 A project's own kinds lie side by side in one flat folder, `forms/`. More come from libraries: a project lists the ones it uses, as a program lists its imports, and [says which words it takes](LANGUAGE.md). A form says what this kind of thing is, what it must say, and how it is drawn. **The program knows no kind by name**, and no way of drawing beyond boxes, small tables and lines: swimlanes, a time scale or a choice side by side come from a [library](https://github.com/KindFoldMap/kindfold-library), too. Such drawing code runs locked in: it reaches no file and no address, and after a few seconds it is stopped. Do you need a kind that nobody thought of? Add a file to `forms/`, and it is drawn. The forms are concepts, too, so the same program draws them.
+
+**You decide which libraries a project uses.** At the foot of the list of folders stands how many libraries are imported. A tap shows each one, where it is from, and which project takes how many of its words. Tap a project to change its list: take one off, put one on, or leave out single words. The map obeys at once, and it is only a proposal. A library that comes with somebody else's link waits for your "Load it" when a private repository or a folder of your own is open.
 
 ## On your own computer
 
@@ -118,5 +144,5 @@ Each lies in a repository of its own. The map opens them like any other.
 - The map writes only into a folder of your own, only after a second press, and never commits. Boxes can't be moved by dragging them yet.
 - The map reads classes and functions from the text, without running it. In unusual code it can miss some.
 - Lines in ordinary repositories are the ones that can be read from the files: what imports what, and which text links to which file.
-- The map was tried in Chrome, an earlier version of it in Firefox, too, and never on a real iPhone.
+- The map was tried in Chrome and in WebKit, the engine of Safari, on Linux; an earlier version in Firefox, too. It opens on an iPhone, but not every button was tried there.
 - Drawing code from a library can still fill the computer's memory within its few seconds and so end the browser's tab. Import only what you would open.

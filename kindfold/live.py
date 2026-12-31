@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlsplit
 from . import uses
 from .border import repo_at
+from .built import tags_of
 from .home import CLOSED
 from .read import HERE
 
@@ -436,6 +437,12 @@ class Live:
             except LookupError as x: return 404, x.args[0]
         return 200, json.dumps({'uses': L, 'forms': F}, ensure_ascii=False, default=str), 'application/json'
 
+    def tags(self, way=''):
+        """{tag: commit} of the opened repository, or of the one at this way inside; asked for only when a link says which version it was built for"""
+        if way: v = self.within(way); return v.tags() if v else (404, 'is not there')
+        if not self.at.gitdir: return 404, 'is no repository'
+        return 200, json.dumps(tags_of(lambda *w: self.at.git(*w).decode('utf8', 'replace')), ensure_ascii=False), 'application/json'
+
     def text(self, path, side, commit, rev, way=''):
         """(200, bytes) or (what is wrong, why). way: of the repository inside that is meant"""
         if way: v = self.within(way); return v.text(path, side, commit, rev) if v else (409, 'the repository in here is no longer open')
@@ -506,6 +513,7 @@ class Answer(BaseHTTPRequestHandler):
             if u.path == '/live/text':
                 if not s.live.world: s.live.fresh()
                 return self.give(*s.live.text(q.get('path', ''), q.get('side', 'committed'), q.get('commit', ''), q.get('rev', ''), q.get('in', '')))
+            if u.path == '/live/tags': return self.give(*s.live.tags(q.get('in', '')))
             if u.path == '/live/library': return self.give(*s.live.library(q.get('at', ''), q.get('in', '')))
             self.give(404, 'is not there')
         except Trouble as x: self.give(502, str(x))

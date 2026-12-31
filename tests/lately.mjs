@@ -17,4 +17,7 @@ assert.deepEqual(opened({ key: 'github:a/b', name: 'b' }, { getItem() { throw 1;
   pin(e, T); pin({ key: 'github:x/y', name: 'Y' }, T); pin({ ...e, at: 'dev/one' }, T); assert.deepEqual(all(), ['B@', 'Y@', 'B@dev/one']); pin({ ...e, at: id }, T, e); assert.deepEqual(all(), [`B@${id}`, 'Y@', 'B@dev/one']);
   pin({ ...e, at: 'dev/one' }, T, { ...e, at: id }); assert.deepEqual(all(), ['B@dev/one', 'Y@']); pin({ ...e, name: 'New', at: 'dev/one' }, T); assert.deepEqual(all(), ['New@dev/one', 'Y@']); unpin(e, T); assert.equal(all().length, 2); unpin({ ...e, at: 'dev/one' }, T); assert.deepEqual(all(), ['Y@']);
   P.set('kindfold pins', JSON.stringify([{ ...e, at: 7 }, { ...e, at: 'a\u202eb' }, { ...e, at: '' }])); assert.deepEqual(all(), []); }
+// a repository inside another one that was closed here stays closed at the next visit, and forgetting a map forgets that, too
+{ const { was_shut, keep_shut, forget } = await import('../map/lately.js'), P = new Map(), T = { getItem: k => P.get(k) ?? null, setItem: (k, v) => P.set(k, v), removeItem: k => P.delete(k) }; assert.deepEqual(was_shut('github:a/b', T), []); keep_shut('github:a/b', [], T); assert.equal(P.size, 0); keep_shut('github:a/b', ['x/y'], T); keep_shut('github:c/d', ['z'], T);
+  assert.deepEqual([was_shut('github:a/b', T), was_shut('github:c/d', T)], [['x/y'], ['z']]); keep_shut('github:c/d', [], T); assert.deepEqual(was_shut('github:c/d', T), []); forget('github:a/b', T); assert.deepEqual(was_shut('github:a/b', T), []); }
 console.log('ok');

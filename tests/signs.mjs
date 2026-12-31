@@ -1,0 +1,36 @@
+// node tests/signs.mjs → the small signs at the lower edge of a box: a tap opens the page it names, once, and nothing on the map moves. For tests/test_built.py
+import assert from 'node:assert/strict'; import fs from 'fs';
+const ctx = () => new Proxy({ measureText: s => ({ width: s.length * 11 }) }, { get: (o, k) => k in o ? o[k] : () => { }, set: () => true }), on = {}, frames = [], opened = [];
+const canvas = () => ({ width: 0, height: 0, style: {}, getContext: ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }), setPointerCapture() { }, addEventListener: (k, f) => { on[k] = f; } });
+Object.assign(globalThis, { ResizeObserver: class { observe() { } }, Path2D: class { moveTo() { } lineTo() { } arc() { } closePath() { } }, document: { createElement: t => t === 'a' ? { click() { opened.push([this.href, this.target, this.rel]); } } : canvas() }, devicePixelRatio: 1, matchMedia: () => ({ matches: true }), requestAnimationFrame: f => { frames.push(f); return 1; }, fetch: () => { throw new Error('something was fetched'); } });
+const { NestingMap } = await import('../map/draw.js'), { read } = await import('../map/read.js');
+const many = Array.from({ length: 12 }, (_, i) => `"https://host-${i}.example.org/"`).join(', '), long = 'https://' + 'a'.repeat(60) + '.' + 'b'.repeat(60) + '.example.org/';
+const L = [['about.toml', 'is = "thing"\npromise = "all"\n'], ['forms/asks.toml', 'is = "link"\nsays = "asks"\n'], ['a/about.toml', 'is = "thing"\npromise = "one"\nasks = "https://example.org/spec"\n'], ['b/about.toml', `is = "thing"\npromise = "two"\nasks = [${many}]\n`], ['c/about.toml', 'is = "thing"\nversion = "2"\npromise = "three"\n'], ['d/about.toml', `is = "thing"\npromise = "four"\nasks = [{ to = "c", built_for = "1" }, "${long}"]\n`], ['e/about.toml', 'is = "thing"\npromise = "five"\nasks = { to = "c", built_for = "2" }\n'], ...['a', 'b', 'c', 'd', 'e'].map(n => [`${n}/text.md`, 'words '.repeat(300)])], T = new Map(L);
+const files = () => ({ name: 'x', at: 'folder:x', list: L.map(([path, t]) => ({ path, size: t.length })), subs: [], left: [], wrong: [], text: async p => T.get(p) }), w = await read(files(), { forms: JSON.parse(fs.readFileSync('map/forms.json', 'utf8')) });
+const said = [], m = new NestingMap(canvas(), { onSelect: n => said.push(['box', n && n.path]), onLine: l => said.push(['line', !!l]), onOpen: n => said.push(['open', n.path]) }), wait = ms => new Promise(r => setTimeout(r, ms)), at = p => w.nodes.find(n => n.path === p);
+const still = async () => { for (let i = 0; i < 400; i++) { while (frames.length) frames.shift()(performance.now()); if (!m.asked && !m.fly && m.strands.ready) return; await wait(2); } throw new Error('the map never stands still'); };
+let clock = 0; const down = (x, y, more = {}) => { const e = { clientX: x, clientY: y, pointerId: 1, pointerType: 'touch', button: 0, timeStamp: clock += 100, ...more }; on.pointerdown({ ...e, type: 'pointerdown' }); return e; };
+const tap = async (x, y, detail = 1) => { const e = down(x, y); on.pointerup({ ...e, type: 'pointerup' }); on.click({ detail }); await wait(300); await still(); return said.splice(0); };
+const seen = () => JSON.stringify([m.cam, m.here?.path, m.places, w.nodes.map(n => [n.X, n.Y, n.bw, n.bh])]), sign = (n, i = 0) => { const F = m.feet(n), s = n.foot.L[i], c = m.cam; return [c.x + (F.x + (s.x + s.w / 2) * F.z) * c.s, c.y + (F.y + (s.y + s.h / 2) * F.z) * c.s, s.q * F.z * c.s]; };
+m.show(w); m.lines(['asks']); await still(); const [a, b, d, e] = ['a', 'b', 'd', 'e'].map(at);
+// they stand inside their box, below everything else in it, and only where there is something to say
+for (const n of w.nodes) { if (!n.foot.L.length) continue; const F = m.feet(n), bottom = F.y + n.foot.h * F.z; assert(F.x >= n.X && bottom <= n.Y + n.bh + .01, n.path); for (const s of n.foot.L) assert(F.x + (s.x + s.w) * F.z <= n.X + n.bw + .01, `${n.path}: ${s.t} is too wide`); for (const k of n.kids) assert(k.Y + k.bh <= F.y + .01, `a sign lies over ${k.path}`); }
+assert.deepEqual(w.nodes.filter(n => n.foot.L.length).map(n => n.path).sort(), ['a', 'b', 'd']); assert.equal(e.foot.h, 0); assert.equal(b.foot.L.length, 8); assert.equal(b.foot.L.at(-1).t, 'and 5 more'); assert(!b.foot.L.at(-1).url);
+assert.match(d.foot.L[0].t, /^↗ …?.*example\.org$/); assert(d.foot.L.some(s => s.t.startsWith('→ c: built for 1')), d.foot.L.map(s => s.t).join());
+// from afar its words can't be read: a tap means the box
+m.zoom(.2, 0, 0); await still(); { const [x, y, px] = sign(a); assert(px < 8); assert(!m.page_at(x, y, true)); await tap(x, y); assert.deepEqual(opened, []); }
+// near by: it opens once, in a tab that knows nothing of this one, and nothing moves, is chosen or is let go of
+m.go(a); await still(); m.select(null); said.length = 0; { const [x, y, px] = sign(a), was = seen(); assert(px >= 8, `${px}`); assert.deepEqual(await tap(x, y), []); assert.deepEqual(opened.splice(0), [['https://example.org/spec', '_blank', 'noopener noreferrer']]); assert.equal(seen(), was);
+  await tap(x, y, 2); assert.deepEqual(opened, [], 'the second tap of a double tap opened it again'); assert.equal(seen(), was);
+  // a finger that drags, or a second finger, opens nothing; nor does a click elsewhere afterwards
+  const p = down(x, y); on.pointermove({ ...p, clientX: x + 40 }); on.pointerup({ ...p, clientX: x + 40, timeStamp: p.timeStamp + 500, type: 'pointerup' }); on.click({ detail: 1 }); await still(); assert.deepEqual(opened, []); m.pan(-40, 0); await still();
+  const q = down(x, y); down(x + 50, y, { pointerId: 2 }); for (const pointerId of [1, 2]) on.pointerup({ ...q, pointerId, type: 'pointerup' }); on.click({ detail: 1 }); assert.deepEqual(opened, []);
+  const c = down(x, y); on.pointercancel({ ...c, type: 'pointercancel' }); on.click({ detail: 1 }); assert.deepEqual(opened, []); }
+// a sign that says that the other end has moved on leads to the box where the newer version stands, and back again
+m.go(d); await still(); said.length = 0; { const i = d.foot.L.findIndex(s => s.to), [x, y] = sign(d, i), boxes = () => JSON.stringify(w.nodes.map(n => [n.X, n.Y, n.bw, n.bh])), was = boxes(), cam = JSON.stringify(m.cam); assert.equal(m.page_at(x, y, false).to, at('c')); assert.deepEqual(await tap(x, y), [['box', 'c']]); assert.deepEqual(opened, []); assert.equal(m.here, at('c')); assert.notEqual(JSON.stringify(m.cam), cam);
+  const r = m.box(at('c')); assert(r.x >= 0 && r.y >= 0 && r.x + r.w <= 800 && r.y + r.h <= 600, 'the box it leads to is not in sight'); assert.equal(boxes(), was); assert(m.back()); await still(); const c = JSON.parse(cam); for (const k in c) assert(Math.abs(c[k] - m.cam[k]) < 1e-6 * Math.max(1, Math.abs(c[k])), 'the way back leads elsewhere'); }
+// the line whose other end has moved on carries its sign; the one that fits carries none
+assert.deepEqual(m.strands.shown.map(p => [p.a.path, p.odd]).sort(), [['d', 2], ['e', 0]]);
+// read once more: every box stands where it stood
+{ const w2 = await read(files(), { forms: JSON.parse(fs.readFileSync('map/forms.json', 'utf8')) }), was = JSON.stringify(w.nodes.map(n => [n.path, n.X, n.Y, n.bw, n.bh])); m.swap(w2); await still(); assert.equal(JSON.stringify(w2.nodes.map(n => [n.path, n.X, n.Y, n.bw, n.bh])), was); }
+console.log('ok');

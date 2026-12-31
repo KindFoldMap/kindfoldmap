@@ -76,6 +76,7 @@ def new(kind, path):
 
 
 def main(a):
+    if a[:1] != ['open'] and {'--help', '-h'} & set(a) or a[:1] == ['site'] and a[1:2] and a[1].startswith('-'): a = []              # a folder called --help is never meant
     if len(a) >= {'check': 2, 'try': 2, 'get': 2, 'draw': 3}.get(a[0] if a else '', 99) and not os.path.isdir(a[1]):
         print(f'there is no folder {a[1]}', file=sys.stderr); return 2
     if len(a) == 2 and a[0] == 'check':
@@ -112,9 +113,11 @@ def main(a):
         from .live import Trouble
         from .site import the_map
         if not os.path.isdir(a[2]): print(f'there is no folder {a[2]}', file=sys.stderr); return 2
-        try: n, k, (first, rest), shut, loose, other = the_map(a[1], a[2])
+        try: n, k, (first, rest), shut, loose, other, came, stayed = the_map(a[1], a[2])
         except Trouble as x: print(x, file=sys.stderr); return 1
         print(f'{os.path.join(a[1], "index.html")}: {k} files in {n} {"repository" if n == 1 else "repositories"}, {(first + rest) / 1e6:.1f} MB; the page itself {first / 1e6:.1f}')
+        for n, k, at in came: print(f'library {n}: {k} {"form" if k == 1 else "forms"} came along, from {at}')
+        for n, why in stayed: print(f'library {n} did not come along: {why}', file=sys.stderr)
         for p, why in shut: print(f'closed: {p} {why}', file=sys.stderr)
         for p, named, taken in other: print(f'{p} stands at commit {taken[:7]}, and the repository around it names {named[:7]}: the page shows {taken[:7]}', file=sys.stderr)
         if loose: print(f'{loose} files are not committed as they lie in the folder: the page shows the committed ones', file=sys.stderr)

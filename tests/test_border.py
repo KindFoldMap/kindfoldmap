@@ -79,7 +79,7 @@ class Border(unittest.TestCase):
         was = self.page(self.whole, 2); at = live.Here(self.whole); v = live.Live(at); s = live.Server(v); threading.Thread(target=s.serve_forever, args=(.05,), daemon=True).start()
         try: self.assertEqual(self.page(f'{s.host}/{s.word}', 'live'), was)
         finally: s.shutdown(); s.server_close(); v.texts.close()
-        out = f'{self.t}/page'; n, k, (first, rest), shut, loose, other = the_map(out, self.whole); self.assertEqual((n, k, shut, loose, other), (4, 22, [], 0, [])); self.assertEqual(self.page(out, 'own'), was)
+        out = f'{self.t}/page'; n, k, (first, rest), shut, loose, other, came, stayed = the_map(out, self.whole); self.assertEqual((n, k, shut, loose, other, came, stayed), (4, 22, [], 0, [], [], [])); self.assertEqual(self.page(out, 'own'), was)
         self.assertEqual(sorted(json.loads(words(out + '/own.json'))['files']), ['.gitmodules', 'about.toml', 'forms/part.toml', 'forms/talks_to.toml']); self.assertEqual(len(os.listdir(out + '/in')), 3)
 
     def test_a_page_to_hand_over_holds_what_is_committed(self):
@@ -105,7 +105,7 @@ class Border(unittest.TestCase):
         t = f'{self.t}/MARKER-home/anna'; f, out = t + '/mega', f'{self.t}/clean'; os.makedirs(t); lib(t + '/words', 'good'); lib(t + '/secrets', 'MARKER'); lib(t + '/otherwise', 'MARKER'); lib(t + '/added', 'plain'); put(t + '/loose/about.toml', 'gives = ["MARKER"]\n'); put(t + '/loose/forms/MARKER.toml', 'is = "kind"\nsays = "MARKER"\n')
         git(self.t, 'clone', '-q', '--recurse-submodules', self.at + '/mega', f); room = f + '/parts/room'; self.assertEqual(json.loads(json.dumps(run(f, out).returncode)), 0); clean = sorted(os.listdir(out))
         # committed: a list that names the library beside it, one that isn't in any commit, and one whose remote says that it is another repository
-        put(f + '/about.toml', MEGA['about.toml'] + '[uses]\nw = "../words"\nl = "../loose"\no = "../otherwise"\nown = "./mine"\n'); put(f + '/mine/about.toml', 'gives = ["here"]\n'); put(f + '/mine/forms/here.toml', 'is = "kind"\nsays = "x"\n'); git(f, 'add', '-A'); git(f, 'commit', '-qm', 'list'); git(t + '/otherwise', 'remote', 'add', 'origin', 'https://github.com/else/otherwise')
+        put(f + '/about.toml', MEGA['about.toml'] + '[uses]\nw = "../words"\nl = "../loose"\no = "../otherwise"\nown = "./mine"\nq = "../nameless"\n'); lib(t + '/nameless', 'MARKER'); git(t + '/words', 'remote', 'add', 'origin', f'{t}/MARKER/words.git'); put(f + '/mine/about.toml', 'gives = ["here"]\n'); put(f + '/mine/forms/here.toml', 'is = "kind"\nsays = "x"\n'); git(f, 'add', '-A'); git(f, 'commit', '-qm', 'list'); git(t + '/otherwise', 'remote', 'add', 'origin', 'https://github.com/else/otherwise')
         # not committed, in the outer one and in the one inside: a changed file, a new one, a staged one, links, a repository, one added as a submodule, another list, a changed library
         for d in (f, room):
             put(d + '/forms/part.toml', 'is = "kind"\nsays = "MARKER"\n'); put(d + '/MARKER.md'); put(d + '/MARKER/a.md'); put(d + '/MARKER-staged.md'); git(d, 'add', 'MARKER-staged.md'); os.symlink('/etc/MARKER', d + '/link-MARKER'); lib(d + '/repo-MARKER', 'MARKER'); git(d, 'submodule', '--quiet', 'add', t + '/added', 'sub-MARKER'); put(d + '/.kindfoldmap/about.toml', 'is = "part"\nname = "MARKER"\n[uses]\ns = "../secrets"\n')
@@ -113,6 +113,8 @@ class Border(unittest.TestCase):
         git(f, 'config', 'user.name', 'MARKER'); git(f, 'config', 'remote.origin.url', f'{t}/MARKER/MARKER-plans.git'); git(room, 'config', 'remote.origin.url', f'file://{t}/MARKER/MARKER-room.git'); git(f + '/adapter', 'config', 'remote.origin.url', 'https://MARKER:MARKER@example.org/MARKER/MARKER.git')
         shutil.rmtree(room + '/code'); os.mkdir(room + '/code'); put(room + '/code/.git', f'gitdir: {t}/words/.git\n')
         o = run(f, out); self.assertEqual(o.returncode, 0, o.stderr); self.assertIn('are not committed', o.stderr); self.assertIn('closed: parts/room/code is another repository, and its .git lies outside', o.stderr); self.assertIn('3 repositories', o.stdout)
+        self.assertRegex(o.stdout, r'library \.\./words: 1 form came along, from .*/anna/words, commit [0-9a-f]{7}\n'); self.assertEqual(o.stdout.count('came along'), 1)      # the one who hands it over is told; the page isn't
+        for n, why in (('nameless', 'has no remote'), ('otherwise', 'is another repository, else/otherwise'), ('loose', 'nothing of it is committed')): self.assertRegex(o.stderr, rf'library \.\./{n} did not come along: .*{why}')
         for d, _, F in os.walk(out):
             for n in F:
                 self.assertNotIn('MARKER', n)
@@ -121,6 +123,8 @@ class Border(unittest.TestCase):
         own = json.loads(words(out + '/own.json')); self.assertEqual((own['name'], own['origin'], list(own['libraries']), own['wrong']), ('mega', '', ['../words'], [])); self.assertEqual(list(own['libraries']['../words']['forms']), ['good']); self.assertIn('from a commit', json.dumps(own['libraries'])); self.assertEqual([s['path'] for s in own['subs']], ['adapter', 'parts/room']); self.assertEqual(sorted(os.listdir(out)), clean)
         # a repository inside that stands at another commit than the one named: it is said
         git(f + '/adapter', 'commit', '-q', '--allow-empty', '-m', 'y'); o = run(f, out); self.assertRegex(o.stderr, r'adapter stands at commit [0-9a-f]{7}, and the repository around it names [0-9a-f]{7}: the page shows'); self.assertIn('another commit', json.dumps(json.loads(words(out + '/own.json'))['wrong']))
+        # a folder without a remote can't tell which is meant: it takes what lies beside it, and says so
+        git(f, 'remote', 'remove', 'origin'); o = run(f, out); self.assertIn('library ../nameless: 1 form came along', o.stdout); self.assertEqual(sorted(json.loads(words(out + '/own.json'))['libraries']), ['../nameless', '../otherwise', '../words'])
         # a folder in a repository: refused, and nothing is written
         o = run(f + '/mine', out + '2'); self.assertEqual(o.returncode, 1); self.assertIn('a folder inside the repository', o.stderr); self.assertFalse(os.path.exists(out + '2'))
 

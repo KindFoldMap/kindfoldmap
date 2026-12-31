@@ -1,7 +1,7 @@
 """Draws a world as one page. It knows shapes (box, row, steps, chip), never a kind."""
 import base64, hashlib, json, os, re
 from html import escape
-from . import text
+from . import built, text
 from .read import plain_file
 from .tries import IN_WORDS, tries
 
@@ -59,16 +59,26 @@ def page(world, folders_at='', tried=()):
     for c, idea, r, what in tried:
         if what == IN_WORDS: continue
         for at, other in ((c, idea), (idea, c)): seen.setdefault(id(at), []).append(f'<div class="tried {r.replace(" ", "-")}"><b>{e(r)}</b> {e(other.name)}: {e(what)}</div>')
-    N = {id(c): i for i, c in enumerate(world.all())}; E = []
+    N = {id(c): i for i, c in enumerate(world.all())}; E = []; others = []
+    def end(c, x, z, s):                                 # the sentence about the version comes with the link, wherever it is shown
+        want = s.get('built_for')
+        if z is None or not isinstance(want, str) or not want.strip(): return s
+        if not others: others.append(built.Others(world))
+        return {**{f: v for f, v in s.items() if f != 'built_for'}, 'built_for': built.told(want, others[0].built(world, c, x, z, want))}
+    ends = {id(c): [(n, l, x, z, end(c, x, z, s)) for n, l, x, z, s in world.ends(c)] for c in world.all()}
     for c in world.all():
-        for n, l, x, z, s in world.ends(c):
+        for n, l, x, z, s in ends[id(c)]:
             if z: E.append((c, n, l, z, s))
     back = {}
     def tells(l, s):                                    # what a link says: its words, then the fields of its form
         F = l.get('fields', {}); L = [text.inl(s['says'])] if s.get('says') else []
-        L += [f'{e(F.get(f, {}).get("label", plain(f)))}: {said(v, F.get(f, {}).get("show", "text"))}' for f, v in s.items() if f != 'says' and f not in world.links]
+        if s.get('built_for'): L.append(e(s['built_for']))
+        L += [f'{e(F.get(f, {}).get("label", plain(f)))}: {said(v, F.get(f, {}).get("show", "text"))}' for f, v in s.items() if f not in ('says', 'built_for') and f not in world.links]
         return f' <i>{" · ".join(L)}</i>' if L else ''
     for c, n, l, z, s in E: back.setdefault(id(z), {}).setdefault(l.get('back', n), []).append((c, l, s))
+
+    def web(x, c):                                      # a page on the web is opened by whoever taps it, and by nothing else
+        p = world.page(x, c); return f'<a class="web" href="{q(p[0])}" target="_blank" rel="noopener noreferrer">↗ {e(p[0])}</a>' if p and p[0] else f'<s>{e(x)}</s>'
 
     def box(c, deep):
         k = world.kinds.get(c.kind, world.kinds.get('thing', {})); d = {**k.get('draw', {}), **c.data.get('draw', {})}; fields = k.get('fields', {}); D = c.data
@@ -83,8 +93,8 @@ def page(world, folders_at='', tried=()):
             h += f'<div class="f f-{q(f)}">' + (f'<b class="l">{e(label)}:</b> ' if label else '') + said(D[f], s.get('show', 'text'), s.get('unit', '')) + '</div>'
         ls = ''
         for n, l in world.links.items():
-            L = [(x, z, s) for m, _, x, z, s in world.ends(c) if m == n]
-            if L: ls += f'<div class="to" style="--l:{q(l.get("draw", {}).get("colour", "#16161a"))}"><b>{e(plain(n))} →</b> ' + ', '.join((f'<a data-go="{N[id(z)]}">{e(z.name)}</a>' if z else f'<s>{e(x)}</s>') + tells(l, s) for x, z, s in L) + '</div>'
+            L = [(x, z, s) for m, _, x, z, s in ends[id(c)] if m == n]
+            if L: ls += f'<div class="to" style="--l:{q(l.get("draw", {}).get("colour", "#16161a"))}"><b>{e(plain(n))} →</b> ' + ', '.join((f'<a data-go="{N[id(z)]}">{e(z.name)}</a>' if z else web(x, c)) + tells(l, s) for x, z, s in L) + '</div>'
         for b, L in back.get(id(c), {}).items(): ls += f'<div class="to from"><b>{e(b)} ←</b> ' + ', '.join(f'<a data-go="{N[id(z)]}">{e(z.name)}</a>' + tells(l, s) for z, l, s in L) + '</div>'
         ls += ''.join(seen.get(id(c), []))
         fs = h[top:]; h = h[:top]; tx = ''

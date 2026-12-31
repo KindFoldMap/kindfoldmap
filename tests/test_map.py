@@ -58,10 +58,20 @@ class Map(unittest.TestCase):
         self.assertGreater(len(seen), 15)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_all_modules_are_asked_for_at_once(self):
+        """index.html names each module that the page takes in, so that a phone doesn't find them one behind the other"""
+        at = os.path.join(HERE, 'map'); self.assertEqual(sorted(re.findall(r'<link rel="modulepreload" href="([^"]+)">', words(os.path.join(at, 'index.html')))), sorted(f for f in os.listdir(at) if f.endswith('.js') and f != 'app.js'))
+
     def test_a_token_goes_to_github_alone(self):
         o = subprocess.run([NODE, 'tests/github.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_what_is_proposed_stands_on_the_map_and_moves_no_box(self):
+        o = subprocess.run([NODE, 'tests/shows.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    def test_the_list_of_folders_and_the_page_on_github(self):
+        o = subprocess.run([NODE, 'tests/tree.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
     def test_a_kind_decides_its_sidebar(self):
         o = subprocess.run([NODE, 'tests/side.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
@@ -80,6 +90,14 @@ class Map(unittest.TestCase):
     @unittest.skipUnless(NODE, 'no Node here')
     def test_lines_lie_side_by_side(self):
         o = subprocess.run([NODE, 'tests/cables.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_how_much_room_each_box_gets(self):
+        o = subprocess.run([NODE, 'tests/room.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_what_taps_and_keys_do(self):
+        o = subprocess.run([NODE, 'tests/hands.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
     def test_a_silent_download_ends(self):

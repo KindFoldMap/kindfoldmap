@@ -24,4 +24,15 @@ e = await fails(url => url.includes('jsdelivr') ? R('', 404) : R('', 403, { 'x-r
 e = await fails(() => R('{"message":"You have exceeded a secondary rate limit"}', 403), { token: TOKEN }); assert.match(e.message, /in a minute/); assert(!e.private);
 let bad = 2; hub((url, o) => url.includes('/blobs/') && bad-- > 0 ? R('', 502) : good(url, o)); f = await fromGitHub('one/thing', { token: TOKEN }); assert.equal(await f.text('a b.md'), 'hé\n'); assert.equal(asked.length, 5);          // a short failure is asked again
 bad = 9; await assert.rejects(f.text('raw'), /answered 502/); assert.equal(asked.length, 8);
+// tags cost a question: none is asked unless a link says which version it was built for and nothing else answers, and then one
+{
+  const { read } = await import('../map/read.js'), fs = await import('fs'), forms = JSON.parse(fs.readFileSync('map/forms.json', 'utf8')), form = 'is = "link"\nsays = "asks"\n', OLD = 'd'.repeat(40);
+  const map = async (rule, built, tags) => { const T = { 'about.toml': 'is = "thing"\npromise = "p"\n', 'forms/asks.toml': form, 'rule.toml': 'is = "thing"\npromise = "p"\n' + rule, 'code.toml': `is = "thing"\npromise = "p"\nasks = { to = "rule"${built} }\n`, 'more.toml': `is = "thing"\npromise = "p"\nasks = { to = "rule"${built} }\n` };
+    hub(url => url === `${api}/commits/HEAD` ? R(C) : url.includes('/git/trees/') ? R(JSON.stringify({ tree: Object.keys(T).map(path => ({ path, type: 'blob', mode: '100644', size: T[path].length, sha: A })) })) : url.includes('/tags') ? tags() : url.startsWith('https://raw.githubusercontent.com/') ? R(T[url.split(C + '/')[1]]) : R('', 404));
+    const w = await read(await fromGitHub('one/thing'), { forms }); return [w.nodes.find(n => n.path === 'code.toml').links.find(l => l.name === 'asks').says, asked.filter(([u]) => u.includes('/tags')).length]; };
+  const two = () => R(JSON.stringify([{ name: 'v1.4', commit: { sha: C } }, { name: 'v1.2', commit: { sha: OLD } }])), never = () => { throw new Error('the tags were asked for'); };
+  assert.deepEqual(await map('', '', never), ['', 0]); assert.deepEqual(await map('version = "1.4"\n', ', built_for = "1.2"', never), ['built for 1.2, now 1.4', 0]); assert.deepEqual(await map('', `, built_for = "${C.slice(0, 7)}"`, never), ['built for ccccccc', 0]);
+  assert.deepEqual(await map('', ', built_for = "1.2"', two), ['built for 1.2, now v1.4 (in thing)', 1]); assert.deepEqual(await map('', ', built_for = "1.4"', two), ['built for 1.4', 1]);
+  for (const t of [() => R('', 403, { 'x-ratelimit-remaining': '0' }), () => R(JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ name: 'v' + i, commit: { sha: OLD } }))))]) assert.match((await map('', ', built_for = "1.2"', t))[0], /^built for 1.2; what it is now is not known: /);
+}
 console.log('ok');

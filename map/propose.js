@@ -2,7 +2,7 @@
 // a proposal leaves only as a patch, a link or a GitHub form that the person hands on themselves.
 // A link comes from a stranger: it can fill a proposal, or be refused with a sentence, and nothing else.
 
-import {beside} from './home.js';
+import {HOME, beside} from './home.js';
 import {told} from './review.js';
 
 const MOST = {packed: 60000, open: 4e6, steps: 500, path: 1000, address: 7500, tries: 1500};
@@ -52,7 +52,7 @@ export class Proposal {
   /** the text of a file as it would be after the proposal */
   async text(path) {
     const f = this.now().get(path);
-    if (!f) throw new Error(`there is no file "${path}"`);
+    if (!f) { opened(this.world.files, path); throw new Error(`there is no file "${path}"`); }           // in a repository that is closed here it is only out of sight
     return f.text ?? this.old(f.from);
   }
   old(path) { return this.world.files.text(path).catch(x => { throw new Error(`"${path}" ${x.message}`); }); }
@@ -88,8 +88,20 @@ export class Proposal {
     return all.filter(c => c.do !== 'edit' || c.no || c.before !== c.after).sort((a, b) => a.path < b.path ? -1 : 1);
   }
 
+  /** one proposal for each repository that something is proposed in: [{path: where it lies in here, '' for the opened one, name, of: Proposal, with the paths as that repository knows them}] */
+  split() {
+    const M = new Map(), files = this.world.files;
+    for (const s of this.steps) {
+      const w = whose(files, s.path), k = w?.path ?? '', cut = p => p === k ? '' : p.slice(k.length + 1);
+      if (!M.has(k)) M.set(k, {path: k, name: w ? w.repo?.split('/').pop() ?? k.split('/').pop() : files.name, of: w ? new Proposal({files: w.open, name: k.split('/').pop()}) : new Proposal(this.world)});
+      const to = M.get(k).of; to.steps.push(!w ? {...s} : {...s, path: cut(s.path) || mainOf(w.open), ...(s.to && {to: cut(s.to)})});
+    }
+    return [...M.values()].sort((a, b) => a.path < b.path ? -1 : 1);
+  }
+
   /** text for `git apply`; save it as a file, copying it by hand can lose line ends */
   async patch() {
+    if (this.steps.some(s => whose(this.world.files, s.path))) { const L = this.split(); if (L.length > 1) throw new Error('these changes lie in several repositories: hand on each by itself'); return L[0].of.patch(); }
     const mode = new Map(this.world.files.list.map(f => [f.path, f.mode === '100755' ? '100755' : '100644'])), out = [];
     for (const s of this.steps) if (s.note) out.push(...`${s.path}: ${s.note}`.split(/\r\n|[\r\n]/).map(l => `# ${l}\n`));
     const all = await this.changes();
@@ -145,6 +157,12 @@ export class Proposal {
     return `${page}#at=${encodeURIComponent(this.world.files.at)}${this.world.files.closed ? '&private=1' : ''}&p=${p}`;        // private: whoever opens it is asked for a token before anything is asked for
   }
 
+  /** the places a link's steps speak of, so that the repositories they lie in are opened first. A damaged link names none, and fromLink() says so */
+  static async places(hash) {
+    const p = new URLSearchParams(String(hash).replace(/^[^#]*#/, '')).get('p') ?? ''; if (!p || !/^[\w-]+$/.test(p) || p.length > MOST.packed) return [];
+    try { const L = JSON.parse(await unpack(p)); return Array.isArray(L) ? [...new Set(L.slice(0, MOST.steps).flatMap(s => [s?.path, s?.to]).filter(x => typeof x === 'string'))] : []; } catch { return []; }
+  }
+
   /** which repository or folder a link speaks of, or null */
   static where(hash) {
     const at = new URLSearchParams(String(hash).replace(/^[^#]*#/, '')).get('at') ?? '';
@@ -152,7 +170,8 @@ export class Proposal {
   }
 
   /** puts the proposal of a link here. What lies changed in the folder stays, and the link's changes come on top.
-      A commit never changes, so there a link fits as a whole or is refused. A folder does change: what no longer fits goes into lost, and the rest is taken */
+      A commit never changes, so there a link fits as a whole or is refused. A folder does change: what no longer fits goes into lost, and the rest is taken.
+      So does what lies in a repository that is not open here (closed: true): it comes back when that one is opened */
   async fromLink(hash) {
     const at = Proposal.where(hash), p = new URLSearchParams(String(hash).replace(/^[^#]*#/, '')).get('p') ?? '';
     if (!at || !/^[\w-]+$/.test(p) || p.length > MOST.packed) throw new Error('this link holds no proposal that can be read');
@@ -163,7 +182,7 @@ export class Proposal {
     const fresh = new Proposal(this.world), lost = [], folder = at.startsWith('folder:'); for (const s of this.steps) if (s.here) fresh.put({...s});
     for (const s of steps) {
       if (!s || typeof s !== 'object' || !['note', 'add', 'move', 'edit', 'remove'].includes(s.do)) throw new Error('this link holds a change that nobody can read');
-      try { if (!folder || !await fresh.there(s)) await fresh.take(s); } catch (x) { if (!folder) throw x; good(s.path); lost.push({do: s.do, path: s.path, ...(typeof s.to === 'string' && {to: s.to}), ...(typeof s.note === 'string' && {note: s.note}), raw: s, why: x.message}); }
+      try { if (!folder || !await fresh.there(s)) await fresh.take(s); } catch (x) { if (!folder && !x.closed) throw x; good(s.path); lost.push({do: s.do, path: s.path, ...(typeof s.to === 'string' && {to: s.to}), ...(typeof s.note === 'string' && {note: s.note}), raw: s, why: x.message, ...(x.closed && {closed: true})}); }
     }
     this.steps = fresh.steps; this.files = null; this.undone = []; this.lost = lost;
     return this;
@@ -171,7 +190,7 @@ export class Proposal {
 
   /** one step as a link holds it, on top of the others; an error says why it can't be taken */
   async take(s) {
-    const {path, to, after, was, lines: l} = s, note = s.note ?? '';
+    const {path, to, after, was, lines: l} = s, note = s.note ?? ''; if (typeof path === 'string') opened(this.world.files, path, s.do === 'note');
     if (s.do === 'note') return this.note(path, note);
     if (s.do === 'add') return this.add(path, after, whole(note));
     if (s.do === 'move') return this.move(path, to, whole(note), s.bare === true);
@@ -201,6 +220,7 @@ export class Proposal {
 
   /** the address of GitHub's form for a new issue, filled in; null when the folder is not from GitHub. The person reads and sends it. */
   async issue(page) {
+    if (this.steps.some(s => whose(this.world.files, s.path))) { const L = this.split(); if (L.length > 1) throw new Error('these changes lie in several repositories: hand on each by itself'); return L[0].of.issue(page); }
     const m = /^github:([^@]+)@(.+)$/.exec(this.world.files.at);
     if (!m) return null;
     const c = await this.changes(), patch = await this.patch(), words = await told(this), n = c.length;
@@ -215,6 +235,9 @@ export class Proposal {
   }
 }
 
+/** the file that a remark on a whole repository stands with: what speaks for it, or its first one */
+const mainOf = files => [`${HOME}/about.toml`, 'about.toml', 'README.md'].find(p => files.list.some(f => f.path === p)) ?? files.list[0]?.path ?? 'README.md';
+
 /** a step in a few words, for a button or a title */
 export const said = s => ({edit: `change ${s.path}`, add: `add ${s.path}`, remove: `remove ${s.path}`, move: `move ${s.from ?? s.path} to ${s.to ?? s.path}`, note: `note on ${s.path}`})[s.do];
 
@@ -227,12 +250,23 @@ export function undoKey(e) {
 /** does a step still stand on the same text as when it was made? */
 async function fits(p, s) { return s.before === undefined || p.now().has(s.path) && await p.text(s.path) === s.before; }
 
-/** another repository inside this one keeps its own files: a patch for this one can't reach them */
+/** the repository open inside this one that a path lies in, the innermost one, or null when the path is the opened one's own */
+export function whose(files, path) { let s = null; for (const x of files.subs ?? []) if (x.open && (path === x.path || path.startsWith(x.path + '/')) && !(s && s.path.length > x.path.length)) s = x; return s; }
+
+/** an error when a path lies in a repository that is not open here. A remark is fine: it changes nothing in there */
+function opened(files, p, note) { const x = !note && (files.subs ?? []).find(x => !x.open && (p === x.path || p.startsWith(x.path + '/'))); if (x) throw Object.assign(new Error(`"${p}" lies in another repository, "${x.path}", and that one is not open here: open it on the map first`), {closed: true}); }
+
+/** a repository inside this one keeps its own files. A step may lie in one that is open here, and then goes into a proposal of that one (split()); no step reaches from one into another */
 function outside(files, s) {
-  if (s.do !== 'note') for (const {path} of files.subs ?? []) for (const p of [s.path, s.do === 'move' ? s.to : null]) if (typeof p === 'string') {
-    if (p === path || p.startsWith(path + '/')) throw new Error(`"${p}" belongs to another repository, the one in "${path}": open that one by itself to propose a change in it`);
-    if (path.startsWith(p + '/') && s.do !== 'add') throw new Error(`another repository lies in "${p}", so it can't be moved or removed from here`);
+  const at = [s.path, s.do === 'move' ? s.to : null].filter(p => typeof p === 'string'), W = at.map(p => whose(files, p));
+  for (const [i, p] of at.entries()) {
+    const w = W[i]; opened(files, p, s.do === 'note');
+    if (s.do === 'note') continue;
+    if (w && p === w.path) throw new Error(`"${p}" is a repository of its own, so it can't be ${s.do === 'move' ? 'moved' : s.do === 'remove' ? 'deleted' : 'changed'} like a folder`);
+    if (s.do !== 'add') for (const {path} of files.subs ?? []) if (path.startsWith(p + '/')) throw new Error(`another repository lies in "${p}", so it can't be moved or removed from here`);
+    const c = w && (w.open.changed || []).find(c => [c.path, c.to].includes(p.slice(w.path.length + 1))); if (c) throw new Error(`"${p}" is changed in your folder already and not committed there. Commit it first, then change it here`);
   }
+  if (W.length > 1 && W[0] !== W[1]) throw new Error(`"${at[0]}" and "${at[1]}" lie in two repositories, and a file can't move from one into the other: make it anew there, and delete it here`);
 }
 
 // ---- one step on the files as they would be; whoever calls it finds out here that a step can't be taken
