@@ -1,6 +1,6 @@
 // A picture file as a picture. The file may come from anybody: it is only ever decoded by the browser, never put into the page as markup, and never asked to be larger than a page can bear.
 import { ending } from './code.js';
-const MOST = 6e6, SVG = 5e4, PIXELS = 3e7, SIDE = 360, TYPE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
+const MOST = 6e6, SVG = 5e4, PIXELS = 3e7, SIDE = 360, SHARP = 1.5e6, LONG = 2400, TYPE = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 export const pictured = (p, size) => !!TYPE[ending(p)] && size > 0 && size <= (ending(p) === 'svg' ? SVG : MOST);
 
 /** [width, height] as the first bytes say, before anything is unpacked: a small file can hold a picture of ten thousand million points. null: not what its name says */
@@ -93,20 +93,24 @@ const fit = (w, h) => { const k = Math.min(1, SIDE / Math.max(w, h)); return [Ma
 let one = Promise.resolve(), spent = 0, whose = '';        // drawings come one after the other; when a map's drawings have held the page for three seconds in all, the rest stay sentences
 /** another project begins: its drawings have their own three seconds */
 export function anew(project) { if (project !== whose) { whose = project; spent = 0; } }
-/** bytes → a canvas of SIDE points at most, or an error that says why not */
+async function turn(f) {
+  let done; const before = one; one = new Promise(f => done = f); await before; if (spent > 3000) { done(); throw new Error('A picture that is not drawn here: the drawings of this map are slow.'); } const start = performance.now();
+  try { return await f(); } finally { spent += Math.max(0, performance.now() - start - 60); done(); }
+}
+/** a drawing, k times its own size → [canvas, milliseconds that its points took] */
+async function points(svg, w, h, k) {
+  const c = document.createElement('canvas'), from = new Image(); [c.width, c.height] = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
+  from.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(c.width, c.height)); await from.decode(); const t = performance.now(), g = c.getContext('2d'); g.drawImage(from, 0, 0, c.width, c.height); g.getImageData(0, 0, 1, 1); return [c, performance.now() - t];
+}
+/** bytes → a canvas of SIDE points at most, or an error that says why not. A drawing has no points of its own: its canvas brings sharp(), which draws it again large enough to read its words, unless that would take long */
 export async function picture(b, p) {
-  const kind = ending(p), c = document.createElement('canvas'); let from, w, h;
-  if (kind === 'svg') {
-    let done; const before = one; one = new Promise(f => done = f); await before; if (spent > 3000) { done(); throw new Error('A picture that is not drawn here: the drawings of this map are slow.'); } const start = performance.now();
-    try {
+  const kind = ending(p), c = document.createElement('canvas'); let from;
+  if (kind === 'svg') return turn(async () => {
     const t = new TextDecoder('utf-8', { fatal: true }).decode(b); if (/<!ENTITY|<!DOCTYPE[^>]*\[/i.test(t)) no();              // words that stand for words can grow without end while they are read
-    const [W, H, svg] = redrawn(new DOMParser().parseFromString(t, 'image/svg+xml').documentElement); w = W; h = H;
-    const k = SIDE / Math.max(w, h); [c.width, c.height] = [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
-    from = new Image(); from.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(c.width, c.height)); await from.decode(); const g = c.getContext('2d'); g.drawImage(from, 0, 0, c.width, c.height); g.getImageData(0, 0, 1, 1);
-    } finally { spent += Math.max(0, performance.now() - start - 60); done(); } return c;
-  } else {
-    const m = measure(b, kind === 'jpg' ? 'jpeg' : kind); if (!m || !m[0] || !m[1]) throw new Error('Not a picture, although it is called one.'); if (m[0] * m[1] > PIXELS) throw new Error(`A picture of ${m[0]} × ${m[1]} points: too big to be drawn here.`);
-    from = await createImageBitmap(new Blob([b], { type: TYPE[kind] })); [c.width, c.height] = fit(from.width, from.height);
-  }
+    const [w, h, svg] = redrawn(new DOMParser().parseFromString(t, 'image/svg+xml').documentElement), k = SIDE / Math.max(w, h), [c, took] = await points(svg, w, h, k), more = Math.min(LONG / Math.max(w, h), Math.sqrt(SHARP / (w * h)));
+    if (took * (more / k) ** 2 < 1000) c.sharp = () => turn(async () => (await points(svg, w, h, more))[0]); return c;
+  });
+  const m = measure(b, kind === 'jpg' ? 'jpeg' : kind); if (!m || !m[0] || !m[1]) throw new Error('Not a picture, although it is called one.'); if (m[0] * m[1] > PIXELS) throw new Error(`A picture of ${m[0]} × ${m[1]} points: too big to be drawn here.`);
+  from = await createImageBitmap(new Blob([b], { type: TYPE[kind] })); [c.width, c.height] = fit(from.width, from.height);
   c.getContext('2d').drawImage(from, 0, 0, c.width, c.height); from.close?.(); return c;
 }
