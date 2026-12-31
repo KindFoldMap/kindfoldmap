@@ -118,7 +118,7 @@ export async function given(read) {
     To GitHub goes only the address of the library itself, never a token and never a word of the folder. */
 export function libraries(files, has, text) {
   const kept = new Map(), here = /^github:([\w-]+\/[\w.-]+?)(?:@|\/tree\/|$)/.exec(files.at || '')?.[1] || files.origin;
-  return place => { const k = written(place); if (!kept.has(k)) kept.set(k, get(place, k)); return kept.get(k); };
+  return place => { const k = written(place); if (!kept.has(k)) { const o = get(place, k); kept.set(k, o); o.catch(() => kept.delete(k)); } return kept.get(k); };         // what failed is tried again the next time
   async function get(place, k) {
     if (!place.repo && !place.path.startsWith('..')) { const at = place.path ? place.path + '/' : ''; if (!has(at + 'about.toml')) throw new Error(`there is no folder ${k} with an about.toml`); return given(async f => has(at + f) ? text(at + f) : null); }
     if (files.libraries && Object.hasOwn(files.libraries, k)) return safe(files.libraries[k]);

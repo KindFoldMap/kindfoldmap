@@ -5,6 +5,7 @@ import { readable } from './code.js';
 import { pictured } from './picture.js';
 import { facts, factsKey, loose, seenBy, paint } from './shapes.js';
 import { drawn } from './door.js';
+import { way } from './ways.js';
 const FONT = 'system-ui,-apple-system,"Segoe UI",sans-serif', MONO = 'ui-monospace,Menlo,Consolas,monospace', INK = '#16161a';
 const HUES = ['#1f5fbf', '#0b6b3a', '#a63a00', '#6b2fa0', '#8a5a10', '#0a6f86', '#a3195b', '#4a5a12', '#55555f', '#b3261e'];
 const MARK = { add: '#0b6b3a', edit: '#c77700', remove: '#b3261e', move: '#6b2fa0', note: '#1f5fbf' };
@@ -52,7 +53,7 @@ export class NestingMap {
     const by = new Map(), F = this.figures ??= new Map(); for (const [key, a] of asks) { const L = by.get(a.shape.code) || []; L.push([key, a]); by.set(a.shape.code, L); }
     await Promise.all([...by].map(async ([code, L]) => { const R = await drawn(code, L.map(x => x[1].box)); L.forEach(([key, a], i) => { F.set(key, R[i]); if (R[i].bad) a.n.world.wrong.push([a.n.path, `is shown as a plain box, because the way of drawing "${a.shape.name}" ${R[i].bad}`]); }); })); if (F.size > 5000) for (const k of [...F.keys()].slice(0, F.size - 4000)) F.delete(k);
   }
-  lay_once() { const r = this.world.root; this.big(r, this.W && this.H ? this.W / this.H : 1.4); this.put(r, 0, 0, 1); }
+  lay_once() { this.roads = new Map(); const r = this.world.root; this.big(r, this.W && this.H ? this.W / this.H : 1.4); this.put(r, 0, 0, 1); }
   shown(n) { return n.isPicture ??= !!n.file && n.file === n.path && n.dir === undefined && !n.concept && !!this.world.files.bytes && pictured(n.file, n.size); }
   text(n) {                                               // how many rows its text takes; a file is measured by its size, so that nothing moves when it is read
     if (n.file && n.dir === undefined && !n.concept || n.ghost && !n.texts?.length) return n.closed || n.file && !readable(n.file) ? 0 : Math.ceil((n.size || 0) / 30);
@@ -99,7 +100,7 @@ export class NestingMap {
     for (const k of L) if (d) { k.rx = 0; k.ry = H; H += k.h + g; W = Math.max(W, k.w); } else { k.ry = 0; k.rx = W; W += k.w + g; H = Math.max(H, k.h); }
     return d ? [W, H - g] : [W - g, H];
   }
-  gaps(L) { return Math.max(12, Math.sqrt(L.reduce((s, k) => s + k.w * k.h, 0) / L.length) * .03); }
+  gaps(L) { return Math.max(12, Math.sqrt(L.reduce((s, k) => s + k.w * k.h, 0) / L.length) * (L.some(k => k.concept) ? .065 : .03)); }       // between concepts there is room for the lines that connect them
   // a bag: each where there is room, highest up and furthest left. Gives [width, height, how bad]
   pack(n, L, like) {
     const gap = n.gap = this.gaps(L), most = Math.max(...L.map(k => k.w)), area = L.reduce((s, k) => s + (k.w + gap) * (k.h + gap), 0), mid = Math.sqrt(area * like), tries = L.length > 700 ? [1.05] : L.length > 150 ? [.95, 1.1, 1.25] : [.6, .7, .8, .9, 1, 1.1, 1.2, 1.35, 1.5, 1.75]; let best = null; const seen = new Set();
@@ -157,7 +158,7 @@ export class NestingMap {
   lines(names) { this.names = names && new Set(names); this.pairs = null; this.draw(); }
   // the answers to a question: Map node → {yes, text}. What lies around an answer stays bright, too, or one wouldn't see where it is
   answers(on) { this.told = on; this.path = on && new Set(); for (let n of on ? on.keys() : []) for (; n; n = n.up) this.path.add(n); this.draw(); }
-  changed(n) { this.pairs = null; if (n) { n.cut = null; this.inks(n); if (n.kids.length && n.dir === undefined && !n.concept && n.w) { const { w, h } = n; this.big(n); if (!n.first) this.fit(n, w, h); this.put(n, n.X, n.Y, n.z); } } this.draw(); }
+  changed(n) { this.pairs = null; if (n) { this.roads.clear(); n.cut = null; this.inks(n); if (n.kids.length && n.dir === undefined && !n.concept && n.w) { const { w, h } = n; this.big(n); if (!n.first) this.fit(n, w, h); this.put(n, n.X, n.Y, n.z); } } this.draw(); }
   // a file that was read keeps its place and size; what was found in it is made to fit there
   fit(n, w, h) { const { m, h: top } = n.head, W = w - 2 * m, H = h - top - 2 * m, kw = Math.max(...n.kids.map(k => k.rx + k.w)), kh = Math.max(...n.kids.map(k => k.ry + k.h)); n.inner = Math.min(W / kw, H / kh); n.w = w; n.h = h; }
   // proposed changes: what is new or moved gets a box of its own where it would lie; nothing else moves away from its place except its neighbours
@@ -195,7 +196,7 @@ export class NestingMap {
   // paints on for so many milliseconds; true when all is there
   go_on(j, ms) {
     const { g, cam } = this, end = performance.now() + ms; let n = 0; this.g = j.g; this.cam = j.cam; this.seen = j.seen; this.want = j.want;
-    try { while (j.todo.length) { if (++n % 32 === 0 && performance.now() > end) return false; const [x, veil, said] = j.todo.pop(); if (said) { this.g.globalAlpha = veil; this.answer(said, this.box(x)); } else this.one(x, this.box(x), veil, j.todo); } this.strings(); return true; }
+    try { while (j.todo.length) { if (++n % 32 === 0 && performance.now() > end) return false; const [x, veil, said] = j.todo.pop(); if (said) { this.g.globalAlpha = veil; this.answer(said, this.box(x)); } else this.one(x, this.box(x), veil, j.todo); } if (!this.paved(Math.max(end, performance.now() + 12))) return false; this.strings(); return true; }
     finally { this.g = g; this.cam = cam; }
   }
   // at most 200 pictures are kept, so a phone can bear them: what is out of sight goes first, and when all of them are in sight no more are fetched
@@ -282,29 +283,34 @@ export class NestingMap {
   }
 
   // ---- what hangs together
-  // each line runs to the very box, at every distance; lines that go the same way are drawn together along the boxes they leave and enter, so many of them stay readable
+  // each line runs to the very box, at every distance, and takes the gaps between the boxes like a road between houses (ways.js), so that it crosses no name and no text
+  paved(end) {                                             // looks for the ways, as far as the time allows; true when all are found. Each is found once, and placed anew in every picture
+    const here = this.here, mine = n => { while (n) { if (n === here) return true; n = n.up; } return false; };
+    if (!this.pairs) {                                     // two relationships of one sort between the same two boxes are one line
+      this.pairs = []; const seen = new Set(), add = (a, b, l, own) => { const k = a.path + '\n' + b.path; if (seen.has(k + '\n' + l.name)) return; seen.add(k + '\n' + l.name); this.pairs.push([a, b, l, own, k]); };
+      if (here || this.names) for (const n of this.each()) for (const l of n.links) { const a = !!here && mine(n), b = !!here && mine(l.to), own = a !== b && !(a && this.told_by(n).has(l)) && !holds(n, l.to) && !holds(l.to, n); if (own || this.names?.has(l.name)) add(n, l.to, l, own); }
+      for (const x of this.ghosts || []) if (x.from) add(x.from, x, { name: 'moves', colour: MARK.move, dashed: true }, true); this.pairs.sort((a, b) => a[3] - b[3]);
+    }
+    for (const [a, b, , , k] of this.pairs) if (!this.roads.has(k)) { if (performance.now() > end) return false; this.roads.set(k, way(a, b, n => this.walls(n), n => this.gutter(n))); }
+    return true;
+  }
   strings() {
-    const g = this.g, here = this.here, mine = n => { while (n) { if (n === here) return true; n = n.up; } return false; }; g.globalAlpha = 1;
-    if (!here && !this.names && !(this.ghosts || []).length) return;
-    if (!this.pairs) { this.pairs = []; for (const n of this.each()) for (const l of n.links) { const a = !!here && mine(n), b = !!here && mine(l.to), own = a !== b && !(a && this.told_by(n).has(l)) && !holds(n, l.to) && !holds(l.to, n); if (own || this.names?.has(l.name)) this.pairs.push([n, l, own]); } }     // found once, placed anew in each frame
-    const many = this.pairs.filter(p => !p[2]), own = this.pairs.filter(p => p[2]);
-    if (many.length) { g.globalAlpha = Math.max(.25, Math.min(.8, 14 / Math.sqrt(many.length))); g.lineWidth = many.length > 400 ? 1 : 1.6; for (const [n, l] of many) this.along(n, l.to, this.colour(l.colour || '#16161a'), l.dashed); g.globalAlpha = 1; }
-    for (const [n, l] of own.slice(0, 600)) this.string(this.box(n), this.box(l.to), this.colour(l.colour || '#16161a'), l.dashed, true, 1);
-    for (const x of this.ghosts || []) if (x.from) this.string(this.box(x.from), this.box(x), MARK.move, true, true, 1);
+    this.g.globalAlpha = 1; const many = this.pairs.length > 60;
+    for (const [i, [a, , l, own, k]] of this.pairs.entries()) { const P = this.roads.get(k); if (P) this.road(P, this.gutter(a.up || a), i, this.colour(l.colour || '#16161a'), l.dashed, own ? 2.4 : many ? 1.3 : 1.8); }
   }
-  along(a, b, c, dashed) {                                // bundled as Holten did it in 2006: through the middles of the boxes around them, pulled a little straight
-    const g = this.g, U = [], D = []; let p = a, q = b; while (p.deep > q.deep) { U.push(p); p = p.up; } while (q.deep > p.deep) { D.push(q); q = q.up; } while (p !== q) { U.push(p); D.push(q); p = p.up; q = q.up; } if (!U.length || !D.length) return;
-    const P = [...U, ...D.reverse()].map(n => { const r = this.box(n); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; }), A = P[0], Z = P[P.length - 1], N = P.length - 1, B = P.map((p, i) => ({ x: .82 * p.x + .18 * (A.x + (Z.x - A.x) * i / N), y: .82 * p.y + .18 * (A.y + (Z.y - A.y) * i / N) }));
-    g.strokeStyle = c; g.setLineDash(dashed ? [6, 5] : []); g.beginPath(); g.moveTo(A.x, A.y); for (let i = 1; i < N; i++) { const e = i === N - 1 ? Z : { x: (B[i].x + B[i + 1].x) / 2, y: (B[i].y + B[i + 1].y) / 2 }; g.quadraticCurveTo(B[i].x, B[i].y, e.x, e.y); } if (N === 1) g.lineTo(Z.x, Z.y); g.stroke(); g.setLineDash([]); g.fillStyle = c; g.beginPath(); g.arc(Z.x, Z.y, 2.2, 0, 7); g.fill();
+  gutter(n) { const m = n.head.m * n.z; return n.gap ? Math.min(n.gap * n.inner * n.z, 2 * m) : 2 * m; }
+  walls(n) {                                               // what stands in a box: its name and sentence, its figure, its own text, and the boxes inside it
+    const s = n.z, { m, h } = n.head, x = n.X + m * s, y = n.Y + (h + m) * s, L = [[n.X, n.Y, n.X + n.bw, n.Y + h * s]];
+    if (n.fig && !n.held?.size) L.push([x, y, x + n.fig.w * s, y + n.fig.h * s]); if (n.own.h) L.push([x + n.own.rx * s, y + n.own.ry * s, x + (n.own.rx + n.own.w) * s, y + (n.own.ry + n.own.h) * s]);
+    for (const k of n.kids) L.push([k.X, k.Y, k.X + k.bw, k.Y + k.bh]); return L;
   }
-  holds(a, b) { for (b = b.up; b; b = b.up) if (a === b) return true; return false; }
-  string(a, b, c, dashed, own, n) {
-    const g = this.g, A = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, B = { x: b.x + b.w / 2, y: b.y + b.h / 2 }, edge = (r, m, o) => { const dx = o.x - m.x, dy = o.y - m.y, t = Math.min(dx ? r.w / 2 / Math.abs(dx) : 9, dy ? r.h / 2 / Math.abs(dy) : 9, 1); return { x: m.x + dx * t, y: m.y + dy * t }; };
-    const p = edge(a, A, B), q = edge(b, B, A); if (Math.max(p.x, q.x) < 0 || Math.min(p.x, q.x) > this.W || Math.max(p.y, q.y) < 0 || Math.min(p.y, q.y) > this.H) return;
-    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, bend = Math.min(60, d * .16), mx = (p.x + q.x) / 2 - dy / d * bend, my = (p.y + q.y) / 2 + dx / d * bend, w = (own ? 2.6 : 1.4) + Math.min(6, Math.log2(n)), t = Math.atan2(q.y - my, q.x - mx), s = 6 + w * 1.6;
-    g.globalAlpha = own ? 1 : .85; g.setLineDash([]); for (const [col, wide] of [['#fff', w + 3], [c, w]]) { if (col === c && dashed) g.setLineDash([9, 6]); g.beginPath(); g.moveTo(p.x, p.y); g.quadraticCurveTo(mx, my, q.x - Math.cos(t) * s * .7, q.y - Math.sin(t) * s * .7); g.strokeStyle = col; g.lineWidth = wide; g.stroke(); }
-    g.setLineDash([]); g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(q.x - Math.cos(t - .42) * s * 1.5, q.y - Math.sin(t - .42) * s * 1.5); g.lineTo(q.x - Math.cos(t + .42) * s * 1.5, q.y - Math.sin(t + .42) * s * 1.5); g.closePath(); g.fillStyle = c; g.fill(); g.globalAlpha = 1;
-    if (n > 1 && !own) { const x = (p.x + 2 * mx + q.x) / 4, y = (p.y + 2 * my + q.y) / 4, W = this.long(String(n), 13, true) + 12; g.beginPath(); if (g.roundRect) g.roundRect(x - W / 2, y - 10, W, 20, 10); else g.rect(x - W / 2, y - 10, W, 20); g.fillStyle = c; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); g.fillStyle = '#fff'; g.font = this.font(13, true); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y + .5); g.textAlign = 'left'; }
+  road(P, gap, i, c, dashed, wide) {
+    const { x: X, y: Y, s } = this.cam, off = ((i * 3) % 7 - 3) / 3 * gap * .3, N = P.length - 1, Q = P.map(([x, y], j) => { const v = j < N ? Math.abs(P[j + 1][0] - x) < 1e-6 : Math.abs(P[j - 1][0] - x) < 1e-6, end = !j || j === N; return { x: X + (x + (end && !v ? 0 : off)) * s, y: Y + (y + (end && v ? 0 : off)) * s }; });      // several in the same gap lie beside each other
+    if (Math.max(...Q.map(q => q.x)) < 0 || Math.min(...Q.map(q => q.x)) > this.W || Math.max(...Q.map(q => q.y)) < 0 || Math.min(...Q.map(q => q.y)) > this.H) return;
+    const g = this.g, w = Math.min(wide * 1.6, Math.max(1, Math.min(wide, gap * s * .3))) , z = Q[N], a = Q[N - 1], t = Math.atan2(z.y - a.y, z.x - a.x), e = Math.min(5 + w * 2.2, Math.max(4, Math.hypot(z.x - a.x, z.y - a.y))), r = Math.min(10, gap * s * .5);
+    g.lineJoin = 'round'; for (const [col, W] of [['#fff', w + 2.4], [c, w]]) { g.setLineDash(dashed && col === c ? [7, 5] : []); g.strokeStyle = col; g.lineWidth = W; g.beginPath(); g.moveTo(Q[0].x, Q[0].y); for (let j = 1; j < N; j++) g.arcTo(Q[j].x, Q[j].y, Q[j + 1].x, Q[j + 1].y, Math.min(r, Math.hypot(Q[j].x - Q[j - 1].x, Q[j].y - Q[j - 1].y) / 2, Math.hypot(Q[j].x - Q[j + 1].x, Q[j].y - Q[j + 1].y) / 2)); g.lineTo(z.x - Math.cos(t) * e * .6, z.y - Math.sin(t) * e * .6); g.stroke(); }
+    g.setLineDash([]); g.fillStyle = c; g.beginPath(); g.moveTo(z.x, z.y); g.lineTo(z.x - Math.cos(t - .42) * e, z.y - Math.sin(t - .42) * e); g.lineTo(z.x - Math.cos(t + .42) * e, z.y - Math.sin(t + .42) * e); g.closePath(); g.fill();
+    g.beginPath(); g.arc(Q[0].x, Q[0].y, w * 1.1, 0, 7); g.fill();
   }
   rings() { if (!this.here) return; const r = this.box(this.here), g = this.g; g.globalAlpha = 1; for (const [c, w] of [['#16161a', 7], ['#ffc83d', 4]]) { g.strokeStyle = c; g.lineWidth = w; g.strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4); } }
   around() { let n = this.world.root; for (; ;) { const k = n.kids.find(k => { const r = this.box(k); return r.x <= this.W * .3 && r.y <= this.H * .3 && r.x + r.w >= this.W * .7 && r.y + r.h >= this.H * .7; }); if (!k) return n; n = k; } }

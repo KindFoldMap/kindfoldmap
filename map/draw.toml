@@ -2,5 +2,5 @@ is = "part"
 name = "Draw"
 promise = "lays the boxes out as one poster and paints the part you look at"
 makes_real = ["zooming-is-distance", "each-box-decides-how-its-inside-runs"]
-talks_to = [{ to = "picture", says = "a picture file" }]
+talks_to = [{ to = "picture", says = "a picture file" }, { to = "ways", says = "a line from this box to that one" }]
 order = 8

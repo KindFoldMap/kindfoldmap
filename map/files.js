@@ -4,6 +4,7 @@
 export const CLOSED = new Set(['node_modules', '__pycache__', '.venv', 'venv', '.next', '.nuxt', '.cache', '.tox', '.mypy_cache', '.pytest_cache', '.gradle', '.terraform']);   // made by programs: one closed box each
 import { fromGit } from './git.js';
 import { got, publicFile } from './net.js';
+import { modules, repoOf } from './subs.js';
 export { fromLive } from './live.js';
 const MOST = 60000, QUIET = () => { };
 
@@ -22,12 +23,11 @@ export function address(s) {
 
 /** a commit never changes, so each of its texts is fetched once; what failed is asked for again. A proposal then works without a connection, too */
 const once = f => { const kept = new Map(); return p => { if (!kept.has(p)) { const t = f(p); kept.set(p, t); t.catch(() => kept.delete(p)); } return kept.get(p); }; };
-/** token: a person's own, for a private repository. It lives in this call alone, goes to api.github.com and nowhere else, and stands in no error and no address. An error with private: true means that a (better) token could help */
-export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}) {
-  const { owner, repo, branch: b, start } = address(where), O = `${owner}/${repo}`, ref = branch || b || 'HEAD';
+/** asks GitHub about one repository, and turns each no into a sentence. The one place where a token is used */
+export function asker(O, token = '', ref = 'HEAD') {
   const locked = m => Object.assign(new Error(m), { private: true });
   token = String(token).trim(); if (token && !/^[\w.~+/=-]{1,1000}$/.test(token)) throw locked('This is no token of GitHub: it holds signs that no token has');
-  const ask = async (url, accept) => {
+  return async (url, accept) => {
     if (token && !url.startsWith('https://api.github.com/')) throw new Error('a token goes to GitHub alone');
     // with a token no answer may send us on to another address, and the browser keeps nothing of a private repository
     const r = await got(url, { headers: { ...(accept && { Accept: accept }), ...(token && { Authorization: 'Bearer ' + token }) }, credentials: 'omit', referrerPolicy: 'no-referrer', ...(token && { redirect: 'error', cache: 'no-store' }) }).catch(() => { throw new Error('GitHub could not be reached' + (token ? ', or the repository has another name now' : '')); });
@@ -44,27 +44,37 @@ export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}
     if (r.status === 409) throw new Error(`${O} is empty`);
     throw Object.assign(new Error(`GitHub answered ${r.status}`), { again: r.status >= 500 });
   };
+}
+/** token: a person's own, for a private repository. It lives in this call alone, goes to api.github.com and nowhere else, and stands in no error and no address. An error with private: true means that a (better) token could help */
+export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}) {
+  const { owner, repo, branch: b, start } = address(where), O = `${owner}/${repo}`, ref = branch || b || 'HEAD';
+  token = String(token).trim(); const ask = asker(O, token, ref);
   const api = `https://api.github.com/repos/${owner}/${encodeURIComponent(repo)}`;
   try { return await direct(); } catch (x) { if (!x.used || token) throw x; return copy(O, ref, start, say).catch(() => { throw x; }); }
 
   async function direct() {
   const queue = []; let busy = 0;
   say(`asking GitHub for ${O} …`);
-  const id = (await (await ask(`${api}/commits/${encodeURIComponent(ref)}`, 'application/vnd.github.sha')).text()).trim();
+  const id = /^[0-9a-f]{40}$/.test(ref) ? ref : (await (await ask(`${api}/commits/${encodeURIComponent(ref)}`, 'application/vnd.github.sha')).text()).trim();          // a whole commit needs no question
   if (!/^[0-9a-f]{40}$/.test(id)) throw new Error('GitHub gave no commit');
   say('fetching the list of files …');
-  const t = await (await ask(`${api}/git/trees/${id}?recursive=1`)).json(), list = [], left = new Set(), wrong = [], ids = new Map();
+  const t = await (await ask(`${api}/git/trees/${id}?recursive=1`)).json(), list = [], left = new Set(), wrong = [], ids = new Map(), subs = [];
   for (const x of t.tree) {
     const shut = shutAt(x.path);
     if (shut) { left.add(shut); continue; }
-    if (x.type === 'commit') wrong.push([x.path, 'is another repository inside this one; it is not opened']);
+    if (x.type === 'commit') subs.push({ path: x.path, id: x.sha });
     else if (x.mode === '120000') wrong.push([x.path, 'is a symbolic link; links are not followed']);
     else if (x.type === 'blob') { list.push({ path: x.path, size: x.size || 0, mode: x.mode }); ids.set(x.path, x.sha); }
   }
   if (t.truncated) { wrong.push(['', 'GitHub gave only a part of the list: the repository is too big for one answer']); say('only a part of the files: the repository is too big for one answer'); }
   return {
     name: repo, at: `github:${O}@${id}`, start: start || '', list: tidy(list), left: [...left], wrong, cut: !!t.truncated,
-    text: once(async path => exact(await bytes(path))), bytes
+    text: once(async path => exact(await bytes(path))), bytes, subs,
+    async sub(path) {
+      const s = subs.find(s => s.path === path), url = s && ids.has('.gitmodules') && modules(exact(await bytes('.gitmodules'))).get(path); if (!url) throw new Error('is another repository, and .gitmodules does not say where it lies');
+      const to = repoOf(url, O); if (!to) throw new Error('is another repository, and it does not lie on GitHub');
+      return fromGitHub(to, { branch: s.id, token, say });
+    }
   };
   async function bytes(path) {
       if (token) {                                         // the other address for texts takes no token from a page

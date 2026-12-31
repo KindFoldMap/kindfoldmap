@@ -5,15 +5,26 @@
 <title>KindFold: a map of any repository</title>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="map.css">
 <header>
-  <form id="open"><b>KindFold</b><input id="repo" placeholder="owner/repository" aria-label="GitHub repository" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button>Open</button><button type="button" id="private">Private</button><button type="button" id="folder">My folder</button><input type="file" id="pick" webkitdirectory multiple hidden></form>
-  <div id="bar"><input id="find" placeholder="Find a box" aria-label="Find a box" autocapitalize="off" spellcheck="false"><button id="lines">Lines</button><button id="ask" hidden>Ask</button><button id="proposal" hidden></button><button id="wrong" class="soft" hidden></button><a href="about.html">What is this?</a></div>
+  <button id="where" class="soft" aria-expanded="false" title="Open something else"><b id="what">KindFold</b></button>
+  <button id="version" class="soft" title="Another branch or commit" hidden><span></span></button>
+  <input id="find" placeholder="Find a box" aria-label="Find a box" autocapitalize="off" spellcheck="false">
+  <button id="ask" class="soft" title="Questions this map can answer" hidden>Ask</button>
+  <button id="lines" class="soft" title="Show what hangs together">Lines</button>
+  <button id="wrong" class="soft" hidden></button>
 </header>
 <main>
   <canvas id="map" aria-label="Map: boxes in boxes. Arrow keys move, plus and minus zoom, Escape goes one box up."></canvas>
   <nav id="crumbs" aria-label="Where you are"></nav>
   <div id="say" role="status">opening … If this stays, the browser is too old for the map: it takes Safari 14.5, Firefox 90 or Chrome 92, or a newer one.</div>
   <div id="zoom"><button data-z="1.6" aria-label="closer">+</button><button data-z="0.625" aria-label="farther">−</button><button data-z="0" aria-label="the whole map">▣</button></div>
+  <div id="changes" hidden><button id="back" class="soft" aria-label="Undo">↶</button><button id="forth" class="soft" aria-label="Redo">↷</button><button id="proposal"></button></div>
   <div id="found" hidden></div>
+  <div id="doors" hidden>
+    <form id="open"><input id="repo" placeholder="owner/repository" aria-label="GitHub repository" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button>Open</button></form>
+    <div class="row"><button type="button" id="folder" class="soft">A folder of mine</button><button type="button" id="private" class="soft">A private repository</button><input type="file" id="pick" webkitdirectory multiple hidden></div>
+    <div id="lists"></div>
+    <p><a href="about.html">What is KindFold?</a></p>
+  </div>
   <aside id="panel" hidden></aside>
 </main>
 <script type="module" src="app.js"></script>

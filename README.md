@@ -12,15 +12,19 @@ Open https://yoraileviaiagentbot.github.io/kindfold/ and write `owner/repository
 
 - **Zoom and drag** with fingers, mouse or keys. It is one big poster, and zooming only brings you closer to it: everything is always there, in the same place, every box as big as what is in it.
 - **Tap a box** to read it and to see its lines. **Lines** shows all of one sort, those that go the same way side by side.
-- **Propose a change** to any box: change a text, add, move, take away, or write a note. It shows on the map, and you hand it on as a link, as a file for `git apply`, or in GitHub's own form. Your files stay as they are, unless it is a folder of your own and you press "Write it into my folder" and then, below the names of the files, once more.
+- **Change** any box: tap it and use the buttons under its sentence: edit, something new, rename or move, take away, or a note. The change shows on the map, with undo and redo beside it (also Ctrl+Z). A tap on "1 change" shows each one before and after; you hand it on as a link, as a file for `git apply`, or as a suggestion on GitHub. Your files stay as they are, unless it is a folder of your own and you press "Write it into my folder" and then, below the names of the files, once more.
 - Each repository, and each box in it, has an address of its own.
-- **Opened lately** shows when you tap the field at the top: your last twelve projects, each at the box where you left it. Only your browser remembers them. Its Back button leads to the project before, and the key `/` to the search.
+- **Your own list** opens when you tap the project's name at the top left: what you pinned, under the names you give, and what you opened lately, each with the place it opens. The browser's Back button leads to the project before, and the key `/` to the search.
+- **Another branch, tag or commit**: tap "latest" beside the name. A git submodule opens as its own map inside its box.
+- **Lines** between boxes that hang together take the gaps, like roads between houses, so they cover no name and no text.
 
 It runs in your browser. There is no server of ours, and what you open goes nowhere. A public repository comes straight from GitHub, which answers about 60 questions an hour without a login; each opening takes two. When they are used up, the map takes the latest release from jsDelivr, a free public copy of GitHub, and says so.
 
 **You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://yoraileviaiagentbot.github.io/kindfold/#YoraiLeviAIAgentBot/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
 
 On the map: tap a box and choose "down", "right" or "as a bag". The map obeys at once, and your choice is a proposal like any other. This works in every repository, also in one that knows nothing of KindFold. It writes that one line and nothing else.
+
+**You decide which libraries a project uses.** Tap its outermost box: under "Libraries on its list" you see what each one brings and how often it is used. Take one off, put one on, or leave out single words; the map obeys at once, and that, too, is only a proposal. A library that comes with somebody else's link waits for your "Load it" when a private repository or a folder of your own is open.
 
 ### Your own folder, private or on another computer
 
@@ -34,7 +38,7 @@ python3 -m kindfold open owner/repository
 
 It opens the same map in your browser, on your own computer only. It uses the git and SSH access you already have. For a folder, here or over SSH, the map follows every change, and whatever isn't committed yet stands on it as proposed. A repository from GitHub is fetched once, when you open it. The other computer needs git and the usual commands of Linux or a Mac. Tried so far on Linux only, and over SSH only to the same computer.
 
-The website alone opens a private GitHub repository too, also on a phone: tap "Private" and type in a token of yours that may only read that repository's contents. The token goes only to GitHub and is gone when you reload. Tried so far against a made-up GitHub, not with a real token.
+The website alone opens a private GitHub repository too, also on a phone: tap the name at the top left, then "A private repository", and type in a token of yours that may only read that repository's contents. The token goes only to GitHub and is gone when you reload. Tried so far against a made-up GitHub, not with a real token.
 
 ## Two faces
 

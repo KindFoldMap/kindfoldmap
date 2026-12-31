@@ -24,7 +24,7 @@ async function holds(tree, make, modes) {
   const w = world(tree, AT, modes), p = new Proposal(w); await make(p);
   const want = sorted(await after(p));
   assert.deepEqual(sorted(applied(tree, await p.patch(), modes)), want);
-  const l = await p.link('https://x.invalid/'), q = await new Proposal(w).fromLink(l);
+  const l = await p.link('https://x.invalid/'), q = new Proposal(w); q.now(); await q.fromLink(l);             // looked at before: what was seen then must not stay
   assert.deepEqual(sorted(await after(q)), want); assert.equal(await q.patch(), await p.patch());
   while (p.list.length) p.undo();
   assert.equal(await p.patch(), '');

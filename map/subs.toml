@@ -1,0 +1,5 @@
+is = "part"
+name = "A repository inside"
+promise = "opens a git submodule as its own map in its box, at exactly the commit that the outer repository names"
+talks_to = [{ to = "files", says = "the inner repository" }]
+order = 3.4

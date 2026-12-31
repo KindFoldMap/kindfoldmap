@@ -1,0 +1,5 @@
+is = "part"
+name = "Before and after"
+promise = "says of a proposal what changes, in which file and where, before and after; the panel and GitHub show the same"
+talks_to = [{ to = "propose", says = "which lines differ?" }]
+order = 12.5

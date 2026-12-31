@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { libraries, step, written } from '../map/uses.js';
 import { finder } from '../map/find.js';
+import { listed_anew, read, strange } from '../map/read.js';
 let asked = []; const R = (b, status = 200) => new Response(b, { status }), F = { 'one/words/HEAD/soft/about.toml': 'gives = ["part", "gone", "lanes"]', 'one/words/HEAD/soft/forms/part.toml': 'is = "kind"\nsays = "x"\n["__proto__"]\nbad = 1', 'one/words/HEAD/soft/forms/lanes.toml': 'is = "shape"\nsays = "x"', 'one/words/HEAD/soft/forms/lanes.js': 'draw()', 'two/more/v1/about.toml': 'gives = []' };
 globalThis.fetch = async (url, o) => { asked.push([url, o]); const t = F[url.replace('https://raw.githubusercontent.com/', '')]; return t === undefined ? R('', 404) : R(t); };
 const place = (s, at = { repo: '', version: '', path: '' }) => step(at, s), files = more => ({ at: 'github:one/secret-plan@' + 'c'.repeat(40), closed: true, ...more }), of = (more = {}, has = () => false, text) => libraries(files(more), has, text);
@@ -15,6 +16,21 @@ await of({}, p => p === 'in/about.toml', async () => 'gives = []')(place('./in')
 await of({ at: 'folder:x', origin: 'one/here' })(place('../words/soft')); assert.equal(asked.length, 5); await assert.rejects(of({ at: 'folder:x' })(place('../words/soft')), /write owner\/repository\/soft/);
 for (const [s, w] of [['a/b', 'a/b'], ['a/b.git/c d@v1', 'a/b/c d@v1'], ['./x/../y', 'y'], ['../x', '../x'], ['../x/./y/../z', '../x/z']]) assert.equal(written(place(s)), w); for (const s of ['a', 'a/..', 'a/b/../c', 'a/b@..', '../../x', '/x', 'https://x/y/z', 'a/b\n']) assert.throws(() => place(s), undefined, s);
 assert.equal(written(place('../y', { repo: 'a/b', version: 'v1', path: 'x' })), 'a/b/y@v1'); assert.equal(written(place('../../c/y', { repo: 'a/b', version: 'v1', path: 'x' })), 'a/c/y');
+
+// a proposed list of libraries counts at once, and what was fetched once is not fetched again
+{ const D = { 'about.toml': 'name = "a"\n[uses]\nsoft = "one/words/soft"\n', 'p.toml': 'is = "part"\n', 'q.toml': 'is = "part"\n', 'r.toml': 'is = "room"\n' }, reads = []; F['two/rooms/v1/about.toml'] = 'gives = ["room"]'; F['two/rooms/v1/forms/room.toml'] = 'is = "kind"\nsays = "x"'; F['one/words/HEAD/soft/about.toml'] = 'gives = ["part"]';
+  const w = await read({ name: 'a', at: 'github:one/a@' + 'c'.repeat(40), start: '', left: [], wrong: [], list: Object.keys(D).map(path => ({ path, size: D[path].length })), text: async p => { reads.push(p); return D[p]; } }, { forms: { thing: 'is = "kind"\nsays = "x"' } }); await w.fill();
+  const has = (w, k) => k in w.forms.kinds, plain = w => w.wrong.filter(x => /looks plain/.test(x[1])).map(x => x[1]), to = u => p => p === 'about.toml' && u !== null ? 'name = "a"\n[uses]\n' + u : undefined;
+  assert(has(w, 'part')); assert.equal(plain(w).length, 1); assert.equal(await listed_anew(w, () => undefined), null); assert.equal(await listed_anew(w, to('soft = "one/words/soft" # why\n')), null); assert.equal(await listed_anew(w, to('soft = = broken')), null);
+  asked = []; reads.length = 0; const off = await listed_anew(w, to('')); assert(!has(off, 'part')); assert.equal(plain(off).length, 2); assert(plain(off).some(x => x.startsWith('looks plain, and 1 more: no form is called "part"'))); assert.equal(await listed_anew(off, to('')), null);
+  const back = await listed_anew(off, to(null)); assert(has(back, 'part')); assert.deepEqual(back.wrong, w.wrong); assert.deepEqual(back.nodes.map(n => [n.path, n.kind, n.colour]), w.nodes.map(n => [n.path, n.kind, n.colour])); assert.deepEqual([asked, reads], [[], []]);
+  const both = 'soft = "one/words/soft"\nmore = {from = "two/rooms@v1", take = ["room"]}\n', real = globalThis.fetch; globalThis.fetch = async () => { throw new TypeError('no connection'); };
+  const away = await listed_anew(w, to(both)); assert(has(away, 'part') && !has(away, 'room')); assert(away.wrong.some(x => /^uses\.more two\/rooms@v1 could not be fetched$/.test(x[1]))); globalThis.fetch = real;
+  const other = await listed_anew(w, to(both)); assert(has(other, 'room')); assert.equal(plain(other).length, 0); assert.equal(asked.length, 2);              // it failed before, and is asked for again
+  // the libraries that somebody else chose wait: a new one stays out, one that was changed stays as it was
+  asked = []; const held = strange(w, to(both)); assert.deepEqual([...held], ['two/rooms@v1']); assert.equal(await listed_anew(w, to(both), { held }), null);
+  const sly = 'soft = "evil/words/soft"\n', H = strange(w, to(sly)); assert.deepEqual([...H], ['evil/words/soft']); assert.equal(await listed_anew(w, to(sly), { held: H }), null); assert.deepEqual([...strange(w, to('soft = {from = "one/words/soft", take = []}\n'))], []); assert.equal(asked.length, 0);
+}
 
 // a pattern that never ends is stopped beside the page, and the next one is tried all the same
 let made = 0; globalThis.Worker = class { constructor() { made++; setTimeout(() => this.onmessage({ data: 'ready' }), 1); } postMessage([s]) { if (s !== 'slow') setTimeout(() => this.onmessage({ data: s === 'odd' ? { wrong: 'can’t be read here' } : { found: [[]] } }), 1); } terminate() { this.ended = true; } };

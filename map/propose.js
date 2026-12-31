@@ -2,10 +2,12 @@
 // a proposal leaves only as a patch, a link or a GitHub form that the person hands on themselves.
 // A link comes from a stranger: it can fill a proposal, or be refused with a sentence, and nothing else.
 
+import {told} from './review.js';
+
 const MOST = {packed: 60000, open: 4e6, steps: 500, path: 1000, address: 7500, tries: 1500};
 
 export class Proposal {
-  constructor(world) { this.world = world; this.steps = []; }
+  constructor(world) { this.world = world; this.steps = []; this.undone = []; }        // undone: steps taken back, the last one at the end; they can come again until something new is proposed
 
   get list() { return this.steps.map(s => ({...s})); }
 
@@ -23,7 +25,27 @@ export class Proposal {
   }
   async move(path, to, note = '') { this.put({do: 'move', path, to, note}); return this; }
   note(path, text) { this.put({do: 'note', path, note: whole(text)}); return this; }
-  undo() { this.files = null; return this.steps.pop(); }
+  undo() { this.files = null; this.undone = []; return this.steps.pop(); }                      // for good: another one comes in its place
+
+  /** the step that back() would take back, and the one that forth() would bring again; null when there is none. What lies in the folder already (here) is not ours to undo */
+  get canBack() { const s = this.steps[this.steps.length - 1]; return s && !s.here ? s : null; }
+  get canForth() { return this.undone[this.undone.length - 1] ?? null; }
+  back() { const s = this.canBack; if (s) { this.steps.pop(); this.files = null; this.undone.push(s); } return s; }
+  async forth() {
+    const s = this.canForth, rest = this.undone.slice(0, -1); if (!s) return null;
+    if (!await fits(this, s)) throw new Error(`"${s.path}" was changed meanwhile, so "${said(s)}" can't come again`);
+    this.put(s); this.undone = rest; return s;
+  }
+  /** takes one step out of the middle; the others stay. An error names the step that needs it */
+  async without(i) {
+    const s = this.steps[i]; if (!s || s.here) throw new Error('this lies in the folder already, so it can only be changed there');
+    const p = new Proposal(this.world), was = this.steps, n = was.length;
+    for (const x of was) if (x !== s) {
+      try { if (!await fits(p, x)) throw 0; p.put({...x}); } catch { throw new Error(`"${said(x)}" builds on it: take that out first`); }
+    }
+    if (this.steps !== was || was.length !== n || was[i] !== s) throw new Error('the proposal was changed meanwhile; try it again');
+    this.steps = was.filter(x => x !== s); this.files = null; this.undone = [s]; return s;
+  }
 
   /** the text of a file as it would be after the proposal */
   async text(path) {
@@ -42,9 +64,10 @@ export class Proposal {
     return this.files;
   }
   put(s) {
+    outside(this.world.files, s);
     try { step(this.now(), s); } catch (e) { this.files = null; throw e; }      // half a step may be done: begin again from the list
     if (!s.note) delete s.note;
-    this.steps.push(s);
+    this.steps.push(s); this.undone = [];
   }
 
   /** what is left when all steps are taken together: [{do, path, from, before, after}], before and after only where the text matters; no: why it can't stand in a patch */
@@ -133,7 +156,7 @@ export class Proposal {
         if (s.do === 'edit') await fresh.edit(path, mended(before, l), whole(note)); else await fresh.remove(path, whole(note));
       } else throw new Error('this link holds a change that nobody can read');
     }
-    this.steps = fresh.steps;
+    this.steps = fresh.steps; this.files = null; this.undone = [];
     return this;
   }
 
@@ -141,13 +164,35 @@ export class Proposal {
   async issue(page) {
     const m = /^github:([^@]+)@(.+)$/.exec(this.world.files.at);
     if (!m) return null;
-    const c = await this.changes(), word = {edit: 'change', add: 'add', remove: 'remove', move: 'move'}, patch = await this.patch();
+    const c = await this.changes(), patch = await this.patch(), words = await told(this), n = c.length;
     const fence = '`'.repeat(Math.max(3, ...(patch.match(/`+/g) ?? []).map(x => x.length + 1)));
-    const what = c.length === 1 ? `${word[c[0].do]} ${c[0].path}` : c.length ? `${c.length} files` : 'a note';
+    const what = n === 1 ? said(c[0]) : n ? `change ${n} files` : 'a note', link = await this.link(page).catch(() => '');
     const at = body => `https://github.com/${m[1]}/issues/new?${new URLSearchParams({title: `Proposal: ${what}`.slice(0, 200), body})}`;
-    const top = `A proposal for commit ${m[2]}.\n\n`, tries = [() => `${top}${fence}diff\n${patch}${fence}\n`, async () => `${top}See it on the map:\n${await this.link(page)}\n`];
-    for (const t of tries) { let a; try { a = at(await t()); } catch { continue; } if (a.length <= MOST.address) return a; }
-    return at(`${top}The patch is too long for this form. Please attach it here as a file.\n`);
+    const top = `${n === 1 ? 'One file changes.' : n ? `${n} files change.` : 'No file changes, there is only a note.'}\n\n`, end = `\n---\nMade for commit ${m[2]}.\n`;
+    const map = link && `\n**[See it on the map](${link})**\n`, exact = patch && `\n<details><summary>The exact lines, as a patch for git apply</summary>\n\n${fence}diff\n${patch}${fence}\n</details>\n`;
+    // what can be read comes first; what doesn't fit into an address goes: the exact lines before the link, the link before the words
+    for (const body of [top + words + map + exact + end, top + words + map + end, top + words + exact + end, top + words + end, map && top + map + end]) if (body) { const a = at(body); if (a.length <= MOST.address) return a; }
+    return at(`${top}It is too long for this form. Please attach the saved file here.\n${end}`);
+  }
+}
+
+/** a step in a few words, for a button or a title */
+export const said = s => ({edit: `change ${s.path}`, add: `add ${s.path}`, remove: `remove ${s.path}`, move: `move ${s.from ?? s.path} to ${s.to ?? s.path}`, note: `note on ${s.path}`})[s.do];
+
+/** Ctrl+Z or Cmd+Z → 'back', with Shift, or Ctrl+Y → 'forth', else null. While somebody types, the key belongs to what they type */
+export function undoKey(e) {
+  const t = e.target; if (e.altKey || !(e.ctrlKey || e.metaKey) || t?.isContentEditable || /^(input|textarea|select)$/i.test(t?.tagName ?? '')) return null;
+  const k = e.key.toLowerCase(); return k === 'z' ? e.shiftKey ? 'forth' : 'back' : k === 'y' && !e.shiftKey && !e.metaKey ? 'forth' : null;
+}
+
+/** does a step still stand on the same text as when it was made? */
+async function fits(p, s) { return s.before === undefined || p.now().has(s.path) && await p.text(s.path) === s.before; }
+
+/** another repository inside this one keeps its own files: a patch for this one can't reach them */
+function outside(files, s) {
+  if (s.do !== 'note') for (const {path} of files.subs ?? []) for (const p of [s.path, s.do === 'move' ? s.to : null]) if (typeof p === 'string') {
+    if (p === path || p.startsWith(path + '/')) throw new Error(`"${p}" belongs to another repository, the one in "${path}": open that one by itself to propose a change in it`);
+    if (path.startsWith(p + '/') && s.do !== 'add') throw new Error(`another repository lies in "${p}", so it can't be moved or removed from here`);
   }
 }
 
@@ -182,7 +227,7 @@ function whole(t) { if (typeof t !== 'string') throw new Error('a text is missin
 
 // ---- lines and patches
 
-const lines = t => t.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+export const lines = t => t.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 
 /** what turns the lines a into the lines b: [[from line, how many go, [lines that come]]] */
 export function pieces(a, b) {
@@ -217,7 +262,8 @@ export function pieces(a, b) {
 }
 
 /** what a step changes, to be read: the lines that go (-), come (+) and stand around them; signs that can't be seen are written out, a stranger may have put them there */
-export const seen = s => hunks(s.before ?? '', s.after ?? '').replace(/(?![\n\t])[\p{Cc}\p{Cf}]/gu, c => `⟨${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}⟩`);
+export const seen = s => shown(hunks(s.before ?? '', s.after ?? ''));
+export const shown = t => t.replace(/(?![\n\t])[\p{Cc}\p{Cf}]/gu, c => `⟨${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}⟩`);
 
 function hunks(before, after) {
   const a = lines(before), P = pieces(a, lines(after)), groups = [], C = 3;

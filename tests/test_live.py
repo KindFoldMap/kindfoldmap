@@ -149,6 +149,26 @@ class InThePage(Repo):
                 if how: self.git(*how)
                 now = self.same()['now']; self.assertIn('keep.log', now); self.assertIn('deep/er/er/only', now); self.assertFalse({'.env', 'deep/.env', 'a.log', 'build/a', 'in/new', 'deep/er/only'} & set(now))
 
+    def test_versions_and_repositories_inside(self):
+        """branches, tags, commits and submodules, as git itself says them"""
+        def git(*a, at=self.f): return subprocess.run(['git', '-C', at, *a], check=True, capture_output=True, text=True).stdout.strip()
+        with tempfile.TemporaryDirectory() as t:
+            for n in ('one', 'two'):
+                d = f'{t}/{n}'; os.mkdir(d); git('init', '-q', at=d)
+                with open(d + '/a.md', 'w') as f: f.write(f'{n} inside\n')
+                git('add', '.', at=d); git('-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qm', 'in', at=d)
+            self.put('a', 'first\n'); self.commit(); git('branch', 'old/one'); git('-c', 'user.name=x', '-c', 'user.email=x@x', 'tag', '-am', 'said', 'v1'); git('pack-refs', '--all')
+            for n in ('one', 'two'): git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', f'{t}/{n}', f'in/{n}')
+            self.put('a', 'second\n'); self.commit(); git('branch', 'light'); git('submodule', '--quiet', 'deinit', '-f', 'in/two')
+            with open(self.f + '/in/one/a.md', 'a') as f: f.write('not committed\n')
+            for packed in (False, True):
+                if packed: git('gc', '-q')
+                o = subprocess.run([NODE, 'tests/versions.mjs', self.f], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr); w = json.loads(o.stdout)
+                self.assertEqual(w['now'], {'id': git('rev-parse', 'HEAD'), 'name': git('symbolic-ref', '--short', 'HEAD')}); self.assertEqual({b['name']: b['id'] for b in w['branches'] + w['tags']}, dict(l.split(' ')[::-1] for l in git('for-each-ref', '--format=%(objectname) %(refname:short)').splitlines()))
+                self.assertEqual(w['commits'], [[a, d, int(b), c] for a, b, c, d in (l.split('\t') for l in git('log', '-30', '--format=%H%x09%ct%x09%an%x09%s').splitlines())])
+                for n in ('old/one', 'v1', 'light'): self.assertEqual(w['old'][n]['commit'], git('rev-parse', n + '^{commit}')); self.assertEqual(w['old'][n]['files'], {p: git('show', f'{n}:{p}') + '\n' for p in git('ls-tree', '-r', '--format=%(objecttype) %(path)', n).splitlines() if p.startswith('blob ') for p in [p[5:]]})
+                self.assertEqual((w['changed'], w['wrong']), ([], [])); self.assertEqual([s['path'] for s in w['subs']], ['in/one', 'in/two']); self.assertEqual(w['inside'], {'in/one/a.md': 'one inside\n'}); self.assertIn('git submodule update', dict(w['why'])['in/two'])
+
     def sees(self):
         o = subprocess.run([NODE, 'tests/git.mjs', self.f], cwd=HERE, capture_output=True, text=True, timeout=60); return o.returncode, o.stdout + o.stderr
 
@@ -173,7 +193,7 @@ class InThePage(Repo):
     def test_a_long_ignore_list_does_not_hold_the_page(self):
         self.put('a', 'a'); self.commit(); self.put('.gitignore', ('**/' * 40 + '*a' * 40 + '\n') * 20 + ''.join(f'*.x{n}y*z\n' for n in range(300)) + '*.no\n')
         for n in range(4000): self.put(f'd{n % 40}/{"a" * 40}{n}', '')
-        self.put('b.no', ''); code, o = self.sees(); w = json.loads(o); self.assertEqual(len(w['changed']), 4001); self.assertEqual(len(w['wrong']), 1); self.assertIn('more than 20 stars', w['wrong'][0][1]); self.assertLess(w['held'], 250)
+        self.put('b.no', ''); code, o = self.sees(); w = json.loads(o); self.assertEqual(len(w['changed']), 4001); self.assertEqual(len(w['wrong']), 1); self.assertIn('more than 20 stars', w['wrong'][0][1]); self.assertLess(w['held'], w['used'] / 10)      # a share, not milliseconds, so that a slow machine is no fault: about a fiftieth with pauses, more than a fifth without
 
     def test_bases_that_need_each_other(self):
         """two things in a pack, each only the difference to the other: no waiting for ever"""

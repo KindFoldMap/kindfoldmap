@@ -1,0 +1,5 @@
+is = "part"
+name = "Branches and commits"
+promise = "says which branches, tags and commits there are to open, from GitHub or from the .git of a folder"
+talks_to = [{ to = "files", says = "a question to GitHub" }, { to = "git", says = "what does .git know?" }]
+order = 3.2

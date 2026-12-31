@@ -7,6 +7,8 @@ export { fromGitHub, fromPicker, fromInput, fromDrop, fromLive, address } from '
 import { anew, picture, pictured } from './picture.js';
 import { Words, libraries } from './uses.js';
 import { finder } from './find.js';
+export { versions } from './versions.js';
+export { openSub, openSubs } from './subs.js';
 export { readable };
 
 const BIG = 400000, AT_ONCE = 32, FILL = { files: 700, bytes: 8e6 }, FOUND = { imports: '#1f5fbf', mentions: '#7a5c00', names: '#55555f', tests: '#0b6b3a', extends: '#6b2fa0' };
@@ -56,14 +58,30 @@ class Node {
 }
 
 export async function read(files, { say = () => { }, changed = () => { }, forms } = {}) { anew(String(files.at).replace(/@.*$/, '')); return new Reader(files, say, changed).run(forms); }
+/** the same folder with the lists of libraries that a proposal gives it, or null if they are those it was read with. text(path) → the proposed text of a file, or undefined.
+    What was fetched once is not fetched again: texts, libraries and pictures are handed on. held: libraries that stay out, see strange() */
+export async function listed_anew(world, text, { held = new Set(), say = () => { }, changed = () => { } } = {}) {
+  const old = world.reader, lists = new Map();
+  for (const [p, was] of old.lists) { const t = text(p); if (t === undefined) continue; let u; try { u = toml(t).uses; } catch { continue; } u = isTable(u) ? u : null;
+    if (u && held.size) { for (const n of Object.keys(u)) if (held.has(place(u[n]))) { if (was && n in was) u[n] = was[n]; else delete u[n]; } if (!was && !Object.keys(u).length) u = null; }
+    if (JSON.stringify(u) !== JSON.stringify(was)) lists.set(p, u); }
+  if (JSON.stringify([...lists]) === JSON.stringify([...old.asked])) return null;
+  return new Reader(world.files, say, changed, old, lists).run();
+}
+
+const place = v => isTable(v) ? v.from : v;
+/** the libraries in a proposed list that don't stand in the folder's own. Whoever sent the proposal chose them, and a way of drawing gets the words of the boxes it draws */
+export function strange(world, text) {
+  const out = new Set(); for (const [p, was] of world.reader.lists) { const t = text(p); let u; try { u = t !== undefined && toml(t).uses; } catch { } if (!isTable(u)) continue; const own = new Set(Object.values(was || {}).map(place)); for (const v of Object.values(u)) if (!own.has(place(v))) out.add(place(v)); } return out;
+}
 
 class Reader {
-  constructor(files, say, changed) {
-    this.files = files; this.say = say; this.changed = changed; this.texts = new Map(); this.at = new Map();                 // path → node, folders and files alike
+  constructor(files, say, changed, old, asked = new Map()) {
+    this.files = files; this.say = say; this.changed = changed; this.texts = old?.texts || new Map(); this.pictures = old?.pictures || new Map(); this.packed = old?.packed; this.library = old?.library; this.within = old?.within; this.asked = asked; this.at = new Map();                 // path → node, folders and files alike
     this.world = { name: files.name, at: files.at, files, nodes: [], wrong: [...files.wrong || []], remarks: [], forms: null, root: null };
     Object.defineProperty(this.world, 'reader', { value: this });
   }
-  text(p) { if (!this.texts.has(p)) this.texts.set(p, this.files.text(p)); return this.texts.get(p); }
+  text(p) { if (!this.texts.has(p)) { const t = this.files.text(p); this.texts.set(p, t); t.catch(() => this.texts.delete(p)); } return this.texts.get(p); }
   async words(p) { try { return lf(await this.text(p)); } catch (e) { this.world.wrong.push([p, e.message]); return ''; } }
   async toml(p) { let t; try { t = await this.text(p); } catch (e) { this.world.wrong.push([p, e.message]); return null; } try { return toml(t); } catch (e) { this.world.wrong.push([p, 'cannot be read: ' + e.message]); return null; } }
 
@@ -73,24 +91,29 @@ class Reader {
     const dir = d => { let x = this.dirs.get(d); if (!x) { this.dirs.set(d, x = { files: [], dirs: new Set() }); dir(dirOf(d)).dirs.add(d); } return x; };
     for (const f of L) dir(dirOf(f.path)).files.push(f.path);
     for (const p of this.files.left) dir(dirOf(p));
+    this.subs = new Map((this.files.subs || []).map(s => [s.path, s])); for (const s of this.subs.values()) dir(s.open ? s.path : dirOf(s.path));
 
     // which folders speak KindFold: the opened one, and every topmost folder with an about.toml; each with its own forms
     const about = d => this.sizes.has((d ? d + '/' : '') + 'about.toml'), tomls = [], tops = [];
-    const mark = (d, scope) => { const x = this.dirs.get(d); if (!scope && about(d)) { scope = { at: d }; tops.push(scope); } x.scope = scope; for (const k of x.dirs) mark(k, scope && about(k) ? scope : null); if (scope) tomls.push(...x.files.filter(f => f.endsWith('.toml'))); };
+    const mark = (d, scope) => { const x = this.dirs.get(d); if (this.subs.get(d)?.open) scope = null; if (!scope && about(d)) { scope = { at: d }; tops.push(scope); } x.scope = scope; for (const k of x.dirs) mark(k, scope && about(k) ? scope : null); if (scope) tomls.push(...x.files.filter(f => f.endsWith('.toml'))); };
     const top = { at: '' }; tops.push(top); mark('', top);
     const own = d => { const f = (d ? d + '/' : '') + 'forms'; return (this.dirs.get(f)?.files || []).filter(p => p.endsWith('.toml')); };
     const need = [...new Set([...tomls, ...tops.flatMap(s => own(s.at))])]; let n = 0;
     const T = new Map(); await pool(need, AT_ONCE, async p => { T.set(p, await this.toml(p)); this.say(`${++n} of ${need.length} KindFold files …`); });
     this.say('reading the libraries …');
-    const packed = shape(forms || await got(new URL('forms.json', import.meta.url)).then(r => r.json()), w.wrong);
-    const library = libraries(this.files, p => this.sizes.has(p), p => this.text(p));
+    this.lists = new Map(); for (const s of tops) { const a = (s.at ? s.at + '/' : '') + 'about.toml', d = T.get(a); if (d) this.lists.set(a, isTable(d.uses) ? d.uses : null); }       // as they stand in the files
+    for (const [a, u] of this.asked) if (T.get(a)) { if (u) T.get(a).uses = u; else delete T.get(a).uses; }                                                                       // as they are proposed
+    const packed = shape(this.packed ??= forms || await got(new URL('forms.json', import.meta.url)).then(r => r.json()), w.wrong);
+    const library = this.library ??= libraries(this.files, p => this.sizes.has(p), p => this.text(p));
+    // a repository inside this one names its libraries from where it lies by itself, not from here
+    const within = this.within ??= new Map(), home = d => { for (let p = d; p; p = dirOf(p)) if (this.subs.get(p)?.open) { if (!within.has(p)) { const f = this.subs.get(p).open, pre = p + '/'; within.set(p, libraries(f, q => this.sizes.has(pre + q), q => this.text(pre + q))); } return [within.get(p), d.slice(p.length + 1)]; } return [library, d]; };
     await Promise.all(tops.map(async s => {
       const a = (s.at ? s.at + '/' : '') + 'about.toml', uses = T.get(a)?.uses, mine = table();
       for (const p of own(s.at)) {
         const d = T.get(p); if (!d) continue; if (base(p).includes(':')) { w.wrong.push([p, 'has a colon in its name; that stands between a library and its form']); continue; }
         const n = base(p).slice(0, -5), code = p.slice(0, -5) + '.js'; mine[n] = shaped(d, FORM, p, w.wrong); if (d.is === 'shape' && this.sizes.has(code)) mine[n].code = await this.words(code);
       }
-      const W = await Words.of(mine, packed, isTable(uses) ? uses : null, { repo: '', version: '', path: s.at }, library, (d, f) => shaped(d, FORM, f, w.wrong));
+      const [its, path] = home(s.at), W = await Words.of(mine, packed, isTable(uses) ? uses : null, { repo: '', version: '', path }, its, (d, f) => shaped(d, FORM, f, w.wrong));
       for (const [L, M] of [[W.wrong, w.wrong], [W.remarks, w.remarks]]) for (const [n, x] of L) M.push([a, n ? `uses.${n} ${x}` : x]);
       for (const [at, L] of W.rounds) w.wrong.push([at ? a : `${s.at ? s.at + '/' : ''}forms/${L[0]}.toml`, `${at ? `uses.${at} ` : ''}is like itself in a circle: ${[...L, L[0]].join(' → ')}`]);
       s.forms = new Forms(W);
@@ -119,7 +142,7 @@ class Reader {
   }
 
   folder(d, up) {
-    const x = this.dirs.get(d), s = x.scope, w = this.world, name = d ? base(d) : this.files.name, n = new Node(w, d, name, 'folder', up); this.at.set(d, n); n.dir = d;
+    const x = this.dirs.get(d), s = x.scope, w = this.world, name = d ? base(d) : this.files.name, n = new Node(w, d, name, 'folder', up); this.at.set(d, n); n.dir = d; if (this.subs.has(d)) n.sub = this.subs.get(d);
     n.md = x.files.filter(f => f.endsWith('.md')).sort((a, b) => (base(b) === 'README.md') - (base(a) === 'README.md')); const readme = x.files.find(f => /^readme(\.|$)/i.test(base(f)));
     if (readme) n.readme = readme;
     if (!readme) { n.got = true; n.loading = Promise.resolve(n); }                          // nothing to fetch: its boxes are the whole of it
@@ -139,6 +162,7 @@ class Reader {
       if (p !== n.file) rest.push(p);
     }
     for (const p of this.files.left) if (dirOf(p) === d) { const k = new Node(w, p, base(p), 'folder', n); k.says = 'Made by programs: not opened here.'; k.closed = k.got = true; k.loading = Promise.resolve(k); folders.push(k); this.at.set(p, k); }
+    for (const u of this.subs.values()) if (!u.open && dirOf(u.path) === d) { const k = new Node(w, u.path, base(u.path), 'folder', n); k.sub = u; k.says = u.why ? `Another repository, not opened: it ${u.why}.` : 'Another repository, not opened yet.'; k.closed = k.got = true; k.loading = Promise.resolve(k); folders.push(k); this.at.set(u.path, k); }
     const F = [];
     for (const p of rest) {
       const f = base(p), body = !f.startsWith('.') && !/\.(md|toml|svg)$/.test(f) && mine.get(f.split('.')[0]), up = body || n, k = new Node(w, p, f, 'file', up);
@@ -207,7 +231,7 @@ class Reader {
       const t = await this.words(p); n.texts = [[base(p), t]]; n.says ||= firstOf(t); this.told(n, p, t); n.got = true; return n;
     }
     const p = n.file;
-    if (this.files.bytes && !n.concept && pictured(p, n.size)) { try { n.picture = await picture(new Uint8Array(await this.files.bytes(p)), p); } catch (x) { n.says ||= /^(A|Not a) picture/.test(x.message) ? x.message : 'A picture that can’t be shown.'; } }
+    if (this.files.bytes && !n.concept && pictured(p, n.size)) { try { n.picture = this.pictures.get(p) || await picture(new Uint8Array(await this.files.bytes(p)), p); this.pictures.set(p, n.picture); } catch (x) { n.says ||= /^(A|Not a) picture/.test(x.message) ? x.message : 'A picture that can’t be shown.'; } }
     if (!readable(p)) { if (!n.picture) n.says ||= 'A file that is no text.'; n.got = true; return n; }
     if (n.size > BIG && !n.asked) { n.says ||= 'A big file: open it to read it.'; n.loading = null; n.asked = true; return n; }
     let t; try { t = lf(await this.text(p)); } catch (e) { n.says ||= e.message === 'is not UTF-8 text' ? 'A file that is no text.' : ''; n.got = true; if (!n.says) { n.loading = null; n.got = false; throw e; } return n; }

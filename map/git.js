@@ -134,8 +134,8 @@ const SECRET = /^\.env(?!.*\.(example|sample|template|dist)$)(\..*)?$/i;
 const rules = (t, odd) => t.replace(/^\ufeff/, '').split('\n').map(rule).filter(r => { if (r === 'odd') odd(); return r && r !== 'odd'; });
 
 // ---- the folder ----
-/** null when there is no .git that can be read here; then the folder is shown as it lies */
-export async function fromGit(dir, { name, say = () => { }, observe, more } = {}) {
+/** null when there is no .git that can be read here; then the folder is shown as it lies. at: a commit or a tag by its id: that state alone, without what lies in the folder now */
+export async function fromGit(dir, { name, say = () => { }, observe, more, at } = {}) {
   const G = (await dir.entries()).get('.git')?.dir; if (!G || typeof DecompressionStream === 'undefined' || !globalThis.crypto?.subtle) return null;
   const file = async (...way) => { let d = G; const f = way.pop(); for (const w of way) { d = (await d.entries()).get(w)?.dir; if (!d) return null; } const x = (await d.entries()).get(f); return x?.file ? x.file() : null; }, words = async (...way) => { const f = await file(...way); return f ? raw.decode(await bytes(f)) : ''; };
   const set = await words('config'), H = /^\s*objectformat\s*=\s*sha256/im.test(set) ? 32 : 20, objects = (await G.entries()).get('objects')?.dir; if (!objects || /^\s*refstorage\s*=\s*reftable/im.test(set)) return null;
@@ -149,6 +149,43 @@ export async function fromGit(dir, { name, say = () => { }, observe, more } = {}
     for (let n = 0; n < 6 && r.startsWith('ref: '); n++) { const ref = r.slice(5).trim(), way = ref.split('/'); if (way.some(w => !w || w === '..')) return ''; r = (await words(...way)).trim() || (await words('packed-refs')).split('\n').find(l => l.endsWith(' ' + ref))?.split(' ')[0] || ''; }
     return new RegExp(`^[0-9a-f]{${H * 2}}$`).test(r) ? r : '';
   }
+  /** a tag can name another tag, and in the end a commit */
+  async function peel(id) { for (let n = 0; n < 9; n++) { const o = await store.get(id); if (o.kind === 'commit') return id; const m = o.kind === 'tag' && /^object ([0-9a-f]+)/.exec(raw.decode(o.data)); if (!m) break; id = m[1]; } throw new Error('that is no commit'); }
+  async function versions() {
+    const B = new Map(), T = new Map(), whole = new RegExp(`^[0-9a-f]{${H * 2}}$`), put = (ref, id) => { const m = /^refs\/(heads|tags)\/(.+)$/.exec(ref); if (m && whole.test(id)) (m[1] === 'heads' ? B : T).set(m[2], id); };
+    for (const l of (await words('packed-refs')).split('\n')) if (/^[0-9a-f]/.test(l)) { const i = l.indexOf(' '); put(l.slice(i + 1).trim(), l.slice(0, i)); }
+    const walk = async (d, way, deep = 0) => { if (deep < 9) for (const [n, x] of await d.entries()) if (x.dir) await walk(x.dir, way + n + '/', deep + 1); else put(way + n, raw.decode(await bytes(await x.file())).trim()); };          // a loose one is newer than a packed one
+    const R = (await G.entries()).get('refs')?.dir; if (R) for (const k of ['heads', 'tags']) { const d = (await R.entries()).get(k)?.dir; if (d) await walk(d, `refs/${k}/`); }
+    const list = M => [...M].map(([name, id]) => ({ name, id })).sort((a, b) => a.name < b.name ? -1 : 1), on = /^ref: refs\/heads\/(.+)$/.exec((await words('HEAD')).trim())?.[1], tip = await head(), id = at ? await peel(at) : tip, branches = list(B), name = at ? branches.find(b => b.id === id)?.name : on;
+    branches.sort((a, b) => (b.name === on) - (a.name === on)); return { now: { id, ...(name && { name }) }, first: on, branches, tags: list(T), more: false, commits: from => commits(from ? B.get(from) || T.get(from) || from : id) };
+  }
+  async function commits(from) {                            // the newest 30, along all parents
+    const out = [], seen = new Set(), get = async id => { if (seen.has(id)) return null; seen.add(id); try { const t = raw.decode((await store.get(id)).data), i = t.indexOf('\n\n'), h = t.slice(0, i), m = /^committer .*> (\d+) /m.exec(h); return { id, says: t.slice(i + 2).trim().split('\n')[0], when: new Date(Number(m?.[1] || 0) * 1000), who: /^author (.*?) </m.exec(h)?.[1] || '', up: [...h.matchAll(/^parent ([0-9a-f]+)$/gm)].map(x => x[1]) }; } catch (x) { if (out.length) return null; throw x; } };       // a shallow copy ends somewhere
+    let next = [await get(await peel(from))]; while (next.length && out.length < 30) { next.sort((a, b) => b.when - a.when); const { up, ...c } = next.shift(); out.push(c); for (const p of up) { const x = await get(p); if (x) next.push(x); } } return out;
+  }
+  /** one commit as it was; sizes stand nowhere in it, so what git's index doesn't know is unpacked once */
+  async function still() {
+    const commit = await peel(at), was = await tree(commit), ix = await file('index'), known = new Map([...(ix ? index(await bytes(ix), H) : new Map()).values()].map(x => [x.id, x.size])), left = new Set(), wrong = [], list = [], subs = []; let n = 0;
+    await pool([...was], 16, async ([p, w]) => {
+      if (w.mode === '160000') { subs.push({ path: p, id: w.id }); return; } if (w.mode === '120000') { wrong.push([p, 'is a symbolic link; links are not followed']); return; }
+      const L = p.split('/'), i = L.findIndex(x => CLOSED.has(x)); if (i >= 0) { left.add(L.slice(0, i + 1).join('/')); return; }
+      let size = known.get(w.id); if (size === undefined) try { size = (await store.get(w.id)).data.length; } catch (x) { size = 0; wrong.push([p, x.message]); }
+      list.push({ path: p, size, mode: w.mode }); if (++n % 500 === 0) say(`${n} files …`);
+    });
+    return { commit, was, list: tidy(list), changed: [], left: [...left].sort(), wrong: wrong.sort((a, b) => a[0] < b[0] ? -1 : 1), subs: tidy(subs), cut: false, here: new Map(), now: new Map(), same: new Set() };
+  }
+  /** another repository inside this one, at the commit that is named here. Its own .git lies in it, or in the outer .git/modules */
+  async function sub(id, path) {
+    let d = dir; for (const w of path.split('/')) d = d && (await d.entries()).get(w)?.dir;
+    const E = d && await d.entries(), g = E?.get('.git'), no = 'is another repository, and it is not fetched into this folder yet ("git submodule update --init" does it)'; if (!g) throw new Error(no); let inner = d;
+    if (!g.dir) {
+      const to = /^gitdir: (.+?)\s*$/.exec(raw.decode(await bytes(await g.file())))?.[1], L = path.split('/'); if (!to || /^([/\\]|\w:)/.test(to)) throw new Error('is another repository, and its .git lies outside this folder');
+      for (const w of to.split('/')) if (w === '..') { if (!L.length) throw new Error('is another repository, and its .git lies outside this folder'); L.pop(); } else if (w && w !== '.') L.push(w);
+      let q = dir; for (const w of L) q = q && (await q.entries()).get(w)?.dir; if (!q) throw new Error(no); inner = { entries: async () => new Map([...await d.entries()].map(([n, x]) => [n, n === '.git' ? { dir: q } : x])) };
+    }
+    let f; try { f = await fromGit(inner, { name: path.slice(path.lastIndexOf('/') + 1), say, at: id }); } catch (x) { throw new Error(x.message === 'is not in this copy of the repository' ? 'is another repository, and the commit named here is not fetched into this folder yet ("git submodule update" does it)' : x.message); }
+    if (!f) throw new Error('is another repository, and its .git can’t be read here'); return f;
+  }
   async function tree(commit) {                             // path → {id, mode}
     if (trees.has(commit)) return trees.get(commit); const o = new Map(); if (!commit) return o;
     const top = /^tree ([0-9a-f]+)/.exec(raw.decode((await store.get(commit)).data)); let L = [[top[1], '']], deep = 0, many = 0; const got = new Map(), read = id => { if (!got.has(id)) got.set(id, store.get(id)); return got.get(id); };
@@ -157,8 +194,8 @@ export async function fromGit(dir, { name, say = () => { }, observe, more } = {}
   }
 
   async function scan() {
-    const commit = await head(), was = await tree(commit), ix = await file('index'), I = ix ? index(await bytes(ix), H) : new Map(), here = new Map(), left = new Set(), wrong = [], inside = new Set(), other = new Set(), same = new Set(), ODD = /filter|ident|working-tree-encoding/; let cut = false, odd = ODD.test(await words('info', 'attributes'));
-    for (const [p, x] of was) { for (let i = p.lastIndexOf('/'); i > 0; i = p.lastIndexOf('/', i - 1)) { const d = p.slice(0, i); if (inside.has(d)) break; inside.add(d); } if (x.mode === '160000' || x.mode === '120000') { other.add(p); wrong.push([p, x.mode === '160000' ? 'is another repository inside this one; it is not opened' : 'is a symbolic link; links are not followed']); } }
+    const commit = await head(), was = await tree(commit), ix = await file('index'), I = ix ? index(await bytes(ix), H) : new Map(), here = new Map(), left = new Set(), wrong = [], inside = new Set(), other = new Set(), subs = [], same = new Set(), ODD = /filter|ident|working-tree-encoding/; let cut = false, odd = ODD.test(await words('info', 'attributes'));
+    for (const [p, x] of was) { for (let i = p.lastIndexOf('/'); i > 0; i = p.lastIndexOf('/', i - 1)) { const d = p.slice(0, i); if (inside.has(d)) break; inside.add(d); } if (x.mode === '160000' || x.mode === '120000') { other.add(p); if (x.mode === '160000') subs.push({ path: p, id: x.id }); else wrong.push([p, 'is a symbolic link; links are not followed']); } }
     const book = (at, t, file = at + '.gitignore') => ({ at, rules: rules(t, () => { if (wrong.at(-1)?.[0] !== file) wrong.push([file, `has a line with more than ${STARS} stars; that line is not followed`]); }) });
     const walk = async (d, at, books, out) => {
       const E = await d.entries(), g = E.get('.gitignore'); if (g?.file) try { books = [book(at, raw.decode(await bytes(await g.file()))), ...books]; } catch { }
@@ -193,15 +230,17 @@ export async function fromGit(dir, { name, say = () => { }, observe, more } = {}
     for (const G of gone.values()) for (const p of G) changed.push({ path: p, how: 'remove' });
     wrong.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);                      // folders are read side by side: else the same folder could look changed
     if (cut) wrong.push(['', 'only a part of the folder is shown: it has too many files']);
-    return { commit, was, list: tidy(list), changed: tidy(changed), left: [...left], wrong, cut, here, now, same: odd ? new Set() : same, key: JSON.stringify([commit, tidy(changed), wrong]) };
+    return { commit, was, list: tidy(list), changed: tidy(changed), left: [...left], wrong, subs: tidy(subs), cut, here, now, same: odd ? new Set() : same, key: JSON.stringify([commit, tidy(changed), wrong]) };
   }
   // an unchanged file is quicker to read than to unpack; not where git rewrites files on their way into the folder, and not after it changed (then the browser refuses this File)
   const kept = async (s, path) => { if (!s.same.has(path)) return null; try { const b = await bytes(s.now.get(path)); return b.length && b.includes(13) ? null : b; } catch { return null; } };
   function* parents(p) { for (let i = p.lastIndexOf('/'); i > 0; i = p.lastIndexOf('/', i - 1)) yield p.slice(0, i); }
 
   const as = s => { const text = path => { const w = s.was.get(path); if (!w) return Promise.reject(new Error('is not there')); if (!files.has(w.id)) { const t = kept(s, path).then(b => b || store.get(w.id).then(o => o.data)).then(exact); files.set(w.id, t); t.catch(() => files.delete(w.id)); } return files.get(w.id); }; return ({
-    name, at: 'folder:' + name, origin, start: '', list: s.list, left: s.left, wrong: s.wrong, cut: s.cut, live: true, commit: s.commit, changed: s.changed,
-    ...more, text, async ignores(path) {                   // would git leave a new file of this name out? as the lists stand now
+    name, at: 'folder:' + name, origin, start: '', list: s.list, left: s.left, wrong: s.wrong, subs: s.subs, cut: s.cut, live: true, commit: s.commit, changed: s.changed,
+    ...(!at && more), text, versions, version: id => fromGit(dir, { name, say, at: id }),
+    async sub(path) { const u = s.subs.find(u => u.path === path); if (!u) throw new Error('is not there'); return sub(u.id, path); },
+    async ignores(path) {                   // would git leave a new file of this name out? as the lists stand now
       const L = path.split('/'); let books = [{ at: '', rules: rules(await words('info', 'exclude'), () => { }) }], d = dir, at = '';
       for (let i = 0; i < L.length; i++) { const g = (await d?.entries())?.get('.gitignore'); if (g?.file) books = [{ at, rules: rules(raw.decode(await bytes(await g.file())), () => { }) }, ...books]; const p = at + L[i], last = i === L.length - 1; if (ignored(books, p, !last) || last && SECRET.test(L[i])) return true; if (!last) { d = d && (await d.entries()).get(L[i])?.dir; at = p + '/'; } }
       return false;
@@ -212,7 +251,7 @@ export async function fromGit(dir, { name, say = () => { }, observe, more } = {}
       const t = exact(b); if (!t.includes('\r\n') || !s.was.has(path)) return t;
       return (await text(path).catch(() => '\r\n')).includes('\r\n') ? t : t.replace(/\r\n/g, '\n');             // git kept it without: then these line endings are of this computer, not a change
     },
-    ...(observe && {
+    ...(observe && !at && {
       /** the browser tells when something changes (Chrome since 133); where it can't, we look again every few seconds while the page is seen */
       watch(fn) {
         let end = false, busy = false, again = false, timer = 0, stop = null, seen = s, took = 0;
@@ -227,5 +266,5 @@ export async function fromGit(dir, { name, say = () => { }, observe, more } = {}
       }
     })
   }); };
-  say('reading what git knows about this folder …'); const s = await scan(); say(''); return as(s);
+  say('reading what git knows about this folder …'); const s = at ? await still() : await scan(); say(''); return as(s);
 }
