@@ -41,6 +41,8 @@ const H = { 'a.py': 'a\n', '.kindfoldmap/a.py.toml': 'is = "thing"\n', 'pic.png'
   // a link to just what lies in the folder already: nothing is left to propose, and nothing is refused
   const all = await (await on('folder\n').only(new Set(['a.txt']))).link(''), q = await on('folder\n').fromLink(all); assert.deepEqual([q.lost.length, q.list.length, q.size], [0, 1, 1]);
   await assert.rejects(on().fromLink(l.slice(0, -9))); for (const bad of [{ do: 'edit', path: '../x', was: 'x', lines: [] }, { do: 'fly', path: 'a' }, null]) { const x = on(); x.steps = [{ raw: bad }]; await assert.rejects(on().fromLink(await x.link('')), /path of a file|nobody can read/); } }
+// a file that is gone meanwhile says so, and a folder can still be taken away by a link
+{ const mk = L => new Proposal({ files: { at: 'folder:t', list: L.map(path => ({ path, size: 4 })), text: async () => 'one\n' } }), m = mk(['a.txt', 'd/x.txt']); await m.edit('a.txt', 'two\n'); await m.remove('d'); const n = await mk(['d/x.txt']).fromLink(await m.link('')); assert.deepEqual(n.lost.map(s => s.why), ['there is no file "a.txt"']); assert.deepEqual(n.list.map(s => [s.do, s.path]), [['remove', 'd']]); }
 // a big folder that moved: how many more an undo takes along is known at once
 { const s = { do: 'move', path: 'old', to: 'new' }, C = Array.from({ length: 3000 }, (_, i) => ({ do: 'move', from: `old/${i}`, path: `new/${i}` })), t = performance.now(), r = reaching(s); assert.equal(C.filter(r).length, 3000); assert(!r({ do: 'edit', path: 'older/1' })); assert(performance.now() - t < 200); }
 console.log('ok');

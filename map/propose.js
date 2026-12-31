@@ -176,6 +176,7 @@ export class Proposal {
     if (s.do === 'add') return this.add(path, after, whole(note));
     if (s.do === 'move') return this.move(path, to, whole(note), s.bare === true);
     const file = this.now().has(path), before = file ? await (s.do === 'remove' && was === undefined ? this.text(path).catch(() => undefined) : this.text(path)) : undefined;
+    if (!file && s.do === 'edit') throw new Error(`there is no file "${path}"`);
     if (file && (before === undefined ? was : mark(before)) !== was) throw new Error(this.steps.some(x => x.here && [x.path, x.to].includes(path)) ? `"${path}" is changed in your folder, so this can't be shown on top of it. Commit or put away yours first.` : `"${path}" is not the same here as where the proposal was made`);
     return s.do === 'edit' ? this.edit(path, mended(before, l), whole(note)) : this.remove(path, whole(note), s.bare === true);
   }
