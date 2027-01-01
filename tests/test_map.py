@@ -180,6 +180,10 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/inside.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_what_a_link_may_change(self):
+        o = subprocess.run([NODE, 'tests/linked.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_whole_organisation(self):
         o = subprocess.run([NODE, 'tests/org.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 

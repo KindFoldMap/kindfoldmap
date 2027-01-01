@@ -184,6 +184,7 @@ export class Proposal {
       if (!s || typeof s !== 'object' || !['note', 'add', 'move', 'edit', 'remove'].includes(s.do)) throw new Error('this link holds a change that nobody can read');
       try { if (!folder || !await fresh.there(s)) await fresh.take(s); } catch (x) { if (!folder && !x.closed) throw x; good(s.path); lost.push({do: s.do, path: s.path, ...(typeof s.to === 'string' && {to: s.to}), ...(typeof s.note === 'string' && {note: s.note}), raw: s, why: x.message, ...(x.closed && {closed: true})}); }
     }
+    for (const s of fresh.steps) if (!s.here) s.linked = true;      // chosen by whoever made the link, see drawn()
     this.steps = fresh.steps; this.files = null; this.undone = []; this.lost = lost;
     return this;
   }
@@ -237,6 +238,19 @@ export class Proposal {
 
 /** the file that a remark on a whole repository stands with: what speaks for it, or its first one */
 const mainOf = files => [`${HOME}/about.toml`, 'about.toml', 'README.md'].find(p => files.list.some(f => f.path === p)) ?? files.list[0]?.path ?? 'README.md';
+
+/** the files that say how the map looks, which programs draw it and which libraries it asks for */
+const describes = p => /\.toml$/i.test(p) || /(^|\/)forms\/[^/]+$/i.test(p) || p.split('/').includes(HOME);
+/** the files that stay on the map as they are, though a link changes them: in a folder or a private repository nobody else's link may choose what is drawn, for that can bring a program that gets the words of the boxes. What one changes in such a file oneself stays away with it, for it stands on the other's text */
+export function not_drawn(p, anybodys) {
+  const T = new Set(), N = p.now(); if (!anybodys) for (const s of p.steps) {
+    if (s.linked && (s.do === 'edit' || s.do === 'add')) T.add(s.path);
+    if (s.do === 'move') for (const t of [...T]) for (const [a, b] of [[s.path, s.to], [beside(s.path), beside(s.to)]]) if (a && b && (t === a || t.startsWith(a + '/'))) T.add(b + t.slice(a.length));      // a text stays the link's wherever it is moved, there and back too
+  }
+  return new Set([...T].filter(t => describes(t) && N.get(t)?.from === t && N.get(t).text !== undefined));
+}
+/** the texts that the map is drawn with: path → the text as it is proposed, or undefined where the file has it */
+export function drawn(p, anybodys) { const N = p.now(), off = not_drawn(p, anybodys); return path => N.get(path)?.from === path && !off.has(path) ? N.get(path).text : undefined; }
 
 /** a step in a few words, for a button or a title */
 export const said = s => ({edit: `change ${s.path}`, add: `add ${s.path}`, remove: `remove ${s.path}`, move: `move ${s.from ?? s.path} to ${s.to ?? s.path}`, note: `note on ${s.path}`})[s.do];

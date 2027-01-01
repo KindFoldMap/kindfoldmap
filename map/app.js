@@ -2,7 +2,7 @@
 import { NestingMap, told as line_of } from './draw.js';
 import { unread as unread_in } from './between.js';
 import { hopes, Row, large as large_of } from './large.js';
-import { Proposal, seen, said, undoKey, whose } from './propose.js';
+import { drawn, not_drawn, Proposal, seen, said, undoKey, whose } from './propose.js';
 import * as from from './read.js';
 import { questions } from './ask.js';
 import { layOf, layTo, uses } from './lay.js';
@@ -70,18 +70,16 @@ const watching = now => ({ say: t => { const s = $('say').textContent; if (t && 
 const reading = (files, now) => from.read(files, watching(now));
 /** the map as what is proposed makes it: changed texts, names, links and lists of libraries; null if it is no different */
 async function listed(w, p, now) {
-  const r = await from.listed_anew(w, proposed(p), { ...watching(now), held: p.held }); if (r) p.world = r; return r;
+  const r = await from.listed_anew(w, drawn(p, anybodys(w.files)), watching(now)); if (r) p.world = r; return r;
 }
-const proposed = p => { const N = p.now(); return path => N.get(path)?.from === path ? N.get(path).text : undefined; };
-/** a proposal that comes with a link. Whoever made the link chose its libraries: on something private, or a folder of one's own, they wait until one asks for them */
+/** a repository that everybody can read. On something private, or a folder of one's own, what a link changes in the files that say how the map looks is not drawn: see drawn() */
 const anybodys = f => !f.closed && f.live === undefined && f.at.startsWith('github:'), key_of = f => f.at.replace(/@[0-9a-f]{40}$|\/tree\/.*$/, '');
 async function linked(hash) {
-  await prop.fromLink(hash); told_lost(prop.lost); prop.held = anybodys(world.files) ? undefined : from.strange(world, proposed(prop));
+  await prop.fromLink(hash); told_lost(prop.lost);
   waiting = ''; await changed(); proposal();
 }
 /** puts what is proposed on the map at once, and what was there when it is taken back; one stays where one was */
 async function relist() {
-  if (prop.held) { const S = from.strange(world, proposed(prop)); prop.held = new Set([...prop.held].filter(x => S.has(x) || prop.undone.length)); }       // taken back: then a tap of one's own counts at once again
   const now = turn, w = await listed(world, prop, now); if (!w || now !== turn) return; const ready = world.reader.filled; if (ready) await w.fill(); await map.prepare(w); if (now !== turn) return; swapped(w);
   if (!ready) w.fill().then(() => { if (w === world) { read_through(); wrong(); } });                          // not everything had come yet: the rest comes while one looks
 }
@@ -100,7 +98,7 @@ async function uncommitted(w, files, own) {
     } catch (x) { if (x.old) throw x; try { rest(path, c, `NOT IN THIS PATCH: ${c.how === 'add' ? 'new' : 'changed'}, and it can't be shown as text: ${x.message}`); } catch { w.wrong.push([path, x.message]); } }
   }
   for (const s of p.steps) s.here = true;
-  for (const s of own) try { if (s.raw) { if (!await p.there(s.raw)) { await p.take(s.raw); p.came = true; } continue; } if (s.do === 'edit' && await p.text(s.path) !== s.before) throw new Error('changed meanwhile'); p.put({ ...s }); } catch (x) { lost.push({ ...s, why: x.closed ? x.message : s.why, closed: !!x.closed }); }
+  for (const s of own) try { if (s.raw) { if (!await p.there(s.raw)) { const n = p.steps.length; await p.take(s.raw); for (const x of p.steps.slice(n)) x.linked = true; } continue; } if (s.do === 'edit' && await p.text(s.path) !== s.before) throw new Error('changed meanwhile'); p.put({ ...s }); } catch (x) { lost.push({ ...s, why: x.closed ? x.message : s.why, closed: !!x.closed }); }
   p.lost = lost; if (lost.length > (prop?.lost || []).length) told_lost(lost);
   return p;
 }
@@ -112,7 +110,7 @@ function told_lost(lost) {
 async function again(files, now, soon = false) {
   if (now !== turn) return; const old = world, anew = files.commit !== old.files.commit || !files.commit; let w = old, moved = anew;
   if (anew) { w = await reading(files, now); if (!soon) await w.fill?.(); } let p; try { p = await uncommitted(w, files, [...mine(), ...(prop.lost || [])]); } catch (x) { if (x.old) return; throw x; }      // it changed once more while we were reading: the next files are on their way
-  p.held = p.came && !anybodys(files) ? new Set([...(prop.held || []), ...from.strange(w, proposed(p))]) : prop.held; p.undone = prop.undone; const r = await listed(w, p, now); if (r) { w = r; moved = true; if (!soon) await w.fill(); } if (moved) await map.prepare(w); if (now !== turn) return; const typing = pane === 'write', h = map.here; w.files = files; prop = p; if (moved) swapped(w); if (soon) w.fill().then(() => { if (w === world) { read_through(); wrong(); } });
+  p.undone = prop.undone; const r = await listed(w, p, now); if (r) { w = r; moved = true; if (!soon) await w.fill(); } if (moved) await map.prepare(w); if (now !== turn) return; const typing = pane === 'write', h = map.here; w.files = files; prop = p; if (moved) swapped(w); if (soon) w.fill().then(() => { if (w === world) { read_through(); wrong(); } });
   await lay(); map.marks(prop.list); count(); if (typing) return; if (pane === 'proposal') proposal(); else if (pane === 'box' && h) { const n = map.here; n ? box(n, true) : close(); }
 }
 const whole = at => Proposal.where('#at=' + encodeURIComponent(at));                          // null for the copy of a branch: there the commit is not known
@@ -747,10 +745,10 @@ async function proposal() {
   };
   const part = (title, list) => list.length > 0 && el('section', {}, el('label', { className: 'line all' }, tick(list, title), el('b', { textContent: title })), ...folders(list).flatMap(([d, F]) => [list.length > 1 && (d || F.length > 1) && el('label', { className: 'line dir' }, tick(F, `everything in ${d || world.name}`), `${d || world.name}/ `, el('small', { textContent: String(F.length) })), ...F.map(row)]));
   $('panel').classList.toggle('big', C.length > 3); if (C.length === 1 && !opened_rows.size) opened_rows.add(C[0].path);
-  told_top(); const far = from.needed(world.files, gone.filter(s => s.closed).flatMap(s => [s.path, s.to || s.path])), codes = [...prop.held || []].filter(x => world.files.list.some(f => f.path === x)).map(visible), libs = [...prop.held || []].map(x => visible(String(x))).filter(x => !codes.includes(x));
+  told_top(); const far = from.needed(world.files, gone.filter(s => s.closed).flatMap(s => [s.path, s.to || s.path])), off = [...not_drawn(prop, anybodys(world.files))].map(visible);
   panel(el('h2', { textContent: C.length ? many_of(C.length) : `${many_of(gone.length)}, not on the map now` }), C.length > 0 && el('div', { className: 'hands' }, count_of, hands),
     far.length > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'waiting ' }), `${gone.length === 1 ? 'One change lies' : gone.filter(s => s.closed).length + ' changes lie'} in ${far.length === 1 ? 'a repository that is' : far.length + ' repositories that are'} not open here. `, !world.files.near && far.length > 1 && 'Each one costs a question to GitHub, which answers about 60 in an hour. ', el('button', { textContent: far.length === 1 ? `Open ${far[0].path.split('/').pop()}` : 'Open them', on: () => trying(async () => { say('opening …'); const f = await from.openFor(world.files, gone.filter(s => s.closed).flatMap(s => [s.path, s.to || s.path])); left(f); if (await other(f)) { say(''); if (prop.lost.length) told_lost(prop.lost); address(map.here); proposal(); } }) })),
-    prop.held?.size > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'not loaded ' }), [[libs, 'adds a library', 'adds libraries'], [codes, 'changes how boxes are drawn', 'changes how boxes are drawn']].filter(([L]) => L.length).map(([L, a, b]) => `This link ${L.length === 1 ? a : b}: ${L.join(', ')}. `).join('') + 'What draws is a program, and it gets the words of your boxes. ', el('button', { textContent: 'Load it', on: () => done(() => { prop.held = undefined; }) })),
+    off.length > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'not on the map ' }), `${off.join(', ')}: ${off.length === 1 ? 'this file says' : 'these files say'} how the map looks, and a link changes ${off.length === 1 ? 'it' : 'them'}. In a folder or a private repository the map leaves that out for now, because it could bring somebody else’s program. The change${off.length === 1 ? ' stays' : 's stay'} in this list, and you can hand ${off.length === 1 ? 'it' : 'them'} on.`),
     world.files.closed && el('p', { textContent: 'This repository is private. A link shows the changed lines to whoever gets it. What you proposed is only in this page: a reload loses it, so save it as a file.' }),
     ...gone.map((p, i) => el('div', { className: 'one', style: { '--l': '#8a8f9c' } }, el('b', { textContent: p.closed ? 'waiting ' : 'no longer fits ' }), p.path, p.why && !p.closed && el('p', { textContent: visible(p.why) }), el('pre', { textContent: Array.isArray(p.raw?.lines) ? visible(p.raw.lines.map(x => typeof x?.[2] === 'string' ? x[2] : '').join('')) : p.after !== undefined ? seen(p) : p.to ? '→ ' + p.to : visible(p.note || '') }), el('button', { className: 'soft', textContent: 'Take it out', on: () => done(() => { prop.lost.splice(i, 1); }) }))),
     ...(homes.length > 1 || homes[0] ? homes.map(k => part(`Yours, in ${called(k)}: ${ownC.filter(c => at_home(c) === k).length}`, ownC.filter(c => at_home(c) === k))) : [part(`You made these here on the map: ${ownC.length}`, ownC)]), part(`In your folder already, not committed: ${C.length - ownC.length}`, C.filter(c => !isOwn(c))),
