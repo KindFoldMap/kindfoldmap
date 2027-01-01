@@ -1,0 +1,4 @@
+is = "part"
+name = "Package names"
+promise = "finds the file behind a name in an import, like @excalidraw/element or ~/Box, from the package.json and tsconfig.json files of the repository"
+order = 5.8

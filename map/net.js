@@ -11,6 +11,9 @@ export async function got(url, options = {}, quiet = 8000) {
   } finally { clearTimeout(timer); }
 }
 
+/** a part of this page is no longer where it was */
+export const RENEWED = 'KindFoldMap has been renewed since you opened this page. Please reload it.';
+
 let silent = false;                                         // GitHub's host for files gave no answer in time: from then on its copy is asked first
 /** a public file at an exact commit, asked for up to four times: when GitHub is silent, the copy at jsDelivr is asked next, over a connection of its own. A branch has no copy that is surely new, so it is asked for twice. The last answer, or null when none came */
 export async function publicFile(repo, version, path, quiet = 5000) {

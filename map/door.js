@@ -1,9 +1,10 @@
 // The door for ways of drawing that come from a library, our own ones included: their code runs locked in (lock.html), gets one box as plain data, and gives back marks. What comes out is checked here as if a stranger had sent it.
+import { got, RENEWED } from './net.js';
 const MOST = 1e5, WIDEST = 2e4, COLOURS = { black: '#16161a', grey: '#4a4a55', good: '#0b6b3a', bad: '#a02018', white: '#ffffff', line: '#9aa0ad' };
 let frame = null, count = 0; const waiting = new Map();
 function lock() {
   return frame ??= new Promise((yes, no) => {
-    const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.style.display = 'none'; f.src = 'lock.html'; const late = setTimeout(() => { frame = null; f.remove(); no(new Error('the locked frame did not open')); }, 8000);
+    const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.style.display = 'none'; f.src = new URL('lock.html', import.meta.url).href; const late = setTimeout(() => { frame = null; f.remove(); got(f.src).then(r => r.ok, () => true).then(there => no(new Error(there ? 'the locked frame did not open' : RENEWED))); }, 8000);
     addEventListener('message', e => { if (e.source !== f.contentWindow || !e.data) return; if (e.data.open) { clearTimeout(late); yes(f.contentWindow); return; } const w = waiting.get(e.data.id); if (w) { waiting.delete(e.data.id); w(e.data); } });
     document.body.append(f);
   });

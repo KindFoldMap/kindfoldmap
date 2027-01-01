@@ -1,8 +1,8 @@
 // From files to a tree: any repository. A folder is a node, a file a node, each class and function in a code file a node.
 // Where KindFoldMap files lie, they are read by the same rules as in kindfold/read.py, with the forms of that folder.
-import { got } from './net.js';
+import { got, RENEWED } from './net.js';
 import { toml, table, isTable } from './toml.js';
-import { around, firstOf, headOf, imports, isMarkdown, language, mentions, names, pieces, readable, tested } from './code.js';
+import { around, beside, firstOf, headOf, imports, isMarkdown, language, mentions, names, pieces, readable, tested } from './code.js';
 export { fromGitHub, fromPicker, fromInput, fromDrop, fromLive, address } from './files.js';
 import { anew, picture, pictured } from './picture.js';
 import { Words, libraries, step } from './uses.js';
@@ -15,11 +15,15 @@ export { fromOwn } from './own.js';
 import { HOME, about, forms as homes } from './home.js';
 export { describing } from './home.js';
 import { finder } from './find.js';
+import { naming, packages } from './packages.js';
 export { versions } from './versions.js';
 export { BY_ITSELF, needed, openFor, openSub, openSubs, shutSub } from './subs.js';
 export { readable };
 
-const BIG = 400000, AT_ONCE = 32, FILL = { files: 700, bytes: 8e6 }, FOUND = { imports: '#1f5fbf', mentions: '#7a5c00', names: '#55555f', tests: '#0b6b3a', extends: '#6b2fa0', uses: '#0a6f86' };
+let ours = null;                                            // the forms packed along, kept as long as the page is open: after an update they lie elsewhere
+const words_of_ours = () => ours ??= got(new URL('forms.json', import.meta.url)).then(r => { if (!r.ok) throw new Error(RENEWED); return r.json(); }).catch(x => { ours = null; throw x; });
+const ROUND = 15;                                          // so many code files are read when the first lines are drawn; then three times as many, and again: each round draws all lines anew, so few rounds are enough
+const BIG = 400000, AT_ONCE = 32, FILL = { files: 700, bytes: 8e6 }, SOURCE = { files: 1200, bytes: 12e6 }, FOUND = { imports: '#1f5fbf', mentions: '#7a5c00', names: '#55555f', tests: '#0b6b3a', extends: '#6b2fa0', uses: '#0a6f86' };
 const listed = v => Array.isArray(v) ? v : v === undefined || v === null || v === '' || isTable(v) && !Object.keys(v).length ? [] : [v];
 const base = p => p.slice(p.lastIndexOf('/') + 1), dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '', plain = n => n.replace(/[-_]/g, ' ');
 const LAY = { down: 'down', right: 'right', bag: 'bag', list: 'down', flow: 'right', grid: 'bag' };                     // how the inside lies; the last three are the older words
@@ -137,7 +141,7 @@ class Reader {
     this.lists = new Map(); for (const s of tops) { const a = first(s), d = T.get(a); if (d) this.lists.set(a, this.changes.has(a) && this.was?.has(a) ? this.was.get(a) : isTable(d.uses) ? d.uses : null); }       // as they stand in the files
     for (const a of this.changes.keys()) if (this.lists.has(a) && T.get(a)) { const u = this.lists.get(a); if (u) T.get(a).uses = u; else delete T.get(a).uses; }
     for (const [a, u] of this.asked) if (T.get(a)) { if (u) T.get(a).uses = u; else delete T.get(a).uses; }                                                                       // as they are proposed
-    const packed = shape(this.packed ??= forms || await got(new URL('forms.json', import.meta.url)).then(r => r.json()), w.wrong);
+    const packed = shape(this.packed ??= forms || await words_of_ours(), w.wrong);
     const library = this.library ??= libraries(this.files, p => this.sizes.has(p), p => this.text(p), this.hub);
     // a repository inside this one names its libraries from where it lies by itself, not from here
     const within = this.within ??= new Map(), home = d => { for (let p = d; p; p = dirOf(p)) if (this.subs.get(p)?.open) { if (!within.has(p)) { const f = this.subs.get(p).open, pre = p + '/'; within.set(p, libraries(f, q => this.sizes.has(pre + q), q => this.text(pre + q), this.hub)); } return [within.get(p), d.slice(p.length + 1)]; } return [library, d]; };
@@ -323,13 +327,15 @@ class Reader {
       l.built = { want, ...R }; l.says = told(want, R, R.at && R.at !== l.to ? R.at.name : '') + (l.says ? '; ' + l.says : '');
     }));
   }
-  link(from, name, p) { const to = this.at.get(p), f = to?.file && to.kind === 'folder' ? to : to; if (f && f !== from && !from.links.some(l => l.to === f && l.name === name)) from.links.push({ name, to: f, says: '', colour: FOUND[name], dashed: true, found: true }); }
+  link(from, name, p, says = '') { const to = this.at.get(p), f = to?.file && to.kind === 'folder' ? to : to; if (f && f !== from && !from.links.some(l => l.to === f && l.name === name)) from.links.push({ name, to: f, says, colour: FOUND[name], dashed: true, found: true }); }
   ending(x) {
     if (!this.names) { this.names = new Map(); for (const p of this.sizes.keys()) { const b = base(p); if (!this.names.has(b)) this.names.set(b, []); this.names.get(b).push(p); } }
     return (this.names.get(base(x)) || []).filter(p => p === x || p.endsWith('/' + x));
   }
 
   // ---- what comes later ----
+  /** what a name in an import stands for, where it is no path: asked for when the first file wants to know */
+  far() { return this.named ??= Promise.all(naming([...this.sizes.keys()]).map(async p => [p, await this.text(p).catch(() => '')])).then(packages); }
   async load(n) {
     if (n.dir !== undefined) {
       const p = n.readme; if (n.concept || !p) { if (n.file) n.texts.push([base(n.file), await this.words(n.file)]); n.got = true; for (const q of n.concept ? n.md : []) this.told(n, q, await this.words(q)); return n; }
@@ -341,13 +347,14 @@ class Reader {
     if (n.size > BIG && !n.asked) { n.says ||= 'A big file: open it to read it.'; n.loading = null; n.asked = true; return n; }
     let t; try { t = lf(await this.text(p)); } catch (e) { n.says ||= e.message === 'is not UTF-8 text' ? 'A file that is no text.' : ''; n.got = true; if (!n.says) { n.loading = null; n.got = false; throw e; } return n; }
     n.texts = [[base(p), t]]; if (n.concept) { n.got = true; return n; }
-    if (isMarkdown(p)) { n.says ||= firstOf(t); this.told(n, p, t); }
+    const used = async (lang, t) => { const far = lang === 'javascript' ? await this.far() : null; n.uses = imports(t, p, q => this.sizes.has(q), x => this.ending(x), far ? x => far(x, p) : undefined); for (const q of n.uses) this.link(n, 'imports', q, far && /(^|\/)package\.json$/.test(q) && !t.includes('package.json') ? 'the package is known, the file in it isn’t' : ''); };
+    if (isMarkdown(p)) { n.says ||= firstOf(t); this.told(n, p, t); if (/\.mdx$/i.test(p)) await used('javascript', t.replace(/^[ \t]{0,40}(```|~~~)[\s\S]*?^[ \t]{0,40}\1.*$/gm, '')); }
     else {
       const lang = language(p), L = t.split('\n'); n.says ||= lang || /\.(ya?ml|toml|cfg|ini|conf|css|sql|proto|tf|nix|make|mk)$|(^|\/)(Makefile|Dockerfile|Containerfile)$/i.test(p) ? headOf(L, lang) : '';
       if (lang) {
         const twice = new Map(), add = (x, up, at) => { const id = at + x.name, c = (twice.get(id) || 0) + 1; twice.set(id, c); const k = new Node(this.world, `${p}#${id}${c > 1 ? '~' + c : ''}`, x.name, x.kind, up); k.file = p; k.says = x.says; k.bases = x.bases; k.from = x.from + 1; k.to = x.to + 1; const b = L.slice(x.from, x.to + 1).join('\n'); k.size = b.length; k.texts = [[`${base(p)}, line ${k.from}`, b]]; k.got = true; k.loading = Promise.resolve(k); up.kids.push(k); for (const y of around(x.kids, L, x.from, x.to)) add(y, k, id + '.'); };
         for (const x of around(pieces(t, p), L, 0, L.length - 1)) add(x, n, '');
-        n.uses = imports(t, p, q => this.sizes.has(q), x => this.ending(x)); for (const q of n.uses) this.link(n, 'imports', q);
+        await used(lang, t);
       }
     }
     if (!isMarkdown(p)) for (const q of names(t, p, q => this.at.has(q))) if (!n.links.some(l => l.to === this.at.get(q))) this.link(n, 'names', q);
@@ -366,15 +373,18 @@ class Reader {
       }
     }
   }
-  told(n, p, t) { for (const q of mentions(t, p, q => this.at.has(q))) this.link(n, 'mentions', q); }
+  told(n, p, t) { for (const q of mentions(t, p, q => this.at.has(q), x => this.ending(x))) this.link(n, 'mentions', q); }
 
-  /** fetches what is not here yet, the texts first that say what a folder is; a big repository stays partly unread until one comes near. The pictures come last: one takes as long as a hundred texts, and many at once hold the page */
+  /** how many of the files that can be read have been read */
+  told_read() { let all = 0, read = 0, big = 0; for (const n of this.world.nodes) if (n.file && n.dir === undefined && !n.path.includes('#') && readable(n.file)) { if (n.got) read++; else if (n.size > BIG) big++; all++; } return { read, all, big }; }
+  /** fetches what is not here yet, the texts first that say what a folder is, then what the project is made of, then its tests and translations; a big repository stays partly unread until one comes near, or asks for more: then this is called again. The pictures come last: one takes as long as a hundred texts, and many at once hold the page */
   async fill() {
-    const w = this.world, deep = n => n.path.split('/').length, drawn = n => !!pictured(n.file, n.size), F = w.nodes.filter(n => !n.got && n.dir !== undefined).sort((a, b) => deep(a) - deep(b)), C = w.nodes.filter(n => !n.got && n.dir === undefined && readable(n.file) && n.size <= BIG).sort((a, b) => (!!language(b.file)) - (!!language(a.file)) || deep(a) - deep(b));
-    let bytes = 0, left = 0; const L = [...F.slice(0, FILL.files)]; for (const n of C) if (L.length < FILL.files && bytes + n.size < FILL.bytes) { L.push(n); bytes += n.size; } else left++;
-    await seen(); let n = 0; const one = async x => { await breath(); try { await x.load(); this.changed(x); } catch (e) { w.wrong.push([x.path, e.message]); } if (++n % 25 === 0) this.say(`${n} of ${L.length} files read …`); };
+    const w = this.world, deep = n => n.path.split('/').length, drawn = n => !!pictured(n.file, n.size), F = w.nodes.filter(n => !n.got && n.dir !== undefined).sort((a, b) => deep(a) - deep(b)), C = w.nodes.filter(n => !n.got && n.dir === undefined && readable(n.file) && n.size <= BIG).map(n => [n, beside(n.file), language(n.file) ? 0 : isMarkdown(n.file) ? 1 : 2, deep(n)]).sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
+    let bytes = 0, left = 0, many = 0; const L = []; for (const n of F) { const cost = n.readme || n.file ? 1 : 0; if (many + cost > FILL.files) continue; many += cost; L.push(n); }      // a folder without words asks nobody for anything
+    for (const [n, aside, sort] of C) { const most = aside || sort ? FILL : SOURCE; if (many < most.files && bytes + n.size < most.bytes) { L.push(n); many++; bytes += n.size; } else left++; }
+    const codes = L.filter(n => n.dir === undefined && (language(n.file) || /\.mdx$/i.test(n.file))).length; const first = this.filled === undefined; this.filled = false; if (first) this.likely = { imports: codes * 4, mentions: L.filter(n => n.dir === undefined && isMarkdown(n.file)).length * 4 }; await seen(); let n = 0, code = 0, round = ROUND; const one = async x => { await breath(); try { await x.load(); this.changed(x); if (x.uses && ++code === round) { round *= 3; if (first) this.share = codes / code; this.changed(null); } } catch (e) { w.wrong.push([x.path, e.message]); } if (++n % 25 === 0) this.say(`${n} of ${L.length} files read …`); };
     const later = n => n.dir === undefined && drawn(n); await pool(L.filter(n => !later(n)), AT_ONCE, one); await pool(L.filter(later), 2, one);
-    this.filled = true; this.bases(w.nodes); this.changed(null);
+    this.filled = true; this.share = 1; this.likely = {}; this.bases(w.nodes); this.changed(null);
     this.say(left ? `${left} files are read when you come near them` : ''); return { read: L.length, left };
   }
 }

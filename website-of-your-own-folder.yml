@@ -3,7 +3,7 @@
 name: draw my folder
 env:
   FOLDER: my-folder                                              # change this: the folder with your first about.toml
-  KINDFOLD: git+https://github.com/KindFoldMap/kindfoldmap
+  KINDFOLD: git+https://github.com/KindFoldMap/kindfoldmap@v0.1.0     # a version stays as it is; NEWS.md says what a newer one changes
 on:
   push:
     branches: [main]

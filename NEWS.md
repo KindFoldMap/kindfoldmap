@@ -1,0 +1,16 @@
+# What is new
+
+## v0.1.0, January 2027
+
+The first version with a number.
+
+- The map opens any repository on GitHub, a whole organisation, or a folder of your computer.
+- Lines are there from the start, except a sort with more than 1,500: that one waits until you ask for it. Rest on a line, and a card says what its two ends have to do with each other; tap it, and the card stays.
+- A line on the first page opens your own repository, and three known ones are there to try.
+- The search finds the exact name first, in the project before its tests, and says how much has been read.
+- On a repository that isn't ours, too, lines come while its files are still being read; the button says “so far” until all stand. A package called by its name, like `@excalidraw/element`, is followed to its file.
+- Three buttons say what is on: Lines, Highlight, Questions.
+- Two fingers move the map, pinching brings you closer.
+- What you change is a proposal, until you hand it on.
+
+**What may still break:** the words of the language, the libraries and the commands can change with every version that begins with 0. This page will say so. If you name a version, nothing changes for you until you name another one. The map on the website is always the newest.

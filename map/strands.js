@@ -86,9 +86,9 @@ export class Strands {
       if (!X.pairs) { X.pairs = part === 'all' && !this.map.names && !this.map.across ? [] : this.pairs_of(part); X.job = null; }
       for (const p of X.pairs) { let r = this.roads.get(p.road); if (!r || r.again) { if (performance.now() > end) return false; const P = this.streets.way(p.a, p.b); if (r && alike(P, r.P)) { r.P.turned = P.turned; r.again = false; } else this.roads.set(p.road, r = { a: p.a, b: p.b, P, n: ++this.found }); } p.P = r.P; p.n = r.n; }
       const made = X.pairs.map(p => p.key + p.n + p.own + p.together).join('\n');
-      if (made === X.made) { const by = new Map(X.pairs.map(p => [p.key, p])); for (const o of X.L) { const p = by.get(o.key); if (p) for (const k of ['a', 'b', 'link', 'count', 'odd', 'says']) o[k] = p[k]; } if (part === 'own') this.gather(false); continue; }      // the same lines on the same ways lie where they lay
-      if (!X.pairs.length) { Object.assign(X, { made, L: [], paths: [] }); this.gather(); continue; }
-      X.job ??= this.lay(X); for (; ;) { if (X.job.next().done) break; if (performance.now() >= end) return false; } X.job = null; X.made = made; if (part === 'all' && this.late && this.map.world.reader?.filled) { this.changed(null); if (!X.pairs) return false; }
+      if (made === X.made) { const by = new Map(X.pairs.map(p => [p.key, p])); for (const o of X.L) { const p = by.get(o.key); if (p) for (const k of ['a', 'b', 'link', 'count', 'odd', 'says']) o[k] = p[k]; } if (part === 'own') this.gather(false); X.stands = X.pairs; continue; }      // the same lines on the same ways lie where they lay
+      if (!X.pairs.length) { Object.assign(X, { made, L: [], paths: [], stands: X.pairs }); this.gather(); continue; }
+      X.job ??= this.lay(X); for (; ;) { if (X.job.next().done) break; if (performance.now() >= end) return false; } X.job = null; X.made = made; X.stands = X.pairs; if (part === 'all' && this.late && this.map.world.reader?.filled) { this.changed(null); if (!X.pairs) return false; }
     }
     this.dirty = false; this.wait?.(); return true;
   }
@@ -104,6 +104,8 @@ export class Strands {
     const h = this.map.here, O = this.own_of.L; this.shown = [...h && O.length ? this.all_of.L.filter(p => holds(h, p.a) === holds(h, p.b)) : this.all_of.L, ...O]; this.paths = [...this.all_of.paths, ...this.own_of.paths]; if (anew) this.stamp = (this.stamp || 0) + 1;
     if (this.hold && !this.thread) { const f = this.hold, p = O.find(p => p.sort === f.link.name && p.a.path === f.from.path && p.b.path === f.to.path) || this.shown.find(p => p.sort === f.link.name && p.a.path === f.from.path && p.b.path === f.to.path); if (p) { this.thread = { lines: [p], line: p, beside: [p], at: holds(h, p.a) ? p.Q[0] : p.Q[p.Q.length - 1] }; this.stamp++; } }
   }
+  /** do all the lines stand that one wants to see? Those of a chosen box are laid by themselves and don't count here */
+  get all_stand() { const X = this.all_of; return !this.dirty || !!X.pairs && X.stands === X.pairs; }
   get ready() { return !this.dirty && !this.paving; }
   /** goes on looking between the pictures, a little at a time; less while the map is being moved */
   pave() { if (this.paving) return; const go = () => { this.paving = 0; const t = performance.now(), was = this.stamp, done = this.paved(t + (t - (this.since || 0) > 300 ? this.shown.length ? 28 : 45 : 9)); if (done || was !== this.stamp) this.map.draw(true); if (!done) this.paving = setTimeout(go, 3); }; this.paving = setTimeout(go, 3); }

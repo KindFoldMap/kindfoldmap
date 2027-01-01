@@ -6,6 +6,7 @@ import { questions } from './ask.js';
 import { layOf, layTo, uses } from './lay.js';
 import { plan, write } from './write.js';
 import { got } from './net.js';
+import { seek } from './seek.js';
 import { lately, opened, moved, forget, folder, keepFolder, keep_open, were_open, keep_shut, was_shut, pins, pin, unpin, same } from './lately.js';
 import { look } from './review.js';
 import { commands, folders, reaches, reaching, together } from './pick.js';
@@ -42,8 +43,8 @@ async function open(get, hash = '', handle = null) {
     if (/[#&]p=/.test(waiting || hash)) files = await from.openFor(files, await Proposal.places(waiting || hash), few(files), closed_here); if (now !== turn) return;     // what a link speaks of comes first
     files = await from.openSubs(files, { say, only: files.owner ? were_open(files.owner) : null, shut: closed_here, most: few(files) }); if (now !== turn) return; let w = await reading(files, now); if (now !== turn) return;
     if (waiting && Proposal.where(waiting) === files.at) hash = waiting;
-    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; bright = new Set(); ticks = new Map(); opened_rows = new Set(); uncard(); unmenu(); $('changes').hidden = true; $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
-    await map.prepare(w); if (now !== turn) return; asked = null; map.show(w); relines(); say(''); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); list.show(w); shelved();
+    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; bright = new Set(); looks.on = []; stood = new Set(); ticks = new Map(); opened_rows = new Set(); uncard(); unmenu(); $('changes').hidden = true; $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
+    await map.prepare(w); if (now !== turn) return; asked = null; $('welcome').hidden = !(get === own && !waiting && ITSELF.test(files.at)); map.show(w); relines(); say(''); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); list.show(w); shelved();
     const h = new URLSearchParams(hash.replace(/^#/, '')), b = h.get('b'), n = b ? w.nodes.find(n => n.path === b) : files.start ? w.nodes.find(n => n.path === files.start) : null;
     if (prop.list.length) await changed(!!h.get('p'));                                   // the address stays as it came until its changes are taken
     if (files.watch) stop = files.watch(f => { next = next.then(() => trying(async () => again(await as_left(f), now))); });
@@ -52,11 +53,12 @@ async function open(get, hash = '', handle = null) {
     if (fresh && now > 1 && !came) history.pushState(null, '', location.href); came = false;                         // the browser's Back leads to the project before
     if (h.get('p')) await linked(hash); else if (n) { map.go(n, false); map.select(n); box(n); }
     if (!h.get('p')) address(n || null);
-    (world === w ? map.strands.laid(4000).then(() => w.fill()) : Promise.resolve({})).then(({ left }) => { if (now !== turn || w !== world) return; read_through(); wrong(); const cut = w.wrong.find(x => x[0] === ''); say(cut ? cut[1] : left ? `${left} files are read when you come near them` : ''); const t = $('say').textContent; if (t) setTimeout(() => $('say').textContent === t && say(''), 8000); });
+    (world === w ? map.strands.laid(4000).then(() => w.fill()) : Promise.resolve({})).then(({ left }) => { if (now !== turn || w !== world) return; read_through(); wrong(); const cut = w.wrong.find(x => x[0] === ''); if ($('say').classList.contains('bad')) return; say(cut ? cut[1] : left ? `${left} files are read when you come near them` : ''); const t = $('say').textContent; if (t) setTimeout(() => $('say').textContent === t && say(''), 8000); });
   });
 }
 let progress = '';                                          // how far the reading is: it takes the place of nothing that somebody still has to read
-const watching = now => ({ say: t => { const s = $('say').textContent; if (now === turn && !world?.files.live && (!s || s === progress || /^opening /.test(s))) { say(t); progress = $('say').textContent; } }, changed: n => { if (now === turn && !n) map.changed(null); else if (now === turn && map.world.nodes.includes(n)) { map.changed(n); if (map.here === n && pane === 'box') box(n, true); } } });
+const w_of = now => now === turn && world && map.world === world;      // the map shows what is being read
+const watching = now => ({ say: t => { const s = $('say').textContent; if (now === turn && !world?.files.live && (!s || s === progress || /^opening /.test(s))) { say(t); progress = $('say').textContent; } }, changed: n => { if (now === turn && !n) { map.changed(null); if (w_of(now)) read_through(); } else if (now === turn && map.world.nodes.includes(n)) { map.changed(n); if (map.here === n && pane === 'box') box(n, true); } } });
 const reading = (files, now) => from.read(files, watching(now));
 /** the map as what is proposed makes it: changed texts, names, links and lists of libraries; null if it is no different */
 async function listed(w, p, now) {
@@ -119,7 +121,11 @@ async function address(n) {
   history.replaceState(null, '', '#' + new URLSearchParams({ at, ...(n?.path ? { b: n.path } : {}) }));
 }
 const repo = s => { try { from.address(s); return s.trim(); } catch { return null; } }, anyone = s => from.owner(s) || repo(s);          // anyone: a repository, or the name of an account alone
-$('open').addEventListener('submit', e => { e.preventDefault(); const r = anyone($('repo').value); if (!r) { say('Write it as owner/repository, or only the name of an organisation, or paste its GitHub address.', true); return; } shut(); open(github(r)); });
+function enter(written) { const r = anyone(written); if (!r) { say('Write it as owner/repository, or only the name of an organisation, or paste its GitHub address.', true); return; } shut(); open(github(r)); }
+$('open').addEventListener('submit', e => { e.preventDefault(); enter($('repo').value); });
+/** the door: on our own first page, and only there, a row above the map says what this is for and opens somebody's own repository. It lies over nothing, and goes when something is opened */
+const ITSELF = /^(github:KindFoldMap\/kindfoldmap@|folder:kindfold$)/i;
+$('enter').addEventListener('submit', e => { e.preventDefault(); enter($('yours').value); }); $('known').addEventListener('click', e => { if (e.target.value) enter(e.target.value); });
 // a private repository: GitHub gives it only to somebody with a token. The token lives in this variable alone: not stored, not in the address, gone with a reload or with the next repository
 let token = null;                                                  // {for: 'owner/repo', word}
 const which = r => { const a = from.address(r); return `${a.owner}/${a.repo}`.toLowerCase(); };
@@ -149,7 +155,7 @@ $('folder').addEventListener('click', async () => {
 $('pick').addEventListener('change', () => { if ($('pick').files.length) { const L = [...$('pick').files]; open(say => from.fromInput(L, { say })); } $('pick').value = ''; });
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.items?.length) { const f = from.fromDrop(e.dataTransfer); open(() => f); } });
 async function own(say) { wanted = 'latest';                                  // this repository lies beside the page, so the first map asks nobody
-  const r = await got('own.json', {}, 15000).catch(() => { throw new Error('The network is silent. Reload the page, or open another repository'); }); if (!r.ok) throw new Error('Open a repository, or a folder of your own computer.');
+  const r = await got('own.json', { cache: 'no-cache' }, 15000).catch(() => { throw new Error('The network is silent. Reload the page, or open another repository'); }); if (!r.ok) throw new Error('Open a repository, or a folder of your own computer.');
   return from.fromOwn(await r.json());
 }
 function start() {
@@ -236,13 +242,18 @@ function ways_back() { const P = map.places, i = P.findIndex(p => p.now); $('was
 for (const [d, title, go, wide] of [['out', 'Out to the box around it', () => { const n = map.here || map.around(); if (n.up) visit(n.up); }], ['fill', 'Fill the map with this box', () => map.go(map.here || map.around())], ['minus', 'Farther', () => map.zoom(.625), 1], ['plus', 'Closer', () => map.zoom(1.6), 1], ['whole', 'The whole map', () => map.whole()]]) $('zoom').append(el('button', { className: 'soft tool' + (wide ? ' wide' : ''), title, ariaLabel: title, on: go }, icon(DRAWN[d])));
 
 // ---- finding
-$('find').addEventListener('input', () => {
+function finding() {
   const q = $('find').value.trim().toLowerCase(), F = $('found'); if (!q || !world) { F.hidden = true; return; }
-  const L = world.nodes.map(n => { const a = n.name.toLowerCase(), i = a === q ? 0 : a.startsWith(q) ? 1 : a.includes(q) ? 2 : n.path.toLowerCase().includes(q) ? 3 : (n.says || '').toLowerCase().includes(q) ? 4 : 9; return [i, n]; }).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].path.length - b[1].path.length);
+  const { hits: L, exact, some } = seek(world.nodes, $('find').value), { read = 0, all = 0, big = 0 } = world.reader?.told_read() || {}, busy = !world.reader?.filled || more_now === world, num = n => n.toLocaleString('en');
+  const told = read < all && el('p', { className: 'read' }, el('span', { textContent: `${busy ? 'Still reading: ' : ''}${num(read)} of ${num(all)} files read. ${exact ? 'The others are found by their file name only.' : 'What stands inside the others can’t be found yet.'}${big ? ` ${num(big)} ${big === 1 ? 'is' : 'are'} too big to be read along; tap the file itself to read it.` : ''}` }), !busy && read + big < all && el('button', { className: 'soft', textContent: 'Read more', on: read_more }));
   const R = prop.list.filter(s => s.note && String(s.note).toLowerCase().includes(q)).map(s => [world.nodes.find(n => n.path === s.path) || world.nodes.find(n => files_of(n).includes(s.path)) || world.root, s]);
-  F.replaceChildren(el('button', { disabled: true }, el('small', { textContent: L.length + R.length ? `${L.length + R.length} found${L.length > 40 ? ', the first 40' : ''}` : 'nothing of that name' })), ...R.slice(0, 20).map(([n, s]) => el('button', { on: () => { F.hidden = true; $('find').blur(); visit(n); } }, el('b', { textContent: visible(String(s.note)).slice(0, 90) }), ' ', el('small', { textContent: `your remark on ${n.name}` }))), ...L.slice(0, 40).map(([, n]) => el('button', { on: () => { F.hidden = true; $('find').blur(); visit(n); } }, el('b', { textContent: n.name }), ' ', el('small', { textContent: `${plain(n.kind)} · ${n.path || world.name}` })))); F.hidden = false;
-});
-$('find').addEventListener('keydown', e => { if (e.key === 'Escape') { $('found').hidden = true; $('find').blur(); } if (e.key === 'Enter') $('found').children[1]?.click(); });
+  F.replaceChildren(el('p', { className: 'read', textContent: some ? 'No box has all these words. These have some of them:' : L.length + R.length ? `${num(L.length + R.length)} found${L.length > 40 ? ', the first 40' : ''}` : 'Nothing of that name' + (read < all ? ' so far' : '') }), ...[!exact && told].filter(Boolean), ...R.slice(0, 20).map(([n, s]) => el('button', { on: () => { F.hidden = true; $('find').blur(); visit(n); } }, el('b', { textContent: visible(String(s.note)).slice(0, 90) }), ' ', el('small', { textContent: `your remark on ${n.name}` }))), ...L.slice(0, 40).map(n => el('button', { on: () => { F.hidden = true; $('find').blur(); visit(n); } }, el('b', { textContent: n.name }), ' ', el('small', { textContent: `${plain(n.kind)} · ${n.path || world.name}` }))), ...[exact && told].filter(Boolean)); F.hidden = false;
+}
+let more_now = null;                                       // the map whose further files are being read now
+/** the next part of a big repository, when somebody asks for it; the list stays open and fills up */
+function read_more() { const w = more_now = world; finding(); w.fill().catch(() => { }).then(() => { if (more_now === w) more_now = null; if (w === world) { read_through(); wrong(); if (!$('say').classList.contains('bad')) say(''); if (!$('found').hidden) finding(); } }); }
+$('find').addEventListener('input', finding);
+$('find').addEventListener('keydown', e => { if (e.key === 'Escape') { $('found').hidden = true; $('find').blur(); } if (e.key === 'Enter') $('found').querySelector(':scope > button')?.click(); });
 $('map').addEventListener('pointerdown', () => { $('found').hidden = true; shut(); unmenu(); });
 /** hold: the line one follows there; it stays lifted until one lets go */
 let followed = null;
@@ -287,11 +298,13 @@ function box(n, again) {
   panel(el('h2', { textContent: n.name }), el('small', { textContent: `${plain(n.kind)}${n.path ? ' · ' + n.path : ''}` }), n.says && el('p', { textContent: n.says }), asked?.on.get(n)?.text && el('div', { className: 'one', style: { '--l': asked.on.get(n).yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: asked.asks + ' ' }), asked.on.get(n).text),
     ...following(n), hub && el('p', {}, el('a', { className: 'out', href: hub, target: '_blank', rel: 'noopener noreferrer' }, 'See it on GitHub ', icon(DRAWN.away, 14))), ...done_here(n), ...editing(n),
     n.pages?.length > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'On the web' }), ...n.pages.map(w => el('div', {}, el('small', { textContent: plain(w.name) + ' ' }), el('a', { className: 'out', href: w.url, target: '_blank', rel: 'noopener noreferrer' }, w.url + ' ', icon(DRAWN.away, 13)), w.says && el('small', { textContent: ' ' + visible(String(w.says)) })))),
-    ...told_side(n, text),
+    ...callers(n), ...told_side(n, text),
     n.shape && !n.plain && el('p', {}, el('small', { textContent: `Drawn by "${n.shape.name}"${n.shape.library ? ` of the library "${n.shape.library}"` : ''}. What the drawing says is that program's word.` })));
   const texts = () => text.replaceChildren(...(n.texts || []).map(([f, t]) => el('div', {}, el('h3', { textContent: f }), isMarkdown(f) ? asRead(cut(t)) : el('pre', { textContent: cut(t) }))));
   texts(); if (n.load && !n.got && !again) Promise.resolve(n.load()).then(() => { map.changed(n); if (map.here === n && $('panel').contains(text)) box(n, true); }, x => text.append(el('p', { textContent: x.message }))); address(n); pane = 'box';
 }
+/** a class or a function in ordinary code: the files that import its file are known, its callers aren't, and the card says so */
+function callers(n) { const f = !n.concept && ['class', 'function'].includes(n.kind) && n.path.includes('#') && world.nodes.find(x => x.path === n.file); return f ? [el('p', { className: 'few' }, el('small', { textContent: 'The map can’t tell what uses this, only which files import its file: ' }), link(f))] : []; }
 /** what somebody proposed or remarked on this box: it stands at the top of the box, with its words and the way back */
 function done_here(n) {
   const at = new Set([n.path, n.file, ...files_of(n)].filter(Boolean)), S = prop.steps.filter(s => !s.here && (at.has(s.path) || at.has(s.to))); if (!S.length) return [];
@@ -442,12 +455,16 @@ const LOOKS = 'kindfold lines', FOUND = 'found in texts'; let looks = { none: fa
 /** every sort of line on this map: how many there are, and how many run from one repository into another */
 function sorts() { const N = new Map(); for (const n of world.nodes) for (const l of n.links) { const o = N.get(l.name) || { l, c: 0, out: 0, says: '', written: 0 }; o.c++; if (!l.found) o.written++; if (home(n) !== home(l.to)) o.out++; o.says ||= n.scope?.forms.links[l.name]?.says || ''; N.set(l.name, o); } return N; }
 const MANY = 1500;                                             // so many lines of one sort are a grey cloud, and slow: they wait until one asks for them
+let stood = new Set();                                        // the sorts that have been drawn on this map: what stands there doesn't go because more of it is found
+const waits = ([k, o]) => Math.max((o.c - o.written) * (world.reader?.share || 1) + o.written, world.reader?.likely?.[k] || 0) > MANY && !stood.has(k) && !(looks.on || []).includes(k) && !looks.off.includes(k);      // while the files come in, as many as it looks like becoming, and a code file imports about four others, as a page mentions four (likely): else the lines would stand there and then go
 /** the texts are read, and some sorts of lines stand only in them: they join the others, and the button says it */
 let known = '';
-function read_through() { const k = [...sorts().keys()].sort().join('\n'); if (k !== known) relines(); else on_now(); }
+const kinds_in = N => [...N].map(x => x[0] + (waits(x) ? ' waits' : '')).sort().join('\n');
+function read_through() { if (kinds_in(sorts()) !== known) relines(); else on_now(); }
 function relines(change) {
-  const N = sorts(); known = [...N.keys()].sort().join('\n'); if (change) { change(looks, N); try { localStorage.setItem(LOOKS, JSON.stringify(looks)); } catch { } }
-  beyond = looks.beyond && [...N.values()].some(o => o.out); shown = new Set(looks.none ? [] : [...N].filter(([k, o]) => !looks.off.includes(k) && (o.c <= MANY || looks.on === k)).map(x => x[0]));
+  const N = sorts(); if (change) { change(looks, N); try { localStorage.setItem(LOOKS, JSON.stringify(looks)); } catch { } }
+  known = kinds_in(N); beyond = looks.beyond && [...N.values()].some(o => o.out); shown = new Set(looks.none ? [] : [...N].filter(([k, o]) => !looks.off.includes(k) && !waits([k, o])).map(x => x[0]));
+  for (const k of shown) if (N.get(k).c) stood.add(k);
   map.lines(shown.size ? shown : null, { across: beyond && shown.size > 0 }); on_now(N); return N;
 }
 const ink_of = () => { const M = new Map(); for (const n of world.nodes) { const o = M.get(n.kind) || { n, c: 0 }; o.c++; M.set(n.kind, o); } return M; };
@@ -455,8 +472,10 @@ const ink_of = () => { const M = new Map(); for (const n of world.nodes) { const
 let lit = null;
 function light() { const K = lit ? new Set([lit]) : bright, on = !lit && asked ? asked.on : K.size ? new Map(world.nodes.filter(n => K.has(n.kind)).map(n => [n, { yes: true, text: '' }])) : null; map.answers(on); if (!lit) on_now(); }
 /** the three buttons say what is on; the cross beside one takes it off */
+let awaited = false;
 function on_now(N = sorts()) {
-  if (!world) return; const all = [...N].filter(([, o]) => o.c).length, few = [...shown].map(plain), text = !all ? world.reader && !world.reader.filled ? 'Lines: reading …' : 'Lines: none here' : !shown.size ? 'Lines: off' : (shown.size === all ? 'Lines: all' : few.length < 3 ? `Lines: ${few.join(', ')}` : `Lines: ${few.length} of ${all}`) + (beyond ? ', between repositories' : '');
+  if (!world) return; const all = [...N].filter(([, o]) => o.c).length, few = [...shown].map(plain), busy = !!world.reader && !world.reader.filled, drawn = map.world !== world || map.strands.all_stand, none = shown.size > 0 && !map.strands.all_of.L.length, text = (!all || none || !shown.size && !looks.none) && busy ? 'Lines: reading …' : !all ? 'Lines: none here' : none && !drawn ? 'Lines: drawing …' : !shown.size ? looks.none || ![...N].some(waits) ? 'Lines: off' : 'Lines: too many for all' : (shown.size === all ? 'Lines: all' : few.length < 3 ? `Lines: ${few.join(', ')}` : `Lines: ${few.length} of ${all}`) + (few.length < 3 && shown.size < all && [...N].some(waits) ? `, ${[...N].filter(waits).length} left off` : '') + (beyond ? ', between repositories' : '') + (busy || !drawn && shown.size ? ', so far' : '');
+  if (!drawn && !awaited) { awaited = true; map.strands.laid(20000).then(() => { awaited = false; on_now(); }); }      // the button speaks of lines only when they stand
   const one = (label, on, go, off) => el('span', { className: 'look' + (on ? ' on' : '') }, el('button', { className: 'soft', ariaExpanded: 'false', on: e => go(e.currentTarget) }, el('span', { textContent: label })), off && el('button', { className: 'soft off', textContent: '✕', ariaLabel: `Take off: ${label}`, on: off })), was = menu_of && [...$('looks').querySelectorAll('.look')].findIndex(x => x.contains(menu_of));
   const Q = questions(world); $('looks').replaceChildren(...[one(text, all && (shown.size < all || beyond), lines_menu), one(bright.size && !asked ? `Highlight: ${[...bright].slice(0, 2).map(plain).join(', ')}${bright.size > 2 ? ' …' : ''}` : 'Highlight', !asked && bright.size > 0, kinds_menu, !asked && bright.size > 0 && (() => { bright.clear(); light(); unmenu(); })), Q.length > 0 && one(asked ? asked.asks : 'Questions', !!asked, ask_menu, asked && (() => { asked = null; light(); unmenu(); }))].filter(Boolean));
   if (was >= 0) { menu_of = $('looks').children[was]?.firstChild || null; menu_of?.setAttribute('aria-expanded', 'true'); }
@@ -464,9 +483,10 @@ function on_now(N = sorts()) {
 const tick = (label, ink, on, set, says, many) => { const i = el('input', { type: 'checkbox', ariaLabel: label, checked: on }); i.addEventListener('change', () => set(i.checked)); return el('label', { className: 'sort', style: { '--l': ink } }, i, el('span', {}, el('b', { textContent: label }), ` ${many}`, says && el('small', { textContent: visible(String(says)) }))); };
 function lines_menu(b) {
   const N = sorts(), out = [...N.values()].reduce((s, o) => s + o.out, 0), set = f => { relines(f); const y = $('menu').scrollTop, B = menu_of; $('menu').hidden = true; menu_of = null; lines_menu(B); $('menu').scrollTop = y; }, every = [...N.keys()];
-  menu(b, !N.size && el('p', { textContent: 'Nothing in here points at anything else, as far as the map can tell.' }), N.size > 0 && el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'All', on: () => set(o => { o.none = false; o.off = o.off.filter(k => !N.has(k)); o.beyond = false; }) }), el('button', { className: 'soft', textContent: 'None', on: () => set(o => { o.none = true; }) }), el('small', { textContent: 'This browser remembers it.' })),
+  menu(b, !N.size && el('p', { textContent: world.reader && !world.reader.filled ? 'The files are still being read. The lines come from what stands in them.' : 'Nothing in here points at anything else, as far as the map can tell.' }), N.size > 0 && el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'All', on: () => set(o => { o.none = false; o.off = o.off.filter(k => !N.has(k)); o.beyond = false; o.on = every; }) }), el('button', { className: 'soft', textContent: 'None', on: () => set(o => { o.none = true; }) }), el('small', { textContent: 'This browser remembers it.' })),
+    !looks.none && [...N].some(waits) && el('p', { textContent: `Left off, because so many at once cover the map: ${[...N].filter(waits).map(([k, o]) => `${plain(k)} (${o.c.toLocaleString('en')})`).join(', ')}. Tap a box to see its own lines, or press All to see them anyway; that can be slow.` }),
     out > 0 && tick('Only between repositories', '#1c1c22', beyond, on => set(o => { o.beyond = on; if (on) o.none = false; }), 'What the repositories have to do with each other, from border to border.', out),
-    ...[...N].sort((a, b) => b[1].c - a[1].c).map(([k, o]) => tick(plain(k), colour(o.l.colour), shown.has(k), on => set(p => { if (on) { if (p.none) p.off = [...new Set([...p.off, ...every])]; p.none = false; p.off = p.off.filter(x => x !== k); p.on = k; } else p.off = [...new Set([...p.off, k])]; }), o.says, beyond ? o.out : o.c)));
+    ...[...N].sort((a, b) => b[1].c - a[1].c).map(([k, o]) => tick(plain(k), colour(o.l.colour), shown.has(k), on => set(p => { if (on) { if (p.none) p.off = [...new Set([...p.off, ...every])]; p.none = false; p.off = p.off.filter(x => x !== k); p.on = [...p.on || [], k]; } else p.off = [...new Set([...p.off, k])]; }), o.says, beyond ? o.out : o.c)));
 }
 function kinds_menu(b) {
   const K = [...ink_of()].sort((a, b) => b[1].c - a[1].c), fade = el('input', { type: 'range', min: 0, max: 60, value: Math.round((map.fade ?? .16) * 100), ariaLabel: 'How much of the rest still shows' }); fade.addEventListener('input', () => { map.fade = fade.value / 100; map.draw(); });

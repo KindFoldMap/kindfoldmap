@@ -1,5 +1,6 @@
-import re,os
+import base64,re,os
 from html import escape as e
+RASTER={'.png':'png','.jpg':'jpeg','.jpeg':'jpeg','.gif':'gif','.webp':'webp'}
 def inl(s):
     s=e(s,quote=False).replace('"','&quot;')
     s=re.sub(r'`([^`]+)`',r'<span style="font-family:ui-monospace,Menlo,monospace;background:#f1f1f5">\1</span>',s)
@@ -32,7 +33,13 @@ def md(txt,base,root=None):
                 try:
                     with open(f,encoding='utf8') as o: v=o.read()
                 except (OSError,UnicodeDecodeError): pass
-            if '<svg' in v: B[-1][1].append('<div style="margin:6px 0">'+re.sub(r'<svg\b','<svg style="max-width:100%;height:auto"',v[v.index('<svg'):],count=1)+'</div>')
+            kind=RASTER.get(os.path.splitext(f)[1].lower()); raw=b''
+            if kind and f.startswith(home+os.sep) and os.path.isfile(f) and os.path.getsize(f)<=3_000_000:      # the page may fetch nothing, so the picture lies in it
+                try:
+                    with open(f,'rb') as o: raw=o.read()
+                except OSError: pass
+            if raw: B[-1][1].append(f'<img style="max-width:100%;height:auto;margin:6px 0" alt="{e(re.match(r"!.([^]]*)",l)[1])}" src="data:image/{kind};base64,{base64.b64encode(raw).decode()}">')
+            elif '<svg' in v: B[-1][1].append('<div style="margin:6px 0">'+re.sub(r'<svg\b','<svg style="max-width:100%;height:auto"',v[v.index('<svg'):],count=1)+'</div>')
             else: B[-1][1].append(f'<div style="background:#b3261e;color:#fff;padding:4px 8px"><b>can’t be drawn:</b> {e(m[1])}</div>')
         elif re.match(r'\s*[-*] ',l): B[-1][1].append(f'<div style="padding-left:14px">· {inl(re.sub(r"^ *[-*] ","",l))}</div>')
         elif l.strip(): B[-1][1].append(f'<div style="margin:4px 0">{inl(l)}</div>')

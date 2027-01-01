@@ -1,5 +1,5 @@
 """The map in the browser reads a folder as read.py does: the same concepts, order, colours and links"""
-import json, os, re, shutil, subprocess, unittest
+import json, os, re, shutil, subprocess, tempfile, unittest
 from kindfold.read import HERE, load, words
 from kindfold.uses import written
 
@@ -47,6 +47,13 @@ class Map(unittest.TestCase):
             for n in here:
                 with self.subTest(p, asks=n): self.assertEqual(here[n], there.get(n, {}))
 
+    def test_the_door_stands_on_our_own_first_page_alone(self):
+        """hidden until our own map is there, above the map and not on it, and no address in it that the page could not open"""
+        page, app = (words(os.path.join(HERE, 'map', f)) for f in ('index.html', 'app.js')); door = re.search(r'<section id="welcome"[^>]* hidden>.*?</section>', page, re.S)
+        self.assertTrue(door); self.assertLess(door.end(), page.index('<main>')); self.assertEqual(len(re.findall(r'<button type="button" class="soft" value="[\w-]+/[\w.-]+">', door[0])), 3)
+        itself = re.compile(re.search(r'const ITSELF = /(.+?)/i;', app)[1].replace('\\/', '/'), re.I)
+        for at, on in (('github:KindFoldMap/kindfoldmap@' + 'a' * 40, True), ('folder:kindfold', True), ('github:KindFoldMap/kindfoldmap-two@1', False), ('folder:kindfold-of-mine', False), ('github:pallets/click@1', False)): self.assertEqual(bool(itself.search(at)), on, at)
+
     def test_every_part_of_the_page_is_there(self):
         """each file that index.html or another file of the map asks for lies in map/"""
         at = os.path.join(HERE, 'map'); todo, seen = ['index.html'], set()
@@ -57,11 +64,36 @@ class Map(unittest.TestCase):
             if f.endswith(('.js', '.html')): todo += [next(filter(None, m)) for m in ASKS.findall(words(os.path.join(at, f)))]
         self.assertGreater(len(seen), 15)
 
+    def test_the_page_about_it_shows_every_picture(self):
+        from kindfold import site
+        with tempfile.TemporaryDirectory() as t:
+            site.site(t); b = open(os.path.join(t, 'about.html'), encoding='utf8').read(); self.assertNotIn('can’t be drawn', b); self.assertIn('src="data:image/png;base64,', b)
+            for f in ('forms.json', 'lock.html'): self.assertTrue(os.path.isfile(os.path.join(t, f)), f)      # a page that was open before the update asks for them there
+
+    def test_a_new_page_never_takes_the_parts_of_an_older_one(self):
+        """a browser keeps each file for a while: what index.html asks for changes its address when it changes itself, and what somebody else put there stays"""
+        from unittest import mock
+        from kindfold import site
+        with tempfile.TemporaryDirectory() as t:
+            m, out = t + '/map', t + '/out'; shutil.copytree(os.path.join(HERE, 'map'), m); os.makedirs(out + '/page-notes'); at = lambda: sorted(d for d in os.listdir(out) if d.startswith('page-'))
+            with mock.patch.object(site, 'MAP', m):
+                site.the_parts(out); one = at(); site.the_parts(out); self.assertEqual(at(), one); self.assertEqual(len(one), 2)
+                with open(m + '/draw.js', 'a', encoding='utf8') as f: f.write('// new')
+                site.the_parts(out); two = at(); self.assertEqual(len(two), 2); self.assertIn('page-notes', two); self.assertNotEqual(one, two)
+            todo, seen = ['index.html'], set()
+            while todo:
+                f = todo.pop()
+                if f in seen: continue
+                seen.add(f); self.assertTrue(os.path.isfile(os.path.join(out, f)), f'{f} is missing')
+                if f.endswith(('.js', '.html')): todo += [os.path.normpath(os.path.join(os.path.dirname(f), next(filter(None, g)))) for g in ASKS.findall(words(os.path.join(out, f)))]
+            self.assertEqual({os.path.dirname(f) for f in seen}, {'', next(d for d in two if d != 'page-notes')}); self.assertGreater(len(seen), 15)
+
     @unittest.skipUnless(NODE, 'no Node here')
     def test_all_modules_are_asked_for_at_once(self):
         """index.html names each module that the page takes in, so that a phone doesn't find them one behind the other"""
         at = os.path.join(HERE, 'map'); self.assertEqual(sorted(re.findall(r'<link rel="modulepreload" href="([^"]+)">', words(os.path.join(at, 'index.html')))), sorted(f for f in os.listdir(at) if f.endswith('.js') and f != 'app.js'))
 
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_token_goes_to_github_alone(self):
         o = subprocess.run([NODE, 'tests/github.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
@@ -69,9 +101,19 @@ class Map(unittest.TestCase):
     def test_what_is_proposed_stands_on_the_map_and_moves_no_box(self):
         o = subprocess.run([NODE, 'tests/shows.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_the_list_of_folders_and_the_page_on_github(self):
         o = subprocess.run([NODE, 'tests/tree.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_what_one_looks_for_is_read_and_found(self):
+        o = subprocess.run([NODE, 'tests/seek.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_a_package_is_found_by_its_name_and_lines_come_while_reading(self):
+        o = subprocess.run([NODE, 'tests/packages.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_kind_decides_its_sidebar(self):
         o = subprocess.run([NODE, 'tests/side.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 

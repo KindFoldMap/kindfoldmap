@@ -27,7 +27,7 @@ def site(out, folder=HERE):
         if re.match(r'https?://', to): return m[0]
         if to == 'LANGUAGE.md': return f'[{t}](language.html)'
         return f'[{t}]({at.replace("/tree/", "/blob/")}/{to})' if at else t
-    B = text.md(re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', where, open(os.path.join(folder, 'README.md'), encoding='utf8').read()), folder)
+    B = text.md(re.sub(r'(?<!!)\[([^\]]+)\]\(([^)\s]+)\)', where, open(os.path.join(folder, 'README.md'), encoding='utf8').read()), folder)
     page = lambda t, body: f'<!doctype html><html lang="en"><meta charset="utf-8">{only()}<meta name="viewport" content="width=device-width,initial-scale=1"><title>{t}</title><style>{CSS}{MORE}</style>{body}</html>'
     piece = lambda t, x: f'<div class="piece"><h2>{e(t)}</h2>{x}</div>'
     has_map = os.path.isfile(os.path.join(folder, 'map', 'index.html'))
@@ -86,8 +86,7 @@ def the_map(out, folder, name=''):
         os.makedirs(out, exist_ok=True)
         for f in os.listdir(more) if os.path.isdir(more) else ():          # of the time before: what is no longer shown must not be handed over
             if re.fullmatch(r'[0-9a-f]{24}(\.json)?', f): os.remove(os.path.join(more, f))
-        for f in os.listdir(MAP):
-            if f.endswith(('.html', '.css', '.js')) or f == 'forms.json': shutil.copyfile(os.path.join(MAP, f), os.path.join(out, f)); size[0] += os.path.getsize(os.path.join(out, f))
+        size[0] += the_parts(out)
         o = one(live, commit, '')
         if wanted:                                         # a tag that nobody asks for is nobody's business: it may be of this computer alone
             o['tags'] = {way: T for way, (a, c) in stand.items() if (T := {n: x for n, x in tags_of(lambda *w: a.git(*w).decode('utf8', 'replace')).items() if x == c and VERSION.fullmatch(n) or any(alike(n, y) for y in wanted)})}
@@ -95,6 +94,28 @@ def the_map(out, folder, name=''):
         with open(os.path.join(out, 'own.json'), 'wb') as f: f.write(b)
         return (*count, size, closed, sum(len(x['changed']) for _, x in every(live.fresh())), other, sorted((n, k, at) for (n, at), k in came.items()), sorted(stayed.items()))
     finally: live.texts.close(); at.close()
+
+
+PART = re.compile(r'page-[0-9a-f]{12}')
+
+
+def the_parts(out):
+    """index.html, and all it is made of in a folder named after what lies in it: a browser that still keeps the parts of an older page never puts them together with the new one. Gives their bytes"""
+    parts = {}
+    for f in sorted(os.listdir(MAP)):
+        if f.endswith(('.html', '.css', '.js')) or f == 'forms.json':
+            with open(os.path.join(MAP, f), 'rb') as o: parts[f] = o.read()
+    first = parts.pop('index.html'); name = 'page-' + hashlib.sha256(b''.join(b'%s %d\n%s' % (f.encode(), len(b), b) for f, b in parts.items())).hexdigest()[:12]
+    for old in os.listdir(out):                            # of the time before; what else lies there is somebody's own
+        d = os.path.join(out, old)
+        if old != name and PART.fullmatch(old) and os.path.isdir(d) and not os.path.islink(d):
+            for f in os.listdir(d):
+                if f.endswith(('.html', '.css', '.js')) or f == 'forms.json': os.remove(os.path.join(d, f))
+            if not os.listdir(d): os.rmdir(d)
+    first = re.sub(rb'\b(href|src)="([\w-]+\.(?:js|css))"', lambda m: b'%s="%s/%s"' % (m[1], name.encode(), m[2]), first); os.makedirs(os.path.join(out, name), exist_ok=True)
+    for f, b in [*((f'{name}/{f}', b) for f, b in parts.items()), *((f, parts[f]) for f in ('forms.json', 'lock.html')), ('index.html', first)]:      # the two at the top are for a page that was opened before the folders had names, and still asks for them there
+        with open(os.path.join(out, f), 'wb') as o: o.write(b)
+    return len(first) + sum(map(len, parts.values()))
 
 
 def address(at): return at.git('config', '--get', 'remote.origin.url', may=(0, 1)).decode('utf8', 'replace').strip()

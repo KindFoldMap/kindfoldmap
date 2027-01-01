@@ -1,0 +1,4 @@
+is = "part"
+name = "Search"
+promise = "finds a box by its name or by words, the exact name first, what the project is made of before its tests; it says how many files are read so far"
+order = 5.7
