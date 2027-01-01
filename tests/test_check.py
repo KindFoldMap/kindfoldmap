@@ -60,6 +60,20 @@ class Rules(Folder):
         for bad, field in (('promise = "x"', 'example.eggs'), ('promise = "x"\neggs = "two"', 'example.eggs'), ('promise = ', 'example'), (good + '\nname = 5', 'example')): self.rule(f(good), f(bad), 'forms/recipe.toml', field)
         for bad, field in ((good + '\nmilk = "a cup"', 'example.milk'), (good + '\nis = "recipe"', 'example.is')): self.rule(f(good), f(bad), 'forms/recipe.toml', field, True)
 
+    def test_what_one_can_do(self):
+        """each names one field that the kind knows, and none that means something to the language or to a program"""
+        f = lambda x, more='': {'forms/recipe.toml': RECIPE + more + '[fields.ready]\nlabel = "ready"\n[fields.examples]\n[does.finish]\n' + x, 'forms/goes.toml': 'is = "link"\nsays = "x"\ntries = "examples"', 'forms/cake.toml': 'is = "kind"\nlike = "recipe"\nsays = "a sweet one"\ndrop = ["does.finish"]'}; good = 'label = "Done"\nflips = "ready"'
+        for bad, field in (('flips = "raedy"', 'does.finish.flips'), ('flips = "goes"', 'does.finish.flips'), ('sets = "promise"', 'does.finish.sets'), ('flips = "examples"', 'does.finish.flips'), ('label = "x"', 'does.finish'), ('flips = "ready"\nsets = "ready"', 'does.finish')): self.rule(f(good), f(bad), 'forms/recipe.toml', field)
+        self.rule(f(good), f(good + '\nrolls = "x"'), 'forms/recipe.toml', 'does.finish.rolls', True); self.rule(f(good), f(good + '\n[does.again]\nflips = "ready"'), 'forms/recipe.toml', 'does.again.flips', True)
+        self.rule(f(good), {**f(good), 'forms/cake.toml': 'is = "kind"\nlike = "recipe"\nsays = "a sweet one"\ndrop = ["does.finnish"]'}, 'forms/cake.toml', 'drop', True)
+
+    def test_a_tap_deletes_nothing(self):
+        """a field that a tap flips holds yes, no or nothing. Where it holds more, the map leaves it alone, and it is named here with the way to mend it"""
+        form = RECIPE + '[fields.ready]\n[fields.saw]\n[does.finish]\nflips = "ready"\n[does.say]\nsets = "saw"\n'; x = 'is = "recipe"\npromise = "x"\n'; f = lambda more: {'forms/recipe.toml': form, 'egg.toml': x + more}
+        for bad in ('ready = "it was soft"', 'ready = 2026-12-31', 'ready = 3', 'ready = ["a"]', 'ready = "x"\nsaw = "y"'):
+            for good in ('', 'ready = true', 'ready = false', 'ready = ""', 'ready = true\nsaw = "it was soft"'): self.rule(f(good), f(bad), 'egg.toml', 'ready', True)
+        good = {'forms/recipe.toml': form}; self.rule(good, {'forms/recipe.toml': form.replace('sets = "saw"', 'sets = "ready"')}, 'forms/recipe.toml', 'does.say.sets', True)
+
     def test_one_of(self):
         f = {'forms/recipe.toml': RECIPE + '[fields.state]\none_of = ["raw", "done"]'}; x = 'is = "recipe"\npromise = "x"\nstate = '
         self.rule({**f, 'egg.toml': x + '"raw"'}, {**f, 'egg.toml': x + '"burnt"'}, 'egg.toml', 'state')

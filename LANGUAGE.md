@@ -85,9 +85,32 @@ kids   = "bag"                   # how its inside lies: down (one below the othe
 columns = 3                      # at most so many side by side, fewer where it is narrow; left out: as many as fit
 ```
 
+**What one can do with a box.** A kind can say what somebody may do with such a box on the map, each with a name of its own:
+
+```toml
+[does.finish]
+label = "Tick it"                # what stands on the button
+undo  = "Open it again"          # the same button, once it is done
+says  = "it is done"             # explains it, for whoever looks at the library
+flips = "done"                   # the one field it changes: says nothing, or yes
+
+[does.say_why]
+label = "Say what you saw"
+asks  = "What did you see?"      # stands above the line one writes in
+sets  = "saw"                    # another field: it gets what somebody writes
+```
+
+- Each names one field, with `flips` or with `sets`. The field has to be one that the kind knows. What belongs to the language, a relationship, and what programs are tried by can't be changed that way; `check` names it, and the map looks again at the moment of the tap, with the words of the project.
+- The button stands in the card of the box. Where a drawing shows a field as a tick, a tap on the tick does what `flips` that field, as long as the tick is large enough on the screen for a finger; where it is smaller, the tap opens a card, as anywhere else on a box. The drawing only names the field; the map says whether the tick is set.
+- A tap is a proposal like any other change, and ↶ takes it back. Two taps one after the other leave the file as it was.
+- **A tap never deletes what somebody wrote.** It changes a field that says nothing, `false` or `true`. Where that field holds a sentence, a date, a number or a list, the box counts as ticked, a tap changes nothing, and the card says which line to call what. So give the sentence a field of its own, as above: writing there never ticks, and a tick never touches it. `check` names the files and the kinds where it isn't so. A remark behind the value (`done = true  # paid in cash`) stays, too: opened, the line says `false`.
+- A kind that is `like` another one can do the same. `drop = ["does.finish"]` takes one away, `drop = ["does"]` all of them.
+- What came with a link and would change what a tap does waits until somebody says “Load it”.
+- A word that this version doesn't know: that one thing isn't offered, and the card says so.
+
 **Bars.** `show = "bars"` draws rows of `{who, from, to, what, why}` on one scale, one line for each `who`; `unit = "s"` writes the unit beside the numbers.
 
-**Being like another one.** `must` adds up (`drop = [...]` takes one away), `fields` join one by one, `draw` is overwritten value by value. Wherever a form names kinds (`holds`, `to`, `of`, `shows`), every kind that is like them counts, too. So a new kind never changes an old file.
+**Being like another one.** `must` adds up (`drop = [...]` takes one away), `fields` and `does` join one by one, `draw` is overwritten value by value. Wherever a form names kinds (`holds`, `to`, `of`, `shows`), every kind that is like them counts, too. So a new kind never changes an old file.
 
 **The sidebar.** `side = ["chosen", "because", "links", "inside"]` says what one reads beside the map after a tap on a box of this kind, and in which order. Each word is a field, a relationship (both ends of it) or a question, or one of these: `fields`, `links` and `questions` for all of them, `inside`, `texts`, `lay`, `libraries`, and `kind` for what the form itself says about the kind. What the list leaves out stands below it under "Also in here"; only a field with `show = "hidden"` stays away. A form of your own with `like` and another `side` changes the order that a library gives.
 

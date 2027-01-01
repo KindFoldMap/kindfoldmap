@@ -39,9 +39,10 @@ export function facts(m, n) {
   return { w: W, h: y - 5, marks };
 }
 
-/** draws marks: x, y is where their corner lies on the screen, s how large; tint gives a paler colour of the box's own */
-export function paint(m, marks, x, y, s, ink) {
-  const g = m.g; for (const q of marks) {
+/** draws marks: x, y is where their corner lies on the screen, s how large; tint gives a paler colour of the box's own. data: what the box says that they stand in */
+export function paint(m, marks, x, y, s, ink, data = {}) {
+  const g = m.g; for (let q of marks) {
+    if (q.shows) q = { ...q, on: told(Object.hasOwn(data, q.shows) ? data[q.shows] : undefined) };      // the box itself says whether it is set, not the program that draws it
     const X = x + q.x * s, Y = y + q.y * s; if (q.k !== 'line' && (Y > m.H || X > m.W)) continue;
     if (q.k === 'text') {
       const f = q.px * s; if (Y + q.h * s < 0 || X + q.w * s < 0 || f < .6) continue; g.fillStyle = f < 3 ? m.tint(ink, .5) : q.ink; if (f >= 3) { g.textAlign = 'left'; g.textBaseline = 'middle'; }

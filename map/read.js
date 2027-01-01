@@ -17,6 +17,7 @@ export { describing } from './home.js';
 import { finder } from './find.js';
 import { naming, packages } from './packages.js';
 export { versions } from './versions.js';
+export { actions, offers, waits } from './does.js';
 import { closed_why } from './subs.js';
 export { closed_why, BY_ITSELF, needed, openFor, openSub, openSubs, shutSub } from './subs.js';
 export { readable };
@@ -38,15 +39,15 @@ async function pool(L, n, f) { let i = 0; await Promise.all(Array.from({ length:
 
 // ---- the shape of a form, as in read.py ----
 const TEXT = ['text', x => typeof x === 'string'], NUMBER = ['a number', x => typeof x === 'number'], YES = ['true or false', x => typeof x === 'boolean'], NAMES = ['a list of names', x => Array.isArray(x) && x.every(y => typeof y === 'string')], LIST = ['a list', Array.isArray];
-const all = (s, w) => Object.fromEntries(w.split(' ').map(n => [n, s])), DRAW = { ...all(NUMBER, 'columns kid_width size'), ...all(TEXT, 'as kids line together colour shape of tick chosen unit'), cells: NAMES, fold: YES }, SHAPE = { ...all(TEXT, 'is name version'), order: NUMBER, draw: DRAW }, FIELD = { ...all(TEXT, 'says show label unit'), one_of: LIST };
-const FORM = { ...SHAPE, ...all(TEXT, 'like says why asks face back silent starts example'), ...all(YES, 'above missing brief'), ...all(NAMES, 'must drop holds to of look words shows faces lines side'), fields: FIELD, found: { in: NAMES, of: NAMES, pattern: TEXT } };
+const all = (s, w) => Object.fromEntries(w.split(' ').map(n => [n, s])), DRAW = { ...all(NUMBER, 'columns kid_width size'), ...all(TEXT, 'as kids line together colour shape of tick chosen unit'), cells: NAMES, fold: YES }, SHAPE = { ...all(TEXT, 'is name version'), order: NUMBER, draw: DRAW }, FIELD = { ...all(TEXT, 'says show label unit'), one_of: LIST }, DOES = all(TEXT, 'label says undo asks flips sets');
+const FORM = { ...SHAPE, ...all(TEXT, 'like says why asks face back silent starts example'), ...all(YES, 'above missing brief'), ...all(NAMES, 'must drop holds to of look words shows faces lines side'), fields: FIELD, does: DOES, found: { in: NAMES, of: NAMES, pattern: TEXT } };
 function shaped(d, shape, p, wrong, at = '') {
   for (const [n, s] of Object.entries(shape)) {
     if (!(n in d)) continue;
     if (s === NAMES && typeof d[n] === 'string') d[n] = [d[n]];
     if (!Array.isArray(s)) {
       if (!isTable(d[n])) { wrong.push([p, `${at}${n} has to be a table`]); delete d[n]; }
-      else if (s === FIELD) { for (const f of Object.keys(d[n])) if (!isTable(d[n][f])) { wrong.push([p, `${at}fields.${f} has to be a table`]); delete d[n][f]; } else shaped(d[n][f], FIELD, p, wrong, `fields.${f}.`); }
+      else if (s === FIELD || s === DOES) { for (const f of Object.keys(d[n])) if (!isTable(d[n][f])) { wrong.push([p, `${at}${n}.${f} has to be a table`]); delete d[n][f]; } else shaped(d[n][f], s, p, wrong, `${n}.${f}.`); }
       else shaped(d[n], s, p, wrong, n + '.');
     } else if (!s[1](d[n])) { wrong.push([p, `${at}${n} has to be ${s[0]}`]); delete d[n]; }
   }
@@ -57,6 +58,8 @@ function shaped(d, shape, p, wrong, at = '') {
 function over(a, b, gone) {
   const o = Object.assign(table(), a, b), drop = new Set(gone || b.drop), own = (b.must || []).filter(m => gone || !drop.has(m));
   for (const t of ['fields', 'draw']) o[t] = Object.assign(table(), a[t], b[t]);
+  const left = (d, f) => Object.fromEntries(Object.entries(d.does || {}).filter(([x]) => f('does.' + x)));      // what one can do is taken over one by one, and taken away by its name or all at once
+  if (a.does || b.does) o.does = Object.assign(table(), left(a, x => !drop.has('does') && !drop.has(x)), left(b, x => gone || !drop.has(x)));
   o.must = [...new Set([...(a.must || []).filter(m => !drop.has(m)), ...own])]; return o;
 }
 /** forms that are like each other in a circle: each takes over from all the others, once around. What lies before a place and what lies behind it is laid together only once, so that a large circle costs no more than a long row */

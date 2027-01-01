@@ -144,11 +144,12 @@ class Uses(unittest.TestCase):
         def plainly(F, n, seen=()):
             d = F[n]; up = d.get('like')
             if not up or up in seen or up not in F: return d
-            a = plainly(F, up, seen + (n,)); return {**a, **d, **{t: {**a.get(t, {}), **d.get(t, {})} for t in ('fields', 'draw')}, 'must': [m for m in dict.fromkeys(a.get('must', []) + d.get('must', [])) if m not in d.get('drop', [])]}
+            a = plainly(F, up, seen + (n,)); drop = d.get('drop', []); does = {x: v for x, v in {**({} if 'does' in drop else a.get('does', {})), **d.get('does', {})}.items() if 'does.' + x not in drop}
+            return {**a, **d, **({'does': does} if 'does' in a or 'does' in d else {}), **{t: {**a.get(t, {}), **d.get(t, {})} for t in ('fields', 'draw')}, 'must': [m for m in dict.fromkeys(a.get('must', []) + d.get('must', [])) if m not in d.get('drop', [])]}
         r = random.Random(7); w = World.__new__(World)
         for _ in range(3000):
             n = r.randint(1, 7); some = lambda x, p: x if r.random() < p else {}
-            F = {f'k{i}': {'says': i, **some({'like': f'k{r.randint(0, n - (r.random() < .8))}'}, .9), **some({'must': r.choices('xyz', k=2)}, .5), **some({'drop': r.choices('xyz')}, .3), **some({'fields': {r.choice('xyz'): i}}, .5), **some({'draw': {r.choice('xy'): i}}, .5), **some({r.choice(('gone', 'made', 'never heard of')): r.choice((True, 'x', 0, ['x'], {'x': 1}))}, .3)} for i in range(n)}; was = json.dumps(F); made = {}
+            F = {f'k{i}': {'says': i, **some({'like': f'k{r.randint(0, n - (r.random() < .8))}'}, .9), **some({'must': r.choices('xyz', k=2)}, .5), **some({'drop': r.choices(('x', 'y', 'z', 'does', 'does.x', 'does.y'), k=2)}, .4), **some({'does': {r.choice('xyz'): {'flips': i}}}, .5), **some({'fields': {r.choice('xyz'): i}}, .5), **some({'draw': {r.choice('xy'): i}}, .5), **some({r.choice(('gone', 'made', 'never heard of')): r.choice((True, 'x', 0, ['x'], {'x': 1}))}, .3)} for i in range(n)}; was = json.dumps(F); made = {}
             for k in F: self.assertEqual(json.dumps(w._like(F, k, made), sort_keys=True), json.dumps(plainly(F, k), sort_keys=True), was)
             self.assertEqual(json.dumps(F), was, 'no form is changed by being read')
 

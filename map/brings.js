@@ -1,3 +1,4 @@
+import { offers } from './does.js';
 // What a library brings, told from its own forms: what each word means, how it looks, what one can do with it, how it is read. Nothing here knows a word by name, and what a library can't do yet is said, too.
 const SORTS = [['kind', 'Kinds of boxes'], ['link', 'Relationships'], ['view', 'Questions'], ['shape', 'Ways of drawing']];
 const plain = s => String(s).replace(/[_-]/g, ' '), and = L => L.length < 2 ? L.join('') : `${L.slice(0, -1).join(', ')} and ${L[L.length - 1]}`, count = (n, one, more) => `${n} ${n === 1 ? one : more}`;
@@ -12,6 +13,11 @@ export function brings(projects, itself = {}) {
   const [{ forms, use }] = projects, W = forms.words, lib = use.lib, here = f => W.name(lib, f), taken = (u, f) => (!u.take || u.take.includes(f)) && !u.leave.includes(f);
   const from = k => W.source[k] === lib.at ? '' : W.source[k] ? `, from ${W.source[k]}` : k in W.packed ? '' : ', from this project';
   const list = L => and(L.map(plain));
+  /** what a tap does, in the words of the kind itself; what this map can't do is said, too */
+  const able = (k, d) => {
+    const A = offers(forms, k), can = A.filter(a => !a.no); if (!A.length) return '';
+    return [...can.map(a => `“${a.label}”${a.says ? `: ${a.says}` : ''}. ${a.sort === 'sets' ? 'The button stands in its card, and you write' : d.draw?.tick === a.field ? 'Tap the tick, or the button in its card; it changes' : 'The button stands in its card; it changes'} “${a.name}”.`), ...A.filter(a => a.no).map(a => `“${a.label}” can’t be done here: ${a.no}.`), can.length && 'Each is a proposal, and one tap takes it back.'].filter(Boolean).join(' ');
+  };
   const TOLD = {
     kind(f, k) {
       const d = forms.like(k), own = Object.keys(d.fields || {}).filter(x => d.fields[x].show !== 'hidden'), must = d.must || [], may = own.filter(x => !must.includes(x)), S = d.draw?.shape, s = S && forms.all[S], w = d.found;
@@ -27,8 +33,8 @@ export function brings(projects, itself = {}) {
   /** what one can do with a box of a kind beyond opening it: only what is so for this kind. Else there is no such line */
   function does(k, d, s) {
     const asks = Object.keys(lib.forms).filter(v => lib.forms[v].is === 'view' && taken(use, v)).map(v => forms.all[here(v)]).filter(v => v?.asks && v.of?.length && forms.isA(k, v.of)).map(v => `“${v.asks}”`);
-    const by = s?.is === 'shape' && s.code ? ['tick', 'chosen', 'of'].map(x => d.draw[x]).filter(x => typeof x === 'string' && x in (d.fields || {})) : [];
-    const L = [asks.length && `Ask ${and(asks)}: it stands under Questions, above the map, when a box here has something to show for it.`, by.length && `Change what it says under ${list([...new Set(by)])}: its picture is drawn from that.`].filter(Boolean); return L.length ? ['What you can do', L.join(' ')] : null;
+    const by = s?.is === 'shape' && s.code ? ['tick', 'chosen', 'of'].map(x => d.draw[x]).filter(x => typeof x === 'string' && x in (d.fields || {}) && !offers(forms, k).some(a => a.field === x && !a.no)) : [];
+    const L = [able(k, d), asks.length && `Ask ${and(asks)}: it stands under Questions, above the map, when a box here has something to show for it.`, by.length && `Change what it says under ${list([...new Set(by)])}: its picture is drawn from that.`].filter(Boolean); return L.length ? ['What you can do', L.join(' ')] : null;
   }
   const lib_kinds = k => Object.keys(lib.forms).filter(f => lib.forms[f].is === 'kind' && forms.like(here(f)).draw?.shape === k);
   /** the boxes that use a word: of this kind, drawn this way, or with such a line going out */

@@ -45,12 +45,20 @@ export class NestingMap {
     this.cam = { s, x: a.x + a.w / 2 - (b.x + b.w / 2) * s, y: a.y + a.h / 2 - (b.y + b.h / 2) * s }; this.untouched = false; this.here = here && by.get(here.path) || null; this.names = names; this.across = across; this.hold(); this.draw();
   }
   size() {
-    const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 3), old = this.W;
+    const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 3), old = this.W, down = r.top - (this.brim ?? r.top); this.brim = r.top; if (down) for (const a of this.fingers?.values() || []) a.y -= down;      // a finger that is down stays at its place on the screen
     this.W = r.width; this.H = r.height; this.window = globalThis.innerWidth; this.d = d; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d);
     this.job = this.free = null; if (!this.world || !this.W || !this.H) return; if (old && this.tapped && performance.now() - this.tapped.t < 900 && this.tapped.x > this.W - 24) { const by = this.tapped.x - (this.W - 60); this.fly = null; this.cam = { ...this.cam, x: this.cam.x - by }; this.tapped = null; }      // it would lie under the panel: only as far as it has to
                        // free, too: a sheet of the old size would come up in every second picture
     const like = shape(this), turned = !old || !this.like || Math.max(like / this.like, this.like / like) > TURNED; if (turned) this.top = this.above; if (this.untouched && turned) { this.pic = this.base = null; this.lay(); }      // a sidebar moves no box; a phone that is turned does
+    if (down && old && !turned && !this.untouched) this.steady(down);
     if (this.untouched || !old) this.whole(false); else this.draw(true); if (this.pic) this.paint();      // at once, or the empty canvas would be seen for a moment: the picture there is, until the new one is painted
+  }
+  /** a tap is held against what one sees. Right after a change the new map has no picture yet, and a line may have come above the map that nobody has told us of: both are made good now, or the second of two fast taps would meet something else */
+  settle() { const r = this.c.getBoundingClientRect(); if (r.top !== this.brim || r.width !== this.W || r.height !== this.H) this.size(); if (!this.pic && this.world && this.W && this.H) this.paint(); }
+  /** the upper edge of the map went down by so much, or up: a line came above it, or went. No box moves on the screen for that, above all not the one under the finger. Only what was tapped just now, or what somebody went to, does not vanish behind the edge: then the map gives way, as far as it has to */
+  steady(down) {
+    const cam = this.fly ? this.fly.b : this.cam, n = this.aim?.cam === cam && this.aim.n, hit = this.tapped && performance.now() - this.tapped.t < 5000 ? this.tapped : null, high = hit ? hit.y - 24 : n ? this.box(n, cam).y - 8 : Infinity, by = down > 0 ? Math.min(down, Math.max(0, high)) : down;
+    if (this.tapped) this.tapped.y -= by; if (this.fly) this.fly = { ...this.fly, a: { ...this.fly.a, y: this.fly.a.y - by }, b: { ...cam, y: cam.y - by } }; this.cam = { ...this.cam, y: this.cam.y - by }; if (n) this.aim = { n, cam: this.fly ? this.fly.b : this.cam };
   }
   *each(n = this.world.root) { yield n; for (const k of n.kids) yield* this.each(k); }
   hue(n, c, i) {
@@ -323,7 +331,7 @@ export class NestingMap {
     if (n.sub) this.border(x, y, w, h, R, Math.max(1.3, Math.min(10, n.head.m * s * .3)), pin ? MARK[pin] : INK);
     if (this.large?.one(n, r, g, ink)) { if (said) todo.push([n, veil, said]); return; }
     g.fillStyle = this.tint(ink, n.kids.length ? (n.deep % 2 ? .84 : .91) : .965); g.fill(); g.lineWidth = pin ? Math.max(3, line) : line; g.strokeStyle = pin ? MARK[pin] : this.tint(ink, .2); if (n.ghost || n.border !== undefined || pin === 'remove') g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]);
-    if (n.sub && !n.head.line) this.strip(n, x, y, w, h, R, r, s, pin ? MARK[pin] : INK); this.name(n, r, s, n.sub && !n.head.line ? '#ffffff' : ink); if (n.fig) { const X = r.x + n.head.m * s, Y = r.y + (n.head.h + n.head.m) * s; this.within(r.x, r.y, r.w, r.h, () => paint(this, n.fig.marks, X, Y, s, ink)); }
+    if (n.sub && !n.head.line) this.strip(n, x, y, w, h, R, r, s, pin ? MARK[pin] : INK); this.name(n, r, s, n.sub && !n.head.line ? '#ffffff' : ink); if (n.fig) { const X = r.x + n.head.m * s, Y = r.y + (n.head.h + n.head.m) * s; this.within(r.x, r.y, r.w, r.h, () => paint(this, n.fig.marks, X, Y, s, ink, n.data)); }
      if (n.own.h || !n.fig && n.dir === undefined && !n.kids.length) this.words(n, r, s, ink); if (n.foot.L.length) this.signs(n);
     if (n.kids.length > 1 && (n.lay === 'down' || n.lay === 'right')) this.way(n, s, ink);
     if (said) todo.push([n, veil, said]); for (let i = n.kids.length - 1; i >= 0; i--) todo.push([n.kids[i], veil]);      // the last one laid down is taken first
@@ -339,9 +347,9 @@ export class NestingMap {
   within(x, y, w, h, f) { const g = this.g; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); try { f(); } finally { g.restore(); } }
   // the strip with the name, the kind and the sentence: part of the poster like everything else
   name(n, r, s, ink) {
-    if (n.head.line) { this.within(r.x, r.y, r.w, n.head.h * s, () => paint(this, n.head.line, r.x, r.y, s, ink)); return; }
+    if (n.head.line) { this.within(r.x, r.y, r.w, n.head.h * s, () => paint(this, n.head.line, r.x, r.y, s, ink, n.data)); return; }
     const g = this.g, { px, q, rows, m } = n.head, p = px * s, at = n.front ? n.front.w * p / T : 0, l = r.x + m * s + at, w = r.w - 2 * m * s - at; if (p < 1.2 || r.y + n.head.h * s < 0) return; let y = r.y + (m * .7 + px * .62) * s, a = this.long(n.name, p, true);
-    if (at) this.within(r.x, r.y, m * s + at, n.head.h * s, () => paint(this, n.front.marks, r.x + m * s, y - p * .5, p / T, ink));
+    if (at) this.within(r.x, r.y, m * s + at, n.head.h * s, () => paint(this, n.front.marks, r.x + m * s, y - p * .5, p / T, ink, n.data));
     if (p < 3) { g.fillStyle = this.tint(ink, .25); g.fillRect(l, y - p * .25, Math.min(a, w), p * .5); return; }
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = ink; this.write(a > w * 1.01 ? this.short(n.name, p, w, true) : n.name, l, y, p, true);
     const k = Math.max(9, px * .4) * s, word = String(n.kind || '').replace(/[_-]/g, ' '), kind = [['folder', 'file', 'thing'].includes(word) ? '' : word, n.sub && 'repository'].filter(Boolean).join(' · '); if (k > 3 && kind && a + this.long(kind, k) + k * 1.4 < w) { g.fillStyle = n.sub ? '#d5d5de' : '#4a4a55'; this.write(kind, l + a + k, y + p * .12, k); }
@@ -415,7 +423,7 @@ export class NestingMap {
       if (p === 'remove') { g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip(); g.globalAlpha = .16; g.fillStyle = MARK.remove; g.fillRect(r.x, r.y, r.w, r.h); g.globalAlpha = .75; g.strokeStyle = MARK.remove; g.lineWidth = Math.max(1, Math.min(4, r.w * .012)); g.beginPath(); g.moveTo(r.x, r.y); g.lineTo(r.x + r.w, r.y + r.h); g.moveTo(r.x + r.w, r.y); g.lineTo(r.x, r.y + r.h); g.stroke(); g.restore(); } }
     const rank = { note: 0, remove: 1, add: 2, move: 3, edit: 4 }; all.sort((a, b) => rank[a[1]] - rank[b[1]]); g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'middle';
     for (const [n, p, r] of all) {
-      const k = notes.get(n.path) || 0, words = p !== 'note' && k ? `${said[p]}, ${k > 1 ? k + ' remarks' : 'remark'}` : p === 'note' && k > 1 ? `${k} remarks` : said[p], w = this.long(words, 13, true) + 14, h = 21, x = Math.max(2, Math.min(this.W - w - 2, r.x + r.w - w + 6)), y = Math.max(this.above + 2, Math.min(this.H - h - 2, r.y - 8));
+      const k = notes.get(n.path) || 0, words = p !== 'note' && k ? `${said[p]}, ${k > 1 ? k + ' remarks' : 'remark'}` : p === 'note' && k > 1 ? `${k} remarks` : said[p], w = this.long(words, 13, true) + 14, h = 21, x = Math.max(2, Math.min(this.W - w - 2, r.x + r.w - w + 6)), low = p === 'edit' && n.front && r.y + r.h + 14 < this.H, y = low ? r.y + r.h - 9 : Math.max(this.above + 2, Math.min(this.H - h - 2, r.y - 8));      // beside a tick stands the name right at the upper edge: there the word sits on the lower one, and covers neither
       if (this.flagged.some(f => x < f.x + f.w + 2 && f.x < x + w + 2 && y < f.y + f.h + 2 && f.y < y + h + 2)) continue; this.flagged.push({ n, x, y, w, h });      // where several would lie on each other, the first stands for them; the list beside the map has them all
       g.fillStyle = MARK[p]; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, 7); else g.rect(x, y, w, h); g.fill(); g.stroke(); g.fillStyle = '#fff'; this.write(words, x + 7, y + h / 2 + .5, 13, true, false, g);
     }
@@ -426,10 +434,20 @@ export class NestingMap {
   around(cam) { let n = this.world.root; for (; ;) { const k = n.kids.find(k => { const r = this.box(k, cam); return r.x <= this.W * .3 && r.y <= this.H * .3 && r.x + r.w >= this.W * .7 && r.y + r.h >= this.H * .7; }); if (!k) return n; n = k; } }
   // a mark can stand for something that lies elsewhere: a tap on it means that one
   /** the links of n that its own drawing shows already, as the steps in swimlanes: no line is drawn over them unless one asks for that sort */
-  told_by(n) { if (!n.fig || !n.shape || n.plain) return NONE; const L = n.links.filter(l => !l.found); return new Set(n.fig.marks.filter(q => q.to !== undefined).map(q => L[q.to])); }
-  leads(n, x, y, r) { if (!n.fig || !n.shape || n.plain) return null; const s = r.w / n.bw * n.z, X = (x - r.x) / s - n.head.m, Y = (y - r.y) / s - n.head.h - n.head.m, q = n.fig.marks.find(q => q.to !== undefined && X >= q.x && X <= q.x + q.w && Y >= q.y && Y <= q.y + q.h); return q ? n.links.filter(l => !l.found)[q.to]?.to || null : null; }
+  told_by(n) { if (!n.fig || !n.shape || n.plain) return NONE; const L = n.links.filter(l => !l.found); return new Set(n.fig.marks.filter(q => q.to !== undefined && q.k !== 'tick').map(q => L[q.to])); }
+  leads(n, x, y, r) { if (!n.fig || !n.shape || n.plain) return null; const s = r.w / n.bw * n.z, X = (x - r.x) / s - n.head.m, Y = (y - r.y) / s - n.head.h - n.head.m, q = n.fig.marks.find(q => q.to !== undefined && X >= q.x && X <= q.x + (q.w ?? q.s) && Y >= q.y && Y <= q.y + (q.h ?? q.s)); return q ? n.links.filter(l => !l.found)[q.to]?.to || null : null; }
   /** the box at this place of the screen. itself: also where its drawing leads to another one */
-  under(x, y, itself) { const p = this.pic; if (!p) return null; const e = this.cam.s / p.cam.s, S = p.seen; x = (x - this.cam.x) / e + p.cam.x; y = (y - this.cam.y) / e + p.cam.y; for (let i = S.length - 1; i >= 0; i--) { const [n, r] = S[i]; if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && (Math.min(r.w, r.h) * e >= 24 || !n.up)) return !itself && this.leads(n, x, y, r) || n; } return null; }
+  under(x, y, itself) { const t = this.topmost(x, y, 24); return t && (!itself && this.leads(...t) || t[0]); }
+  /** the last box painted at this place that is so large on the screen: [it, the place in the picture, where it lies there] */
+  topmost(x, y, least) { const p = this.pic; if (!p) return null; const e = this.cam.s / p.cam.s, S = p.seen; x = (x - this.cam.x) / e + p.cam.x; y = (y - this.cam.y) / e + p.cam.y; for (let i = S.length - 1; i >= 0; i--) { const [n, r] = S[i]; if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && (Math.min(r.w, r.h) * e >= least || !n.up)) return [n, x, y, r]; } return null; }
+  /** the tick at this place that shows a field of the very box it stands in: {n, field, right: on the mark itself, not only beside it}. None where a box too small for a finger lies on top: what is behind it isn't meant. A tick may be missed by as much as a finger is wide, but never out of its box */
+  field_at(x, y) {
+    const t = this.large ? null : this.topmost(x, y, 16), n = t?.[0];      // 16, not 24 as for a box: on a phone the rows of a list are a little lower than 24, and their ticks are in plain sight
+    if (!n?.concept || !n.head || this.topmost(x, y, 0)[0] !== n) return null;
+    const r = this.box(n), s = this.cam.s * n.z, { px, m, h } = n.head, p = px * s, L = [n.head.line ? [n.head.line, r.x, r.y, s] : n.front && [n.front.marks, r.x + m * s, r.y + (m * .7 + px * .62) * s - p * .5, p / T], n.fig && n.shape && !n.plain && [n.fig.marks, r.x + m * s, r.y + (h + m) * s, s]]; let best = null;
+    for (const [marks, X, Y, k] of L.filter(Boolean)) for (const q of marks) if (q.k === 'tick' && q.shows) { const a = q.s * k, u = X + q.x * k, v = Y + q.y * k, off = Math.max(u - x, x - u - a, v - y, y - v - a, 0); if (a >= 8 && off <= Math.max(2, (30 - a) / 2) && !(best?.off <= off)) best = { n, field: q.shows, off, right: off <= 2 }; }
+    return best;
+  }
 
   /** what a tap means: a line, a box, or the ground between the boxes. A line may be missed by as much as a finger is wide. On a box, its name or its text it counts only when it runs right there */
   meant(x, y, finger) {
@@ -448,8 +466,8 @@ export class NestingMap {
   }
   // ---- hands: one finger moves, two enlarge, a tap chooses, a second tap on the same box goes to it
   hands() {
-    const c = this.c, F = new Map(); let finger = -Infinity; const at = e => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }; let way = 0, last = null, v = null; c.style.touchAction = 'none';
-    c.addEventListener('pointerdown', e => { if (e.button) return; try { c.setPointerCapture(e.pointerId); } catch { /* that finger is gone already */ } F.set(e.pointerId, at(e)); this.glide = 0; this.web = null; if (F.size === 1) { way = 0; v = { x: 0, y: 0, t: e.timeStamp }; } else way = 99; });
+    const c = this.c, F = this.fingers = new Map(); let finger = -Infinity; const at = e => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }; let way = 0, last = null, v = null; c.style.touchAction = 'none';
+    c.addEventListener('pointerdown', e => { if (e.button) return; try { c.setPointerCapture(e.pointerId); } catch { /* that finger is gone already */ } this.settle(); F.set(e.pointerId, at(e)); this.glide = 0; this.web = null; if (F.size === 1) { way = 0; v = { x: 0, y: 0, t: e.timeStamp }; } else way = 99; });
     c.addEventListener('pointermove', e => {
       const a = F.get(e.pointerId); if (!a && e.pointerType === 'mouse' && this.world && e.timeStamp - finger > 1000) this.point(at(e)); if (!a || !this.world) return; const b = at(e), dx = b.x - a.x, dy = b.y - a.y;
       if (F.size === 1) { way += Math.hypot(dx, dy); if (way < 6) return; F.set(e.pointerId, b); const dt = Math.max(1, e.timeStamp - v.t); v = { x: .7 * dx / dt + .3 * v.x, y: .7 * dy / dt + .3 * v.y, t: e.timeStamp }; this.pan(dx, dy); return; }
@@ -457,14 +475,16 @@ export class NestingMap {
     });
     for (const k of ['pointerdown', 'pointerup']) globalThis.addEventListener?.(k, e => { if (e.pointerType !== 'mouse') finger = e.timeStamp; }, true);      // after a tap some browsers send a mouse along that isn't there: nothing rests on the map then
     const up = e => {
+      if (F.has(e.pointerId)) this.settle();
       const a = F.get(e.pointerId); F.delete(e.pointerId); if (!a || F.size || !this.world) return;
       if (way >= 6) { if (way < 99 && e.type === 'pointerup' && e.timeStamp - v.t < 60 && Math.hypot(v.x, v.y) > .25) this.slide(v.x, v.y); return; }
       if (e.type !== 'pointerup') return; this.untouched = false; this.tapped = { x: a.x, y: a.y, t: performance.now() };      // a panel that opens now takes a part of the map, and what one tapped stays under the finger
       if (this.on.onTap?.()) { clearTimeout(this.telling); last = null; return; }      // the page has used this tap up: it closed what lay over the map
       const mark = this.flag_at(a.x, a.y); if (mark) { clearTimeout(this.telling); last = null; this.strands.lift(null); const n = mark.home || mark; this.select(n); this.on.onSelect?.(n); return; }
-      const web = this.page_at(a.x, a.y, e.pointerType !== 'mouse'); if (web) { clearTimeout(this.telling); last = null; if (web.url) { this.web = web.url; return; } this.strands.lift(null); this.tapped = null; this.select(web.to); this.on.onSelect?.(web.to); const wide = c.getBoundingClientRect().width; if (wide && Math.abs(wide - this.W) > 1) this.size(); this.go(web.to); return; } const { line: t, ground } = this.meant(a.x, a.y, e.pointerType !== 'mouse'), up = this.strands.thread;
+      const web = this.page_at(a.x, a.y, e.pointerType !== 'mouse'); if (web) { clearTimeout(this.telling); last = null; if (web.url) { this.web = web.url; return; } this.strands.lift(null); this.tapped = null; this.select(web.to); this.on.onSelect?.(web.to); const wide = c.getBoundingClientRect().width; if (wide && Math.abs(wide - this.W) > 1) this.size(); this.go(web.to); return; } const spot = this.field_at(a.x, a.y), used = () => { if (!this.on.onField?.(spot.n, spot.field)) return false; clearTimeout(this.telling); last = null; return true; }; if (spot?.right && used()) return;      // a tick changes what it shows, and is no half of a double tap
+      const { line: t, ground } = this.meant(a.x, a.y, e.pointerType !== 'mouse'), up = this.strands.thread;
       if (up && (t ? up.lines.includes(t.line) : ground)) { clearTimeout(this.telling); last = null; this.strands.lift(null); this.on.onLine?.(null, []); return; }      // once more on the lifted line, or beside everything: it is let go, and nothing else happens
-      this.strands.lift(t); if (t) { clearTimeout(this.telling); last = null;  this.on.onLine?.(told(t.line), t.beside.map(told), t.lines.length > 1); return; } const n = this.under(a.x, a.y); if (!n) { this.select(null); this.on.onSelect?.(null); return; }
+      this.strands.lift(t); if (t) { clearTimeout(this.telling); last = null;  this.on.onLine?.(told(t.line), t.beside.map(told), t.lines.length > 1); return; } if (spot && !spot.right && used()) return; const n = this.under(a.x, a.y); if (!n) { this.select(null); this.on.onSelect?.(null); return; }
       // what the page shows for a box waits a moment: it could move or cover the box before the second tap of a double tap
       const again = last && last.n === n && e.timeStamp - last.t < 450; last = { n, t: e.timeStamp }; clearTimeout(this.telling); if (n.home) { this.select(n.home); this.on.onSelect?.(n.home); return; } this.select(n); if (again) { last = null; this.go(n); this.on.onOpen?.(n); return; } this.telling = setTimeout(() => { if (this.here === n) this.on.onSelect?.(n); }, 280);
     };

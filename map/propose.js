@@ -4,6 +4,7 @@
 
 import {HOME, beside} from './home.js';
 import {told} from './review.js';
+import {turned} from './lay.js';
 
 const MOST = {packed: 60000, open: 4e6, steps: 500, path: 1000, address: 7500, tries: 1500};
 
@@ -122,7 +123,7 @@ export class Proposal {
   async alone() {
     const p = new Proposal(this.world);
     for (const {here, ...s} of this.steps) if (!here) {
-      try { if (s.before !== undefined && await p.text(s.path) !== s.before) throw 0; p.put(s); } catch { throw new Error(`the change to "${s.path}" builds on something in the folder that is not committed yet`); }
+      try { if (s.before !== undefined && await p.text(s.path) !== s.before) { if (!await p.refit(s)) throw 0; } else p.put(s); } catch { throw new Error(`the change to "${s.path}" builds on something in the folder that is not committed yet`); }
     }
     return p;
   }
@@ -148,7 +149,7 @@ export class Proposal {
       const t = {do: s.do, path: s.path};
       for (const k of ['to', 'note', 'bare']) if (s[k]) t[k] = s[k];
       if (s.do === 'add') t.after = s.after;
-      if (s.do === 'edit') { t.was = mark(s.before); t.lines = pieces(lines(s.before), lines(s.after)).map(([i, n, x]) => [i, n, x.join('')]); }
+      if (s.do === 'edit') { t.was = mark(s.before); t.lines = pieces(lines(s.before), lines(s.after)).map(([i, n, x]) => [i, n, x.join('')]); if (s.flips) t.flips = s.flips; }
       if (s.do === 'remove' && s.before !== undefined) t.was = mark(s.before);
       steps.push(t);
     }
@@ -197,8 +198,14 @@ export class Proposal {
     if (s.do === 'move') return this.move(path, to, whole(note), s.bare === true);
     const file = this.now().has(path), before = file ? await (s.do === 'remove' && was === undefined ? this.text(path).catch(() => undefined) : this.text(path)) : undefined;
     if (!file && s.do === 'edit') throw new Error(`there is no file "${path}"`);
-    if (file && (before === undefined ? was : mark(before)) !== was) throw new Error(this.steps.some(x => x.here && [x.path, x.to].includes(path)) ? `"${path}" is changed in your folder, so this can't be shown on top of it. Commit or put away yours first.` : `"${path}" is not the same here as where the proposal was made`);
-    return s.do === 'edit' ? this.edit(path, mended(before, l), whole(note)) : this.remove(path, whole(note), s.bare === true);
+    if (file && (before === undefined ? was : mark(before)) !== was) { if (this.world.files.at.startsWith('folder:') && await this.refit(s)) return this; throw new Error(this.steps.some(x => x.here && [x.path, x.to].includes(path)) ? `"${path}" is changed in your folder, so this can't be shown on top of it. Commit or put away yours first.` : `"${path}" is not the same here as where the proposal was made`); }
+    if (s.do === 'edit') { const n = this.steps.length; await this.edit(path, mended(before, l), whole(note)); if (this.steps.length > n && flips(s)) this.steps[n].flips = flips(s); return this; }
+    return this.remove(path, whole(note), s.bare === true);
+  }
+  /** a tick (flips: [the field, whether it says yes]) means the task and not the text around it. The file is another one now: the tick is put on that, and nothing is left to do where somebody set it already. False for every other step; an error where a tap would delete what somebody wrote */
+  async refit(s) {
+    const f = s.do === 'edit' && flips(s); if (!f || !this.now().has(s.path)) return false; const before = await this.text(s.path), after = turned(before, ...f);
+    if (after !== before) this.put({do: 'edit', path: s.path, before, after, note: s.note, flips: f}); return true;
   }
   /** did the folder itself change in just this way already? Then there is nothing left to propose */
   async there(s) {
@@ -259,6 +266,7 @@ export function undoKey(e) {
   const k = e.key.toLowerCase(); return k === 'z' ? e.shiftKey ? 'forth' : 'back' : k === 'y' && !e.shiftKey && !e.metaKey ? 'forth' : null;
 }
 
+const flips = s => Array.isArray(s.flips) && s.flips.length === 2 && typeof s.flips[0] === 'string' && typeof s.flips[1] === 'boolean' ? [...s.flips] : null;
 /** does a step still stand on the same text as when it was made? */
 async function fits(p, s) { return s.before === undefined || p.now().has(s.path) && await p.text(s.path) === s.before; }
 

@@ -14,6 +14,10 @@ must = []                    # fields without which it isn't one
 # label  = "state"
 # one_of = ["open", "done"]  # left out: anything
 
+# [does.finish]              # what one can do with such a box
+# label  = "Tick it"
+# flips  = "state"           # the one field a tap changes
+
 [draw]
 as     = "box"               # box, row, steps, chip, hidden
 colour = "#1f5fbf"
@@ -37,7 +41,7 @@ show = "list"
 label = "must say"
 
 [fields.drop]
-says = "what it needn't say, though the form it is like must"
+says = "what it needn't say, though the form it is like must; and does.NAME, what one can't do with it"
 show = "list"
 label = "needn't say"
 
@@ -50,6 +54,11 @@ label = "holds only"
 says = "the fields this kind knows, and how each is shown"
 show = "pairs"
 label = "knows"
+
+[fields.does]
+says = "what one can do with such a box by a tap"
+show = "pairs"
+label = "one can"
 
 [fields.found]
 says = "how to find it in a text"

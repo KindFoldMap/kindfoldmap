@@ -188,6 +188,10 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/org.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_what_one_can_do(self):
+        o = subprocess.run([NODE, 'tests/does.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_library_says_what_it_brings(self):
         o = subprocess.run([NODE, 'tests/brings.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 

@@ -18,12 +18,13 @@ export async function drawn(code, boxes, ms = 3000) {
 const num = (v, what, least = -MOST) => { if (typeof v !== 'number' || !Number.isFinite(v) || v < least || v > MOST) throw new Error(`gave no usable number for ${what}`); return v; };
 const colour = (c, or) => typeof c !== 'string' ? or : Object.hasOwn(COLOURS, c) ? COLOURS[c] : (/^#[0-9a-f]{6}$/i.test(c) ? c : or);
 let away = 0;                                              // how many things elsewhere the box that is being checked points at
+const leads = m => Number.isInteger(m.to) && m.to >= 0 && m.to < away ? { to: m.to } : {};
 function mark(m) {
   const x = num(m?.x, 'x'), y = num(m.y, 'y'), ink = colour(m.ink);
   if (m.k === 'text') { if (!Array.isArray(m.L) || m.L.length > 2000) throw new Error('gave a text without lines'); return { k: 'text', x, y, w: num(m.w, 'a width', 0), h: num(m.h, 'a height', 0), px: Math.max(4, Math.min(80, num(m.px, 'a size', 0))), L: m.L.map(l => String(l).slice(0, 2000)), ink: ink || COLOURS.black, bold: !!m.bold }; }
-  if (m.k === 'box') return { k: 'box', x, y, w: num(m.w, 'a width', 0), h: num(m.h, 'a height', 0), fill: typeof m.fill === 'number' ? Math.max(0, Math.min(1, m.fill)) : m.fill === 'white' || m.fill === 'ink' ? m.fill : undefined, line: colour(m.line), thick: m.thick === undefined ? 1 : num(m.thick, 'a line', 0), round: m.round === undefined ? 0 : num(m.round, 'a corner', 0), ...(Number.isInteger(m.to) && m.to >= 0 && m.to < away ? { to: m.to } : {}) };
+  if (m.k === 'box') return { k: 'box', x, y, w: num(m.w, 'a width', 0), h: num(m.h, 'a height', 0), fill: typeof m.fill === 'number' ? Math.max(0, Math.min(1, m.fill)) : m.fill === 'white' || m.fill === 'ink' ? m.fill : undefined, line: colour(m.line), thick: m.thick === undefined ? 1 : num(m.thick, 'a line', 0), round: m.round === undefined ? 0 : num(m.round, 'a corner', 0), ...leads(m) };
   if (m.k === 'line') return { k: 'line', x, y, x2: num(m.x2, 'x2'), y2: num(m.y2, 'y2'), ink, thick: m.thick === undefined ? 1.6 : num(m.thick, 'a line', 0), arrow: !!m.arrow, dashed: !!m.dashed };
-  if (m.k === 'dot') return { k: 'dot', x, y, r: num(m.r, 'a dot', 0), ink }; if (m.k === 'tick') return { k: 'tick', x, y, s: num(m.s, 'a tick', 0), on: !!m.on };
+  if (m.k === 'dot') return { k: 'dot', x, y, r: num(m.r, 'a dot', 0), ink }; if (m.k === 'tick') return { k: 'tick', x, y, s: num(m.s, 'a tick', 0), on: !!m.on, ...(typeof m.shows === 'string' && m.shows && m.shows.length <= 100 && m.to === undefined ? { shows: m.shows } : {}), ...leads(m) };      // what lies elsewhere is never changed from here
   throw new Error(`gave a mark this map doesn't know: "${String(m.k).slice(0, 20)}"`);
 }
 const marks = L => { if (L === undefined) return []; if (!Array.isArray(L) || L.length > 20000) throw new Error('gave no list of marks'); return L.map(mark); };

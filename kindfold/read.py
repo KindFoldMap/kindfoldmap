@@ -36,6 +36,8 @@ def over(a, b, gone=None):
     """form b laid over form a: what b says itself counts, and what it drops it needn't say. gone: b is several laid together already, and this is all that they drop. It stands beside the form and never in it: there any word is somebody's own"""
     drop = set(b.get('drop', []) if gone is None else gone); own = [m for m in b.get('must', []) if gone is not None or m not in drop]; o = {**a, **b}
     for t in ('fields', 'draw'): o[t] = {**a.get(t, {}), **b.get(t, {})}
+    if 'does' in a or 'does' in b:                          # what one can do is taken over one by one, and taken away by its name or all at once
+        o['does'] = {**{x: v for x, v in a.get('does', {}).items() if 'does' not in drop and 'does.' + x not in drop}, **{x: v for x, v in b.get('does', {}).items() if gone is not None or 'does.' + x not in drop}}
     o['must'] = list(dict.fromkeys([*(m for m in a.get('must', []) if m not in drop), *own])); return o
 
 
@@ -343,9 +345,11 @@ IS = {TEXT: str, NUMBER: (int, float), YES: bool, NAMES: list, LIST: list}
 DRAW = {**dict.fromkeys(('columns', 'kid_width', 'size'), NUMBER), **dict.fromkeys(('as', 'kids', 'line', 'together', 'colour', 'shape', 'of', 'tick', 'chosen', 'unit'), TEXT), 'cells': NAMES, 'fold': YES}
 SHAPE = {'is': TEXT, 'name': TEXT, 'version': TEXT, 'order': NUMBER, 'draw': DRAW}                       # the words every concept shares
 FIELD = {**dict.fromkeys(('says', 'show', 'label', 'unit'), TEXT), 'one_of': LIST}
+DOES = dict.fromkeys(('label', 'says', 'undo', 'asks', 'flips', 'sets'), TEXT)
+TAKEN = frozenset('is name promise says version order draw uses gives example inside built_for to with takes calls _body'.split())      # what the language and its programs read in a box by themselves: no tap changes it. The same list stands in map/does.js
 FORM = {**SHAPE, **dict.fromkeys(('like', 'says', 'why', 'asks', 'face', 'back', 'silent', 'starts', 'example'), TEXT), **dict.fromkeys(('above', 'missing', 'brief'), YES),
         **dict.fromkeys(('must', 'drop', 'holds', 'to', 'of', 'look', 'words', 'shows', 'faces', 'lines', 'side'), NAMES),
-        'fields': FIELD, 'found': {'in': NAMES, 'of': NAMES, 'pattern': TEXT}}
+        'fields': FIELD, 'does': DOES, 'found': {'in': NAMES, 'of': NAMES, 'pattern': TEXT}}
 
 
 def shaped(d, shape, p, wrong, at=''):
@@ -355,7 +359,7 @@ def shaped(d, shape, p, wrong, at=''):
         if s is NAMES and isinstance(d[n], str): d[n] = [d[n]]                           # one name needs no list
         if isinstance(s, dict):
             if not isinstance(d[n], dict): wrong.append((p, f'{at}{n} has to be a table')); del d[n]
-            elif s is FIELD: shaped(d[n], dict.fromkeys(d[n], {}), p, wrong, 'fields.'); [shaped(x, FIELD, p, wrong, f'fields.{f}.') for f, x in d[n].items()]
+            elif s is FIELD or s is DOES: shaped(d[n], dict.fromkeys(d[n], {}), p, wrong, f'{n}.'); [shaped(x, s, p, wrong, f'{n}.{f}.') for f, x in d[n].items()]
             else: shaped(d[n], s, p, wrong, f'{n}.')
         elif not isinstance(d[n], IS[s]) or s is not YES and isinstance(d[n], bool) or s is NAMES and not all(isinstance(x, str) for x in d[n]): wrong.append((p, f'{at}{n} has to be {s}')); del d[n]
     return d

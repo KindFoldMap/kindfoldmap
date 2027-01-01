@@ -13,6 +13,7 @@ The map is at https://kindfoldmap.github.io/kindfoldmap/. On its first page you 
 
 **Follow one thing**
 
+- **Tap a tick** that is large enough for a finger, and the task is done; tap it again, and it is as it was. Where the ticks are smaller, as on a phone held sideways with a whole list in sight, a tap doesn’t tick: it opens the card of the box under your finger. In the card of a task stands “Tick it”; or zoom in first, and tap the tick. The line above the map says which box it was, what its file says now, and the first time also who sees it and how it can be lost. A tap never deletes what somebody wrote: where a sentence stands in place of the yes, nothing changes, and the card says how to make it tickable. What else one can do with a box stands in its card. The kind of the box says it, not the map, so a box without such a kind has none; and like every change it is only proposed until you hand it on.
 - **Rest on a line**, and a card beside it says what the two ends have to do with each other. **Tap it**, and the card stays: why, what goes across, and which other boxes to look at if the far end changes. Where the files don't say why, the map says so. Tap the line again, or empty ground, or press Escape: it is let go, and the map stays where it is.
 - Lines take the gaps between the boxes, like roads between houses, so they cover no name and no text. Those that go the same way lie side by side, like a ribbon cable; a tap on the cable lists every line in it.
 

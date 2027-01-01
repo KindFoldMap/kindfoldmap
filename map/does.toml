@@ -1,0 +1,5 @@
+is = "part"
+name = "What one can do with a box"
+promise = "offers what the kind of a box says one can do with it, changes one field for each tap, and lets wait what a link would change about that"
+talks_to = [{ to = "lay", says = "one field of a file, to be changed" }]
+order = 9.55

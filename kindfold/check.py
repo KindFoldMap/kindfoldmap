@@ -2,7 +2,7 @@
 import difflib, os, re, tomllib
 from . import built, home
 from .home import HOME, plain_file
-from .read import SHAPE, listed, load, shaped, toml
+from .read import DOES, SHAPE, TAKEN, listed, load, shaped, toml
 from .uses import NAME, near
 
 SHOWS = ('text', 'list', 'count', 'pairs', 'files', 'table', 'bars', 'code', 'hidden')
@@ -100,6 +100,15 @@ def said(w, kind, data):
         if may and v not in may: yield n, f'"{v}" is none of: {", ".join(map(str, may))}'
 
 
+def untappable(k, data):
+    """where a tap on the map would delete what somebody wrote, so it does nothing: (field, which line to call what). The map says the same in the card, see map/does.js"""
+    D = [s for s in k.get('does', {}).values() if bool(s.get('flips')) != bool(s.get('sets'))]
+    for n in dict.fromkeys(s['flips'] for s in D if s.get('flips')):
+        if data.get(n) in EMPTY or isinstance(data[n], bool): continue
+        S = list(dict.fromkeys(s['sets'] for s in D if s.get('sets') and s['sets'] != n)); to = S[0] if len(S) == 1 else None
+        yield n, f'says more than yes, so a tap on the map doesn’t change it: {f"move that into the line {to}" if to and data.get(to) not in EMPTY else f"call that line {to}" if to else "give that line another name"}, and add a line {n} = true'
+
+
 def concepts(w):
     for c in w.all():
         if c.repo is not None: continue                     # another repository: check it by itself
@@ -119,6 +128,7 @@ def concepts(w):
         if shape is not None and shape not in w.shapes: yield f, 'draw.shape', unknown(w, shape, w.shapes, 'shape')
         if c.up is None and not c.data: yield 'about.toml', '', 'is missing: the first folder doesn’t say what the whole is', REMARK; continue
         for n, x, *soft in said(w, c.kind, c.data): yield f, n, x, *soft
+        for n, x in untappable(k, c.data): yield f, n, x, REMARK
         crooked = set()
         for n in w.links:
             v = c.data.get(n, [])
@@ -192,6 +202,23 @@ def forms(w):
             if x in D and D[x] not in has: yield f, 'draw.' + x, f'the form {n} knows no such field: "{D[x]}"{near(D[x], has)}'
         for x, s in d.get('fields', {}).items():
             if s.get('show', 'text') not in SHOWS: yield f, f'fields.{x}.show', f'"{s["show"]}" is none of: {", ".join(SHOWS)}'
+        seen = {}
+        for x, s in d.get('does', {}).items():
+            at = f'does.{x}'; S = [y for y in ('flips', 'sets') if s.get(y)]
+            for y in s:
+                if y not in DOES: yield f, f'{at}.{y}', f'the map knows no such word{near(y, DOES)}, so it doesn’t offer this', REMARK
+            if len(S) != 1: yield f, at, 'has to name one field, either with flips or with sets'; continue
+            y = s[S[0]]
+            if y in TAKEN: yield f, f'{at}.{S[0]}', f'"{y}" belongs to the language itself, so a tap doesn’t change it'
+            elif w.words.called(y) in w.links: yield f, f'{at}.{S[0]}', f'"{y}" is a relationship, so a tap doesn’t change it'
+            elif any(l.get('tries') == y for l in w.links.values()): yield f, f'{at}.{S[0]}', f'programs are tried by what "{y}" says, so a tap doesn’t change it'
+            elif y not in has: yield f, f'{at}.{S[0]}', f'the form {n} knows no such field: "{y}"{near(y, has)}'
+            if S[0] == 'flips' and y in seen: yield f, f'{at}.flips', f'"{y}" is flipped by "{seen[y]}", too: a tap on a tick takes the first', REMARK
+            if S[0] == 'flips': seen.setdefault(y, x)
+            if S[0] == 'sets' and any(z.get('flips') == y for z in d['does'].values()): yield f, f'{at}.sets', f'"{y}" is flipped by a tap, too, and a tap never deletes a sentence: once somebody has written one, it can’t be ticked any more. Let the sentence have a field of its own', REMARK
+        over = w.words.all.get(d.get('like'), {}) and w.kinds.get(d.get('like'), {}).get('does', {})
+        for x in d.get('drop', []):
+            if x.startswith('does.') and d.get('like') in w.kinds and x[5:] not in over: yield f, 'drop', f'"{x}": {a(d["like"])} can do no such thing{near(x[5:], over)}', REMARK
         if 'example' in d and n in w.kinds:
             wrong = []
             try: x = shaped(tomllib.loads(d['example']), SHAPE, f, wrong)
