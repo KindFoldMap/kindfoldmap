@@ -53,19 +53,34 @@ function shaped(d, shape, p, wrong, at = '') {
   return d;
 }
 
+/** form b laid over form a: what b says itself counts, and what it drops it needn't say. gone: b is several laid together already, and this is all that they drop. It stands beside the form and never in it: there any word is somebody's own */
+function over(a, b, gone) {
+  const o = Object.assign(table(), a, b), drop = new Set(gone || b.drop), own = (b.must || []).filter(m => gone || !drop.has(m));
+  for (const t of ['fields', 'draw']) o[t] = Object.assign(table(), a[t], b[t]);
+  o.must = [...new Set([...(a.must || []).filter(m => !drop.has(m)), ...own])]; return o;
+}
+/** forms that are like each other in a circle: each takes over from all the others, once around. What lies before a place and what lies behind it is laid together only once, so that a large circle costs no more than a long row */
+function circled(L) {
+  const one = d => [over(table(), d), d.drop || []], two = (a, b) => [over(a[0], ...b), [...new Set([...a[1], ...b[1]])]];      // [several laid together, all that they drop]
+  if (L.length < 2) return [over(L[0], L[0])]; const near = []; for (let i = L.length - 1; i > 0; i--) near[i] = near[i + 1] ? two(near[i + 1], one(L[i])) : one(L[i]);
+  const out = [L.slice(0, -1).reduceRight((a, d) => over(a, d), L[L.length - 1])]; let past = null;
+  for (let i = 1; i < L.length; i++) { const d = L[i - 1]; out.push(over(past ? over(d, ...past) : d, ...near[i])); past = past ? two(one(d), past) : one(d); }
+  return out;
+}
 /** the forms of one KindFoldMap folder: its own, those of the libraries on its list, and the ones packed along (see uses.js). all: also what a library keeps to itself */
 class Forms {
   constructor(words) {
-    this.words = words; this.all = words.all;
+    this.words = words; this.all = words.all; this.made = new Map();
     const of = w => { const o = table(); for (const n of [...words.open].sort()) if (this.all[n].is === w) o[n] = this.all[n]; return o; };
-    this.kinds = of('kind'); for (const n in this.kinds) this.kinds[n] = this.like(n, []);
+    this.kinds = of('kind'); for (const n in this.kinds) this.kinds[n] = this.like(n);
     this.links = of('link'); this.views = of('view'); this.shapes = of('shape');
   }
-  like(n, seen) {
-    const d = this.all[n], up = d.like; if (!up || seen.includes(up) || !(up in this.all)) return d;
-    const a = this.like(up, [...seen, n]), o = Object.assign(table(), a, d), drop = d.drop || [];
-    for (const t of ['fields', 'draw']) o[t] = Object.assign(table(), a[t], d[t]);
-    o.must = [...new Set([...(a.must || []), ...(d.must || [])])].filter(m => !drop.includes(m)); return o;
+  /** a form with all it takes over from the one it is like, and from those before that one. Each is worked out once, from the one it is like: a long row of them costs as much as it has forms */
+  like(n) {
+    const way = [], at = new Map(), F = this.all, M = this.made; let k = n;
+    for (; !M.has(k) && !at.has(k); k = F[k].like) { at.set(k, way.length); way.push(k); if (!F[k].like || !(F[k].like in F)) { M.set(k, F[k]); break; } }
+    if (!M.has(k)) { const L = way.slice(at.get(k)); circled(L.map(x => F[x])).forEach((d, i) => M.set(L[i], d)); }
+    for (const x of way.reverse()) if (!M.has(x)) M.set(x, over(M.get(F[x].like), F[x])); return M.get(n);
   }
   isA(kind, others) { if (!others) return true; const seen = new Set(); while (kind && !seen.has(kind)) { if (others.includes(kind)) return true; seen.add(kind); kind = this.all[kind]?.like; } return false; }
 }
@@ -73,7 +88,7 @@ class Forms {
 /** the one box a kind brings along to show what it looks like (example in its form), in a small world of its own that nothing else lies in: [world, box]. null: it brings none that can be read. A table called inside is kept free for what such a box will hold one day */
 export function sample(scope, kind, text) {
   let d; try { d = shaped(toml(text), SHAPE, '', []); } catch { return null; }
-  const F = scope.forms, k = F.like(kind, []); delete d.draw; if (Array.isArray(d.inside) && !k.fields?.inside) delete d.inside; d.is = kind;
+  const F = scope.forms, k = F.like(kind); delete d.draw; if (Array.isArray(d.inside) && !k.fields?.inside) delete d.inside; d.is = kind;
   const w = { name: '', at: '', files: { list: [] }, nodes: [], wrong: [], remarks: [], forms: F, root: null }, root = w.root = new Node(w, '', '', 'folder', null), n = new Node(w, 'example', '', '', root); root.dir = ''; root.kids.push(n);
   for (const x of [root, n]) { x.got = true; x.loading = Promise.resolve(x); }
   Reader.prototype.concept(n, { at: '', forms: { words: F.words, links: F.links, all: F.all, kinds: { [kind]: k } } }, d, kind.split(':').pop()); return [w, n];

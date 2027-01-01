@@ -14,7 +14,7 @@ export function brings(projects, itself = {}) {
   const list = L => and(L.map(plain));
   const TOLD = {
     kind(f, k) {
-      const d = forms.like(k, []), own = Object.keys(d.fields || {}).filter(x => d.fields[x].show !== 'hidden'), must = d.must || [], may = own.filter(x => !must.includes(x)), S = d.draw?.shape, s = S && forms.all[S], w = d.found;
+      const d = forms.like(k), own = Object.keys(d.fields || {}).filter(x => d.fields[x].show !== 'hidden'), must = d.must || [], may = own.filter(x => !must.includes(x)), S = d.draw?.shape, s = S && forms.all[S], w = d.found;
       return [['What it is', d.says || 'It doesn’t say.'], d.why && ['Why', d.why], must.length && ['It must say', list(must)], may.length && ['It can say', list(may)],
         ['How it looks', !S ? 'a box in its colour' : s?.is === 'shape' && s.code ? `drawn by “${plain(S.split(':').pop())}”${from(S)}${s.says ? `: ${s.says}` : ''}` : `a plain box: its way of drawing, “${plain(S.split(':').pop())}”, isn’t there`],
         does(k, d, s),
@@ -30,7 +30,7 @@ export function brings(projects, itself = {}) {
     const by = s?.is === 'shape' && s.code ? ['tick', 'chosen', 'of'].map(x => d.draw[x]).filter(x => typeof x === 'string' && x in (d.fields || {})) : [];
     const L = [asks.length && `Ask ${and(asks)}: it stands under Questions, above the map, when a box here has something to show for it.`, by.length && `Change what it says under ${list([...new Set(by)])}: its picture is drawn from that.`].filter(Boolean); return L.length ? ['What you can do', L.join(' ')] : null;
   }
-  const lib_kinds = k => Object.keys(lib.forms).filter(f => lib.forms[f].is === 'kind' && forms.like(here(f), []).draw?.shape === k);
+  const lib_kinds = k => Object.keys(lib.forms).filter(f => lib.forms[f].is === 'kind' && forms.like(here(f)).draw?.shape === k);
   /** the boxes that use a word: of this kind, drawn this way, or with such a line going out */
   const boxes = (is, f, p) => { const k = p.forms.words.name(p.use.lib, f); return p.nodes.filter(n => is === 'kind' ? n.kind === k : is === 'shape' ? n.shape?.name === k : is === 'link' && n.links.some(l => !l.found && l.name === k)); };
   const used = (is, f) => {
@@ -40,7 +40,7 @@ export function brings(projects, itself = {}) {
   };
   return SORTS.map(([is, title]) => ({ is, title, words: Object.keys(lib.forms).filter(f => lib.forms[f].is === is).sort().map(f => {
     const k = here(f), d = forms.all[k], not = projects.filter(p => !taken(p.use, f)).map(p => p.name);
-    return { form: f, ...(is === 'kind' && { kind: k, example: lib.forms[f].example, itself: ITSELF.includes(f) }), name: plain(f), says: d.says || d.asks || '', colour: is === 'kind' ? forms.like(k, []).draw?.colour : d.draw?.colour, boxes: projects.flatMap(p => boxes(is, f, p)), rows: [...TOLD[is](f, k, d), ['Who says all this', 'A small text file in the library.', `forms/${f}.toml`], used(is, f), not.length && ['Left out by', and(not)]].filter(Boolean) };
+    return { form: f, ...(is === 'kind' && { kind: k, example: lib.forms[f].example, itself: ITSELF.includes(f) }), name: plain(f), says: d.says || d.asks || '', colour: is === 'kind' ? forms.like(k).draw?.colour : d.draw?.colour, boxes: projects.flatMap(p => boxes(is, f, p)), rows: [...TOLD[is](f, k, d), ['Who says all this', 'A small text file in the library.', `forms/${f}.toml`], used(is, f), not.length && ['Left out by', and(not)]].filter(Boolean) };
   }) })).filter(s => s.words.length);
 }
 /** the libraries that this one has on a list of its own */

@@ -1,5 +1,5 @@
 """The list of imports: [uses] in the first about.toml. Each folder is written as {file: text}; the opened one is `here`, the others lie beside it."""
-import contextlib, io, json, os, re, shutil, subprocess, tempfile, unittest
+import contextlib, io, json, os, random, re, shutil, subprocess, sys, tempfile, unittest
 from unittest import mock
 from kindfold import uses
 from kindfold.__main__ import main
@@ -124,6 +124,42 @@ class Uses(unittest.TestCase):
         w = self.world(SOFT, {'soft/about.toml': 'gives = ["c", "d", "part", "a:b"]', 'soft/forms/c.toml': c, 'soft/forms/d.toml': d}, about('soft = "../soft"')); bad = self.says(w)[0]
         self.assertEqual(bad, ['about.toml: : uses.soft says that it gives "a:b", and there is no forms/a:b.toml', 'about.toml: : uses.soft is like itself in a circle: c → d → c']); self.assertIn('part', w.kinds)
         w = self.world({'here/about.toml': 'is = "thing"\npromise = "x"', 'here/forms/c.toml': c, 'here/forms/d.toml': d, 'here/forms/e.toml': d}); self.assertEqual(self.says(w)[0], ['forms/c.toml: : is like itself in a circle: c → d → c'])
+
+    def test_many_kinds_like_each_other(self):
+        """counted, not timed: twice as many forms, in a row or in a circle, are about twice the work"""
+        def work(n, circle, calls=0):
+            def count(frame, what, _):
+                nonlocal calls; calls += what == 'call' and frame.f_code.co_filename.endswith('read.py')
+            files = {f'forms/k{i}.toml': f'is = "kind"\nsays = "x"\nlike = "k{(i or n) - 1}"' if i or circle else 'is = "kind"\nsays = "x"' for i in range(n)}
+            with tempfile.TemporaryDirectory() as t:
+                put(t, {'about.toml': 'is = "thing"\npromise = "x"', **files}); was = sys.getprofile(); sys.setprofile(count)
+                try: w = load(t)
+                finally: sys.setprofile(was)
+            self.assertEqual(w.kinds['k0'].get('like'), f'k{n - 1}' if circle else None); self.assertEqual(sum('in a circle' in x for _, x in w.wrong), circle); return calls
+        for circle in (False, True): a, b = work(60, circle), work(120, circle); self.assertLess(b, a * 2.3, f'circle: {circle}')
+
+    def test_each_form_means_what_the_rule_says(self):
+        """the rule, written plainly and slowly, beside the one that works each form out once"""
+        from kindfold.read import World
+        def plainly(F, n, seen=()):
+            d = F[n]; up = d.get('like')
+            if not up or up in seen or up not in F: return d
+            a = plainly(F, up, seen + (n,)); return {**a, **d, **{t: {**a.get(t, {}), **d.get(t, {})} for t in ('fields', 'draw')}, 'must': [m for m in dict.fromkeys(a.get('must', []) + d.get('must', [])) if m not in d.get('drop', [])]}
+        r = random.Random(7); w = World.__new__(World)
+        for _ in range(3000):
+            n = r.randint(1, 7); some = lambda x, p: x if r.random() < p else {}
+            F = {f'k{i}': {'says': i, **some({'like': f'k{r.randint(0, n - (r.random() < .8))}'}, .9), **some({'must': r.choices('xyz', k=2)}, .5), **some({'drop': r.choices('xyz')}, .3), **some({'fields': {r.choice('xyz'): i}}, .5), **some({'draw': {r.choice('xy'): i}}, .5), **some({r.choice(('gone', 'made', 'never heard of')): r.choice((True, 'x', 0, ['x'], {'x': 1}))}, .3)} for i in range(n)}; was = json.dumps(F); made = {}
+            for k in F: self.assertEqual(json.dumps(w._like(F, k, made), sort_keys=True), json.dumps(plainly(F, k), sort_keys=True), was)
+            self.assertEqual(json.dumps(F), was, 'no form is changed by being read')
+
+    def test_a_word_of_ones_own_in_a_form(self):
+        """it stays what it is, whatever it is called, in one's own form and in one out of a library"""
+        for gone in ('"not here any more"', 'true', '["who"]', '{x = 1}'):
+            for first, then in ((f'gone = {gone}\n', ''), ('', f'gone = {gone}\n')):
+                F = {'forms/base.toml': f'is = "kind"\nsays = "x"\nmust = ["who"]\n{first}', 'forms/pet.toml': f'is = "kind"\nlike = "base"\nsays = "x"\nmust = ["y"]\n{then}'}
+                for here in ({f'here/{p}': t for p, t in F.items()}, {f'soft/{p}': t for p, t in F.items()} | {'soft/about.toml': 'gives = ["base", "pet"]'} | about('soft = "../soft"')):
+                    with tempfile.TemporaryDirectory() as t:
+                        put(t, {'here/about.toml': 'is = "thing"\npromise = "x"', **here}); w = load(t + '/here'); self.assertEqual(w.kinds['pet']['must'], ['who', 'y']); self.assertIn('gone', w.kinds['pet'])
 
     def test_words_of_the_language_stay(self):
         w = self.world(SOFT, about('soft = "../soft"'), {'soft/about.toml': 'gives = ["thing"]', 'soft/forms/thing.toml': 'is = "kind"\nsays = "bent"'}); self.assertNotEqual(w.kinds['thing']['says'], 'bent'); self.assertIn('belongs to the language itself', self.says(w)[1][0])

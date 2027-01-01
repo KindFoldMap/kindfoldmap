@@ -32,6 +32,27 @@ class Concept:
         for k in self.kids: yield from k.all()
 
 
+def over(a, b, gone=None):
+    """form b laid over form a: what b says itself counts, and what it drops it needn't say. gone: b is several laid together already, and this is all that they drop. It stands beside the form and never in it: there any word is somebody's own"""
+    drop = set(b.get('drop', []) if gone is None else gone); own = [m for m in b.get('must', []) if gone is not None or m not in drop]; o = {**a, **b}
+    for t in ('fields', 'draw'): o[t] = {**a.get(t, {}), **b.get(t, {})}
+    o['must'] = list(dict.fromkeys([*(m for m in a.get('must', []) if m not in drop), *own])); return o
+
+
+def circled(L):
+    """forms that are like each other in a circle: each takes over from all the others, once around. What lies before a place and what lies behind it is laid together only once, so that a large circle costs no more than a long row"""
+    one = lambda d: (over({}, d), d.get('drop', [])); two = lambda a, b: (over(a[0], *b), list(dict.fromkeys([*a[1], *b[1]])))      # (several laid together, all that they drop)
+    if len(L) < 2: return [over(L[0], L[0])]
+    near = {len(L) - 1: one(L[-1])}
+    for i in range(len(L) - 2, 0, -1): near[i] = two(near[i + 1], one(L[i]))
+    first = L[-1]
+    for d in reversed(L[:-1]): first = over(first, d)
+    out, past = [first], None
+    for i in range(1, len(L)):
+        d = L[i - 1]; out.append(over(over(d, *past) if past else d, *near[i])); past = two(one(d), past) if past else one(d)
+    return out
+
+
 class World:
     def __init__(self, folder, own, packed, fetch=False):
         """own, packed: folders with forms, the first place wins; own ones go before the libraries on the list, packed ones come after"""
@@ -43,7 +64,7 @@ class World:
         for L, M in ((self.words.wrong, self.wrong), (self.words.remarks, self.remarks)): M += [(first, f'uses.{n} {what}' if n else what) for n, what in L]
         self.wrong += [(self.form(L[0] + '.toml') if not at else first, (f'uses.{at} ' if at else '') + round_(L)) for at, L in self.words.rounds]
         A, here = self.words.all, sorted(self.words.open)                # A: with what a library keeps to itself
-        self.kinds = {n: self._like(A, n, ()) for n in here if A[n].get('is') == 'kind'}
+        made = {}; self.kinds = {n: self._like(A, n, made) for n in here if A[n].get('is') == 'kind'}
         self.links = {n: A[n] for n in here if A[n].get('is') == 'link'}
         self.views = {n: A[n] for n in here if A[n].get('is') == 'view'}
         self.forms = {n: A[n] for n in here}; self.own = [n for n in here if n in self.words.first.forms]
@@ -85,13 +106,17 @@ class World:
         if isinstance(o.kind, str): o.kind = self.words.called(o.kind); o.library = self.words.source.get(o.kind, '')
         return o
 
-    def _like(self, F, n, seen):
-        d = F[n]; up = d.get('like')
-        if not up or up in seen or up not in F: return d
-        a = self._like(F, up, seen + (n,)); o = {**a, **d}
-        for t in ('fields', 'draw'): o[t] = {**a.get(t, {}), **d.get(t, {})}
-        o['must'] = [m for m in dict.fromkeys(a.get('must', []) + d.get('must', [])) if m not in d.get('drop', [])]
-        return o
+    def _like(self, F, n, M):
+        """a form with all it takes over from the one it is like, and from those before that one. M: those worked out already, so a long row of them costs as much as it has forms"""
+        way, k = {}, n                                      # in the order they come
+        while k not in M and k not in way:
+            way[k] = len(way); up = F[k].get('like')
+            if not up or up not in F: M[k] = F[k]; break
+            k = up
+        if k not in M: L = list(way)[way[k]:]; M.update(zip(L, circled([F[x] for x in L])))
+        for x in reversed(way):
+            if x not in M: M[x] = over(M[F[x]['like']], F[x])
+        return M[n]
 
     def _own(self, p, say=None):
         """what lies in this folder itself. A symbolic link isn't followed: it could bring a file from anywhere into the page"""

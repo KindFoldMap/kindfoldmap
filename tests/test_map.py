@@ -192,6 +192,10 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/brings.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_many_forms_like_each_other(self):
+        o = subprocess.run([NODE, 'tests/forms.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_library_comes_alone(self):
         o = subprocess.run([NODE, 'tests/library.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 

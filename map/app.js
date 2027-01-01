@@ -489,7 +489,7 @@ function what_brings(path, a, again) {
   const begun = performance.now(); let many = 0, shown_one = false;
   /** the library's own example: the picture that stands there already, as long as nothing in it is different now */
   const brought = (key, w) => {
-    if (w.example.length > LONG) return note('The library’s example of this kind is too long to be drawn here.'); const d = n.scope.forms.like(w.kind, []), sign = JSON.stringify([w.example, d, n.scope.forms.all[d.draw?.shape]?.code, wide]), was = pictures.get(key); if (was?.sign === sign) { shown_one = true; return was.e; }
+    if (w.example.length > LONG) return note('The library’s example of this kind is too long to be drawn here.'); const d = n.scope.forms.like(w.kind), sign = JSON.stringify([w.example, d, n.scope.forms.all[d.draw?.shape]?.code, wide]), was = pictures.get(key); if (was?.sign === sign) { shown_one = true; return was.e; }
     const x = example(w); if (!x) return null; const [m, b] = x, c = b.shape ? later(m, b) : drawn(m, b); if (!c) return null; shown_one = true; const e = el('div', { className: 'shot' }, c); pictures.set(key, { sign, e }); return e;
   };
   const found = w => { const b = w.boxes.filter(b => b.bw).sort((x, y) => x.bw * x.bh - y.bw * y.bh)[0], c = b && canvas(`${b.name}, as it stands on the map`), made = b && map.snap(b, c, wide, 180);
