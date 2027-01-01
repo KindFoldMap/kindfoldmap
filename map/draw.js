@@ -429,17 +429,19 @@ export class NestingMap {
   }
   // ---- hands: one finger moves, two enlarge, a tap chooses, a second tap on the same box goes to it
   hands() {
-    const c = this.c, F = new Map(), at = e => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }; let way = 0, last = null, v = null; c.style.touchAction = 'none';
+    const c = this.c, F = new Map(); let finger = -Infinity; const at = e => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }; let way = 0, last = null, v = null; c.style.touchAction = 'none';
     c.addEventListener('pointerdown', e => { if (e.button) return; try { c.setPointerCapture(e.pointerId); } catch { /* that finger is gone already */ } F.set(e.pointerId, at(e)); this.glide = 0; this.web = null; if (F.size === 1) { way = 0; v = { x: 0, y: 0, t: e.timeStamp }; } else way = 99; });
     c.addEventListener('pointermove', e => {
-      const a = F.get(e.pointerId); if (!a && e.pointerType === 'mouse' && this.world) this.point(at(e)); if (!a || !this.world) return; const b = at(e), dx = b.x - a.x, dy = b.y - a.y;
+      const a = F.get(e.pointerId); if (!a && e.pointerType === 'mouse' && this.world && e.timeStamp - finger > 1000) this.point(at(e)); if (!a || !this.world) return; const b = at(e), dx = b.x - a.x, dy = b.y - a.y;
       if (F.size === 1) { way += Math.hypot(dx, dy); if (way < 6) return; F.set(e.pointerId, b); const dt = Math.max(1, e.timeStamp - v.t); v = { x: .7 * dx / dt + .3 * v.x, y: .7 * dy / dt + .3 * v.y, t: e.timeStamp }; this.pan(dx, dy); return; }
       const o = [...F].find(([i]) => i !== e.pointerId)[1], d = Math.hypot(a.x - o.x, a.y - o.y), n = Math.hypot(b.x - o.x, b.y - o.y); F.set(e.pointerId, b); if (d > 5) this.zoom(n / d, (b.x + o.x) / 2, (b.y + o.y) / 2); this.pan(dx / 2, dy / 2);
     });
+    for (const k of ['pointerdown', 'pointerup']) globalThis.addEventListener?.(k, e => { if (e.pointerType !== 'mouse') finger = e.timeStamp; }, true);      // after a tap some browsers send a mouse along that isn't there: nothing rests on the map then
     const up = e => {
       const a = F.get(e.pointerId); F.delete(e.pointerId); if (!a || F.size || !this.world) return;
       if (way >= 6) { if (way < 99 && e.type === 'pointerup' && e.timeStamp - v.t < 60 && Math.hypot(v.x, v.y) > .25) this.slide(v.x, v.y); return; }
       if (e.type !== 'pointerup') return; this.untouched = false; this.tapped = { x: a.x, y: a.y, t: performance.now() };      // a panel that opens now takes a part of the map, and what one tapped stays under the finger
+      if (this.on.onTap?.()) { clearTimeout(this.telling); last = null; return; }      // the page has used this tap up: it closed what lay over the map
       const mark = this.flag_at(a.x, a.y); if (mark) { clearTimeout(this.telling); last = null; this.strands.lift(null); const n = mark.home || mark; this.select(n); this.on.onSelect?.(n); return; }
       const web = this.page_at(a.x, a.y, e.pointerType !== 'mouse'); if (web) { clearTimeout(this.telling); last = null; if (web.url) { this.web = web.url; return; } this.strands.lift(null); this.tapped = null; this.select(web.to); this.on.onSelect?.(web.to); const wide = c.getBoundingClientRect().width; if (wide && Math.abs(wide - this.W) > 1) this.size(); this.go(web.to); return; } const { line: t, ground } = this.meant(a.x, a.y, e.pointerType !== 'mouse'), up = this.strands.thread;
       if (up && (t ? up.lines.includes(t.line) : ground)) { clearTimeout(this.telling); last = null; this.strands.lift(null); this.on.onLine?.(null, []); return; }      // once more on the lifted line, or beside everything: it is let go, and nothing else happens

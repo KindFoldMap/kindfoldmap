@@ -1,6 +1,6 @@
 // node tests/hands.mjs → what taps and keys do on the map: a line is easy to hit and easy to let go of. For tests/test_map.py
 import assert from 'node:assert/strict'; import fs from 'fs';
-const ctx = () => new Proxy({ measureText: s => ({ width: s.length * 11 }) }, { get: (o, k) => k in o ? o[k] : () => { }, set: () => true }), on = {}, frames = [];
+const ctx = () => new Proxy({ measureText: s => ({ width: s.length * 11 }) }, { get: (o, k) => k in o ? o[k] : () => { }, set: () => true }), on = {}, frames = [], page = {}; globalThis.addEventListener = (k, f) => { page[k] = f; };
 const canvas = () => ({ width: 0, height: 0, style: {}, getContext: ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }), setPointerCapture() { }, addEventListener: (k, f) => { on[k] = f; } });
 Object.assign(globalThis, { ResizeObserver: class { observe() { } }, Path2D: class { moveTo() { } lineTo() { } arc() { } closePath() { } }, document: { createElement: canvas }, devicePixelRatio: 1, matchMedia: () => ({ matches: true }), requestAnimationFrame: f => { frames.push(f); return 1; } });
 const { NestingMap } = await import('../map/draw.js'), { read } = await import('../map/read.js');
@@ -16,6 +16,10 @@ const hit = (x, y, finger) => { const g = m.meant(x, y, finger); return g.line &
 assert.deepEqual(await tap(...place(line, 0)), [['line', name(line)]]); assert(S.thread); const cam = { ...m.cam };
 assert.deepEqual(await tap(...place(line, 0)), [['line', null]], 'a second tap lets go, and nothing else happens'); assert.equal(S.thread, null); assert.equal(m.here, null); assert.deepEqual(m.cam, cam);
 await tap(...place(line, 0)); assert.deepEqual(await tap(...place(other, 0)), [['line', name(other)]], 'another line is taken at once');
+// the page may use a tap up, because something lay open over the map: then it means no line and no box, and is no half of a double tap
+m.on.onTap = () => { said.push(['used']); return true; }; assert.deepEqual(await tap(...place(line, 0)), [['used']]); assert.equal(name(S.thread.line), name(other), 'the map itself has changed nothing'); delete m.on.onTap; S.lift(null); await still();
+// a mouse that comes along with a tap is none: nothing rests on the line. A real one does
+{ const over = []; m.on.onOver = l => over.push(!!l); const [x, y] = place(line, 0), move = t => on.pointermove({ clientX: x, clientY: y, pointerId: 9, pointerType: 'mouse', timeStamp: t }); clock += 5000; page.pointerup({ pointerType: 'touch', timeStamp: clock }); move(clock + 20); await still(); assert.deepEqual(over, []); move(clock + 3000); await still(); assert.deepEqual(over, [true]); on.pointerleave(); await still(); delete m.on.onOver; }
 // how far one may miss: on the ground between the boxes a finger 22, a mouse 12; the nearest one wins
 { const near = S.near.bind(S), r = []; S.near = (x, y, d) => { r.push(d); return null; }; const { x, y, s } = m.cam, root = w.root, a = at('a'), b = m.box(a), ground = [m.box(root).x + 2, b.y + b.h / 2];
   assert(m.meant(...ground, true).ground); assert.deepEqual(r.splice(0), [22]); assert(m.meant(...ground, false).ground); assert.deepEqual(r.splice(0), [12]); const rb = m.box(root); assert(!m.meant(rb.x + 30, rb.y + 8, true).ground, 'the name of a box is the box'); S.near = near; }
