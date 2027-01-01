@@ -28,12 +28,13 @@ export const told = p => ({ from: p.a, to: p.b, link: p.link, count: p.count, su
 export class NestingMap {
   constructor(canvas, on = {}) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.ruler = document.createElement('canvas').getContext('2d'); this.on = on; this.world = null; this.here = null; this.names = null; this.told = null; this.list = [];
+    this.above = this.top = 0;      // above: how much at the upper edge the page has laid something in front of; top: how much of it the map leaves free, see lid()
     this.wide = new Map(); this.cut = new Map(); this.pins = new Map(); this.tints = new Map(); this.asked = false; this.fly = null; this.trail = { L: [null], i: 0 }; this.strands = new Strands(this);
     new ResizeObserver(() => this.size()).observe(canvas); this.hands(); this.size();
   }
 
   // ---- where things lie: each box has its place (X, Y, w, h) and the scale of what is in it (z) on the poster, once and for all
-  show(world) { this.large = null; if (this.world?.at !== world.at) this.trail = { L: [null], i: 0 }; this.aim = null; this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.across = false; this.strands.others(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); if (theirs(world.files).length) this.marks([]); this.whole(false); }
+  show(world) { this.large = null; if (this.world?.at !== world.at) { this.trail = { L: [null], i: 0 }; this.top = this.above; } this.aim = null; this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.across = false; this.strands.others(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); if (theirs(world.files).length) this.marks([]); this.whole(false); }
   // the same folder read anew: one stays where one was, on the same box at the same size, as long as that box is still there
   swap(world) {
     const by = new Map(world.nodes.map(x => [x.path, x]));
@@ -48,7 +49,7 @@ export class NestingMap {
     this.W = r.width; this.H = r.height; this.window = globalThis.innerWidth; this.d = d; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d);
     this.job = this.free = null; if (!this.world || !this.W || !this.H) return; if (old && this.tapped && performance.now() - this.tapped.t < 900 && this.tapped.x > this.W - 24) { const by = this.tapped.x - (this.W - 60); this.fly = null; this.cam = { ...this.cam, x: this.cam.x - by }; this.tapped = null; }      // it would lie under the panel: only as far as it has to
                        // free, too: a sheet of the old size would come up in every second picture
-    const like = shape(this), turned = !old || !this.like || Math.max(like / this.like, this.like / like) > TURNED; if (this.untouched && turned) { this.pic = this.base = null; this.lay(); }      // a sidebar moves no box; a phone that is turned does
+    const like = shape(this), turned = !old || !this.like || Math.max(like / this.like, this.like / like) > TURNED; if (turned) this.top = this.above; if (this.untouched && turned) { this.pic = this.base = null; this.lay(); }      // a sidebar moves no box; a phone that is turned does
     if (this.untouched || !old) this.whole(false); else this.draw(true); if (this.pic) this.paint();      // at once, or the empty canvas would be seen for a moment: the picture there is, until the new one is painted
   }
   *each(n = this.world.root) { yield n; for (const k of n.kids) yield* this.each(k); }
@@ -179,12 +180,14 @@ export class NestingMap {
   }
   box(n, cam = this.cam) { return { x: cam.x + n.X * cam.s, y: cam.y + n.Y * cam.s, w: n.bw * cam.s, h: n.bh * cam.s }; }     // where a box is on the screen, whether it is in sight or not
   rootBox(cam = this.cam) { return this.box(this.world.root, cam); }
-  all() { const r = this.world.root, s = Math.min((this.W - 16) / r.bw, (this.H - 16) / r.bh); return { s, x: (this.W - r.bw * s) / 2, y: Math.max(8, Math.min((this.H - r.bh * s) / 2, 60)) }; }
+  all() { const r = this.world.root, H = this.H - this.top, s = Math.min((this.W - 16) / r.bw, (H - 16) / r.bh); return { s, x: (this.W - r.bw * s) / 2, y: this.top + Math.max(8, Math.min((H - r.bh * s) / 2, 60)) }; }
+  /** something lies in front of the upper edge, so high, or nothing any more. What goes by itself moves no box: its place becomes map, and is used from the next time on that somebody goes somewhere or turns the phone */
+  lid(h) { this.above = h; if (h > this.top || !this.world) this.top = h; this.draw(); }
 
   // ---- going somewhere
-  whole(soft = true) { if (!this.world) return; if (soft) this.leave(); this.untouched = true; this.to(this.all(), soft); }
+  whole(soft = true) { if (!this.world) return; if (soft) { this.leave(); this.top = this.above; } this.untouched = true; this.to(this.all(), soft); }
   go(n, soft = true) {
-    const b = this.box(n, { x: 0, y: 0, s: 1 }), low = this.on.covered?.() || 0, up = 44, H = this.H - low - up, m = 12, s = Math.min((this.W - 2 * m) / b.w, (H - m) / b.h, 2.4 / n.z);
+    const b = this.box(n, { x: 0, y: 0, s: 1 }), low = this.on.covered?.() || 0; if (soft) this.top = this.above; const up = 44 + this.above, H = this.H - low - up, m = 12, s = Math.min((this.W - 2 * m) / b.w, (H - m) / b.h, 2.4 / n.z);
     if (soft && soft !== 'back') this.leave(); this.untouched = !n.up; this.to(n.up ? { s, x: this.W / 2 - (b.x + b.w / 2) * s, y: up + (H - m) / 2 - (b.y + b.h / 2) * s } : this.all(), soft); this.aim = { n, cam: this.fly ? this.fly.b : this.cam };
   }
   // The places one jumped from and to, as a browser keeps its pages. Only a jump makes a new one; moving and zooming by hand belong to the place one is at.
@@ -198,7 +201,7 @@ export class NestingMap {
   back() { return this.turn(-1); }
   forth() { return this.turn(1); }
   turn(by) {
-    const T = this.trail, p = T.L[T.i + by]; if (!this.world || !this.cam || !p) return false; T.L[T.i] = this.place(); T.i += by; if (p.whole) { this.untouched = true; this.to(this.all(), true); return true; }
+    const T = this.trail, p = T.L[T.i + by]; if (!this.world || !this.cam || !p) return false; this.top = this.above; T.L[T.i] = this.place(); T.i += by; if (p.whole) { this.untouched = true; this.to(this.all(), true); return true; }
     const by_path = new Map(this.world.nodes.map(n => [n.path, n])); let q = p.path, n = by_path.get(q); if (!n) { while (q && !by_path.has(q)) q = q.split('/').slice(0, -1).join('/'); this.untouched = false; this.go(by_path.get(q) || this.world.root, 'back'); return true; }      // that box is gone: the nearest one around it
     const s = p.k / Math.sqrt(n.bw * n.bh); this.untouched = false; this.to({ s, x: this.W / 2 - (n.X + p.x * n.bw) * s, y: this.H / 2 - (n.Y + p.y * n.bh) * s }, true); return true;
   }
@@ -212,7 +215,7 @@ export class NestingMap {
     const w = q => ({ x: (this.W / 2 - q.x) / q.s, y: (this.H / 2 - q.y) / q.s }), p = w(f.a), q = w(f.b), u = f.b.s > f.a.s ? 1 - (1 - e) * f.a.s / s : e * f.b.s / s, X = p.x + (q.x - p.x) * u, Y = p.y + (q.y - p.y) * u;
     this.cam = t >= 1 ? f.b : { s, x: this.W / 2 - X * s, y: this.H / 2 - Y * s }; if (t >= 1) this.fly = null; else this.draw(true);
   }
-  zoom(f, x = this.W / 2, y = this.H / 2) { if (!this.world) return; const s = Math.max(this.all().s * .5, Math.min(60, this.cam.s * f)); f = s / this.cam.s; this.untouched = false; this.fly = null; this.cam = { s, x: x - (x - this.cam.x) * f, y: y - (y - this.cam.y) * f }; this.draw(true); }
+  zoom(f, x = this.W / 2, y = (this.H + this.above) / 2) { if (!this.world) return; const s = Math.max(this.all().s * .5, Math.min(60, this.cam.s * f)); f = s / this.cam.s; this.untouched = false; this.fly = null; this.cam = { s, x: x - (x - this.cam.x) * f, y: y - (y - this.cam.y) * f }; this.draw(true); }
   pan(dx, dy) { if (!this.world) return; this.untouched = false; this.aim = null; this.fly = null; this.cam.x += dx; this.cam.y += dy; this.hold(); this.draw(true); }
   hold() { const r = this.rootBox(), k = 60; this.cam.x = Math.min(this.W - k, Math.max(k - r.w, this.cam.x)); this.cam.y = Math.min(this.H - k, Math.max(k - r.h, this.cam.y)); }
 
@@ -396,7 +399,7 @@ export class NestingMap {
       if (p === 'remove') { g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip(); g.globalAlpha = .16; g.fillStyle = MARK.remove; g.fillRect(r.x, r.y, r.w, r.h); g.globalAlpha = .75; g.strokeStyle = MARK.remove; g.lineWidth = Math.max(1, Math.min(4, r.w * .012)); g.beginPath(); g.moveTo(r.x, r.y); g.lineTo(r.x + r.w, r.y + r.h); g.moveTo(r.x + r.w, r.y); g.lineTo(r.x, r.y + r.h); g.stroke(); g.restore(); } }
     const rank = { note: 0, remove: 1, add: 2, move: 3, edit: 4 }; all.sort((a, b) => rank[a[1]] - rank[b[1]]); g.globalAlpha = 1; g.textAlign = 'left'; g.textBaseline = 'middle';
     for (const [n, p, r] of all) {
-      const k = notes.get(n.path) || 0, words = p !== 'note' && k ? `${said[p]}, ${k > 1 ? k + ' remarks' : 'remark'}` : p === 'note' && k > 1 ? `${k} remarks` : said[p], w = this.long(words, 13, true) + 14, h = 21, x = Math.max(2, Math.min(this.W - w - 2, r.x + r.w - w + 6)), y = Math.max(2, Math.min(this.H - h - 2, r.y - 8));
+      const k = notes.get(n.path) || 0, words = p !== 'note' && k ? `${said[p]}, ${k > 1 ? k + ' remarks' : 'remark'}` : p === 'note' && k > 1 ? `${k} remarks` : said[p], w = this.long(words, 13, true) + 14, h = 21, x = Math.max(2, Math.min(this.W - w - 2, r.x + r.w - w + 6)), y = Math.max(this.above + 2, Math.min(this.H - h - 2, r.y - 8));
       if (this.flagged.some(f => x < f.x + f.w + 2 && f.x < x + w + 2 && y < f.y + f.h + 2 && f.y < y + h + 2)) continue; this.flagged.push({ n, x, y, w, h });      // where several would lie on each other, the first stands for them; the list beside the map has them all
       g.fillStyle = MARK[p]; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, 7); else g.rect(x, y, w, h); g.fill(); g.stroke(); g.fillStyle = '#fff'; this.write(words, x + 7, y + h / 2 + .5, 13, true, false, g);
     }

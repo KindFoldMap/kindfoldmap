@@ -1,6 +1,6 @@
 // Only the large parts: which those are, what is counted, and that no line and no number lies over a name. For tests/test_map.py
 import assert from 'node:assert/strict';
-import { hopes, large, MOST, route } from '../map/large.js';
+import { hopes, large, MOST, route, row_stands } from '../map/large.js';
 function tree(paths, lines) {
   const root = { path: '', name: 'r', dir: '', deep: 0, up: null, kids: [], links: [] }, at = new Map([['', root]]);
   const put = (path, more) => { const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('#')), dir = i < 0 ? '' : path.slice(0, i), up = at.get(dir) || put(dir, { dir }), n = { path, name: path.slice(i + 1), up, deep: up.deep + 1, kids: [], links: [], ...more }; up.kids.push(n); at.set(path, n); return n; };
@@ -14,6 +14,8 @@ const o = large(tree(P, L)), tie = (a, b) => o.ties.find(t => t.a.n.path === a &
 assert.deepEqual([...o.open].map(n => n.path), ['', 'packages']); assert.deepEqual(o.list.map(p => p.n.path).sort(), ['docs', 'packages/app', 'packages/core', 'tests', 'tools']);
 // known before anything is read, so that the row above the map is there from the start, or never
 assert.equal(hopes(tree(P, [])), 34); assert.equal(hopes(tree(['a/x.md', 'b/y.md', ...some('c', 9)], [])), 0);
+// the row: as long as one can't know, then only where there is a picture, and never again by itself once it has gone; whoever asks for the picture has it
+assert.deepEqual([[34, undefined], [34, {}], [34, null], [0, undefined], [0, null]].map(([hope, got]) => row_stands({ hope, got }, null, false)), [true, true, false, false, false]); assert.equal(row_stands({ hope: 34, got: {} }, null, true), false); assert.equal(row_stands({ hope: 34, got: undefined }, null, true), false); assert.equal(row_stands({ hope: 0, got: {} }, {}, true), true);
 // files, each once; its class is the same file; tests apart; a line within a part or from a loose file isn't one between parts
 assert.deepEqual(o.ties.map(t => [t.a.n.path, t.b.n.path, t.files]), [['packages/app', 'packages/core', 12], ['tools', 'packages/app', 2], ['packages/core', 'packages/app', 1]]); assert.equal(tie('packages/app', 'packages/core').tests, 1); assert.equal(tie('packages/app', 'packages/core').a.all, 20, 'without tests and translations'); assert.equal(tie('packages/core', 'packages/app').a.all, 10);
 // where nothing but tests uses the other part there is no arrow, but the card of the way back must be able to say so

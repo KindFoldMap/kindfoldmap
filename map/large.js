@@ -17,6 +17,8 @@ function split(root, of) {
 }
 /** before anything is read: could there be something to show? How many files will be counted, or 0 */
 export function hopes(root) { const { all, list } = split(root, SORTS[0][1]); const L = [...list.values()]; return L.some(p => p.all >= LEAST) && L.filter(p => p.all).length > 1 ? all : 0; }
+/** does the row above the map stand there? found: what hopes() and large() gave, {hope, got}, got undefined while files are read and null where there is nothing; on: the picture is shown; went: it has gone once for this repository, and doesn't come back by itself */
+export const row_stands = ({ hope, got }, on, went) => !!on || !!hope && got !== null && !went;
 /** {sort, open, list, ties}: open: the folders whose inside is shown; list: the parts, [{n, all}], all: its files without tests, translations and examples; ties: [{a, b, link, files, tests, count}], the thickest first; tests are counted apart; tested: the same where nothing but tests uses the other part. null: no part here uses another one with so many files that it says something */
 export function large(root) {
   for (const [sort, of] of SORTS) {

@@ -3,6 +3,8 @@
 ## Next
 
 - **See what hangs on what**, a button above the map: only the large parts are left, they stand there empty, and a few thick arrows say what hangs on what, each with its number: “215 files in excalidraw use common”. Nothing moves, and one tap brings everything back.
+- **Where no large part uses another one much, the row above the map goes** once the files are read, and its place becomes map. No box and no list moves when it goes; the next time you go somewhere, for example with “The whole map”, the whole height is used. Why there is no picture stands in the list under Lines.
+- On a phone held sideways the map no longer changes its size by itself when the words on the button “Lines” change.
 - **One thick line is enough for “See what hangs on what”.** Before, a project in which one part uses another and nothing goes back was told “No large part here uses another one much”.
 - A sort with more than 1,500 lines is no longer left off: it is drawn from folder to folder, one line for all, thicker the more files it stands for. The card says how many files, tests apart, and how many the other way.
 - A notice has a line of its own above the map and covers nothing any more. It stays until you tap it. How many files are left unread stands where you search.

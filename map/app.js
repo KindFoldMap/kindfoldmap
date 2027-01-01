@@ -1,7 +1,7 @@
 // The page around the map: opening, finding, reading a box, proposing a change. Every text from an opened folder goes in as text, never as HTML.
 import { NestingMap, told as line_of } from './draw.js';
 import { unread as unread_in } from './between.js';
-import { hopes, large as large_of } from './large.js';
+import { hopes, row_stands, large as large_of } from './large.js';
 import { Proposal, seen, said, undoKey, whose } from './propose.js';
 import * as from from './read.js';
 import { questions } from './ask.js';
@@ -48,7 +48,7 @@ async function open(get, hash = '', handle = null) {
     if (/[#&]p=/.test(waiting || hash)) files = await from.openFor(files, await Proposal.places(waiting || hash), few(files), closed_here); if (now !== turn) return;     // what a link speaks of comes first
     files = await from.openSubs(files, { say, only: files.owner ? were_open(files.owner) : null, shut: closed_here, most: few(files) }); if (now !== turn) return; let w = await reading(files, now); if (now !== turn) return;
     if (waiting && Proposal.where(waiting) === files.at) hash = waiting;
-    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; bright = new Set(); looks.on = []; stood = new Set(); nets = new Set(); big = null; ticks = new Map(); opened_rows = new Set(); uncard(); unmenu(); $('changes').hidden = true; $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
+    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; bright = new Set(); looks.on = []; stood = new Set(); nets = new Set(); big = null; gone = null; ticks = new Map(); opened_rows = new Set(); uncard(); unmenu(); $('changes').hidden = true; $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
     await map.prepare(w); if (now !== turn) return; asked = null; $('welcome').hidden = !(get === own && !waiting && ITSELF.test(files.at)); told_parts(); say(w.wrong.find(x => x[0] === '')?.[1]); map.show(w); relines(); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); list.show(w); shelved();
     const h = new URLSearchParams(hash.replace(/^#/, '')), b = h.get('b'), n = b ? w.nodes.find(n => n.path === b) : files.start ? w.nodes.find(n => n.path === files.start) : null;
     if (prop.list.length) await changed(!!h.get('p'));                                   // the address stays as it came until its changes are taken
@@ -353,14 +353,14 @@ function let_go() { uncard(); if (map.strands.thread) map.release(); }
 let spent = false; addEventListener('pointerdown', e => { spent = e.target !== $('map') ? false : kept || !$('menu').hidden || !$('doors').hidden || !$('found').hidden ? 'card' : !$('panel').hidden && pane !== 'box' && innerWidth < 900 && 'panel'; }, true);      // what a box says is different: with it open, a tap on the next box means that one
 function uncard() { clearTimeout(resting); kept = null; over = null; $('card').hidden = true; }
 /** the places a card can take: below the pointer, above, beside it, or in a corner of the map */
-function spots(x, y, w, h) { const X = a => Math.max(6, Math.min(map.W - w - 6, a)), Y = b => Math.max(6, Math.min(map.H - h - 6, b)), m = innerWidth < 900 ? w / 2 : 24; return [[x - m, y + 18], [x - m, y - h - 16], [x + 20, y - h / 2], [x - w - 20, y - h / 2], [0, 0], [map.W, 0], [0, map.H], [map.W, map.H]].map(([a, b]) => [X(a), Y(b)]); }
+function spots(x, y, w, h) { const X = a => Math.max(6, Math.min(map.W - w - 6, a)), Y = b => Math.max(map.above + 6, Math.min(map.H - h - 6, b)), m = innerWidth < 900 ? w / 2 : 24; return [[x - m, y + 18], [x - m, y - h - 16], [x + 20, y - h / 2], [x - w - 20, y - h / 2], [0, 0], [map.W, 0], [0, map.H], [map.W, map.H]].map(([a, b]) => [X(a), Y(b)]); }
 /** the one that hides least of the two ends of the line, never what one points at, and is near */
 function best(S, x, y, w, h, l) {
-  const R = [l.from, l.to].map(n => { const r = map.box(n), a = Math.max(0, r.x), b = Math.max(0, r.y); return [a, b, Math.min(map.W, r.x + r.w) - a, Math.min(map.H, r.y + r.h) - b]; }).filter(r => r[2] > 0 && r[3] > 0 && r[2] * r[3] < map.W * map.H * .5), lap = (a, b, c, d) => Math.max(0, Math.min(a + b, c + d) - Math.max(a, c));
+  const R = [l.from, l.to].map(n => { const r = map.box(n), a = Math.max(0, r.x), b = Math.max(map.above, r.y); return [a, b, Math.min(map.W, r.x + r.w) - a, Math.min(map.H, r.y + r.h) - b]; }).filter(r => r[2] > 0 && r[3] > 0 && r[2] * r[3] < map.W * map.H * .5), lap = (a, b, c, d) => Math.max(0, Math.min(a + b, c + d) - Math.max(a, c));
   const cost = S.map(([a, b]) => (x > a - 4 && x < a + w + 4 && y > b - 4 && y < b + h + 4 ? 9 : 0) + R.reduce((s, r) => s + lap(a, w, r[0], r[2]) * lap(b, h, r[1], r[3]) / (r[2] * r[3]), 0) + Math.hypot(Math.max(a - x, 0, x - a - w), Math.max(b - y, 0, y - b - h)) / 1000); return cost.indexOf(Math.min(...cost));
 }
 function hold_card() {
-  if (!over || $('card').hidden) return; const c = $('card'), { x: X, y: Y, s } = map.cam, x = X + over.x * s, y = Y + over.y * s, off = x < 0 || y < 0 || x > map.W || y > map.H; c.style.visibility = off ? 'hidden' : ''; if (off) return;
+  if (!over || $('card').hidden) return; const c = $('card'), { x: X, y: Y, s } = map.cam, x = X + over.x * s, y = Y + over.y * s, off = x < 0 || y < map.above || x > map.W || y > map.H; c.style.visibility = off ? 'hidden' : ''; if (off) return;
   const S = spots(x, y, c.offsetWidth, c.offsetHeight); over.side ??= best(S, x, y, c.offsetWidth, c.offsetHeight, over.l); const [a, b] = S[over.side]; c.style.left = `${$('map').offsetLeft + a}px`; c.style.top = `${b}px`;
 }
 /** why a line is there; where nobody wrote it, what its far end is, under the name of that end, so that it isn't taken for a reason */
@@ -508,13 +508,13 @@ function light() { const K = lit ? new Set([lit]) : bright, on = !lit && asked ?
 let big = null;
 let sum = null;      // what was found on this map, {w, got, hope}: reckoned once, and again when more is read
 const summed = () => { const got = !world.reader || world.reader.filled; if (sum?.w !== world) sum = { w: world, got: undefined, hope: hopes(world.root) }; if (got && sum.got === undefined) sum.got = large_of(world.root); return sum; }, can_large = () => summed().got || null;
-function only_large(on) { uncard(); if (on) { bright.clear(); asked = null; light(); } big = on ? can_large() : null; if (big && $('parts').hidden) { $('parts').hidden = false; map.size(); } map.parts(big); on_now(); }      // the row takes its place first, then the arrows are laid for what is left
-/** the row above the map. It is there from the start wherever there could be something to show, as high as it stays: first it says how far the reading is, then it is the button, then it says how a line is read: the one that is lifted, else the thickest that is drawn */
-let telling = 0;
+function only_large(on) { uncard(); if (on) { bright.clear(); asked = null; light(); } big = on ? can_large() : null; if (big && $('parts').hidden) { $('parts').hidden = false; map.lid($('parts').offsetHeight); map.size(); } map.parts(big); on_now(); }      // the row takes its place first, then the arrows are laid for what is left
+/** the row above the map. It is there from the start wherever there could be something to show, as high as it stays: first it says how far the reading is, then it is the button, then it says how a line is read: the one that is lifted, else the thickest that is drawn.
+    Where the files are read and nothing was found, it goes, and the list under Lines says why. It lies in front of a strip that the map leaves free, so no box and no list moves when it does; and it doesn't come back by itself. gone: the repository where it went */
+let telling = 0, gone = null;
 function told_parts() {
-  const e = $('parts'), { got, hope } = summed(); clearTimeout(telling); e.hidden = !hope && !big; if (e.hidden) return; const left = unread_in(world.nodes)(world.root).files, num = n => n.toLocaleString('en');
+  const e = $('parts'), { got, hope } = summed(); clearTimeout(telling); if (got === null && !big) gone = world.files.at; e.hidden = !row_stands(summed(), big, gone === world.files.at); const high = e.hidden ? 0 : e.offsetHeight; if (high !== map.above) map.lid(high); if (e.hidden) return; const left = unread_in(world.nodes)(world.root).files, num = n => n.toLocaleString('en');
   if (got === undefined) { e.replaceChildren(el('span', { textContent: `What hangs on what: ${num(Math.max(0, hope - left))} of ${files(hope)} read` })); telling = setTimeout(told_parts, 500); return; }
-  if (!got) { e.replaceChildren(el('span', { textContent: `Tests${world.nodes.some(n => /\.mdx$/i.test(n.file || '')) ? ', examples and .mdx pages' : ' and examples'} aside, no large part here uses another one much.` })); return; }      // a thick line may run there all the same: it says what isn't counted
   if (!big) { e.replaceChildren(el('button', { className: 'soft', id: 'hangs', textContent: 'See what hangs on what', on: () => only_large(true) })); return; }
   const small = innerWidth < 600, L = map.large.L, l = map.strands.thread && map.large.lifted?.line, t = l || L[0];
   e.replaceChildren(el('span', {}, el('b', { textContent: t ? `${files(t.files)} in ${t.a.name} ${verb(t.files, big.sort)} ${t.b.name}` : 'No room here for an arrow' }), el('small', {}, `${small ? '' : plain(big.sort) + ', '}no tests${!small && left ? `, ${num(left)} unread` : ''} · `, el('button', { className: 'to', textContent: `${L.length} of ${big.ties.length} ${small ? '' : 'lines '}drawn`, on: () => lines_menu($('looks').querySelector('button')) }))), el('button', { className: 'soft', textContent: small ? 'All again' : 'Everything again', on: () => only_large(false) }));
@@ -535,10 +535,16 @@ function thickest() {
   const L = map.strands.shown.filter(p => p.net).filter(p => p.net.files).sort((p, q) => q.net.files - p.net.files).slice(0, 10).map(line_of); if (!L.length) return [];
   return [el('details', {}, el('summary', { textContent: 'The thickest between folders' }), ...L.map(x => el('button', { className: 'pick', on: () => { unmenu(); map.tapped = null; map.strands.only(x); card(x, L, true); } }, `${x.from.name} ${plain(x.link.name)} ${x.to.name}`, el('small', { textContent: ` ${of_net(x.net)}` }))))];
 }
+/** why there is no picture of the large parts, for whoever looks for it. A thick line may run there all the same: it says what isn't counted */
+function none_large() {
+  const { got, hope } = summed(); if (got !== null || !hope) return null; const left = unread_in(world.nodes)(world.root).files;
+  return el('p', { textContent: `What hangs on what: tests${world.nodes.some(n => /\.mdx$/i.test(n.file || '')) ? ', examples and .mdx pages' : ' and examples'} aside, no large part here uses another one much${left ? `, as far as the map has read: ${files(left)} ${left === 1 ? 'is' : 'are'} left` : ''}.` });
+}
 function lines_menu(b) {
   const N = sorts(), out = [...N.values()].reduce((s, o) => s + o.out, 0), set = f => { relines(f); const y = $('menu').scrollTop, B = menu_of; $('menu').hidden = true; menu_of = null; lines_menu(B); $('menu').scrollTop = y; }, every = [...N.keys()];
   menu(b, !N.size && el('p', { textContent: world.reader && !world.reader.filled ? 'The files are still being read. The lines come from what stands in them.' : 'Nothing in here points at anything else, as far as the map can tell.' }), N.size > 0 && el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'All', on: () => set(o => { o.none = false; o.off = o.off.filter(k => !N.has(k)); o.beyond = false; o.on = every; }) }), el('button', { className: 'soft', textContent: 'None', on: () => set(o => { o.none = true; }) }), el('small', { textContent: 'This browser remembers it.' })),
     (big || can_large()) && tick('Only the large parts', '#1f5fbf', !!big, on => { only_large(on); unmenu(); lines_menu($('looks').querySelector('button')); }, 'Each drawn empty, and between them the thickest lines: what hangs on what. Nothing moves, and one tap brings everything back.', ''),
+    !big && none_large(),
     !big && !looks.none && !beyond && [...N].some(netted) && el('p', { textContent: `Bundled: one line from folder to folder stands for many, because one by one they would cover the map: ${[...N].filter(netted).map(([k, o]) => `${plain(k)} (${o.c.toLocaleString('en')})`).join(', ')}. The thicker a line, the more files of the one folder use the other; a dashed one isn’t counted to its end. Lines within a folder, or to a single file beside it, aren’t in it: tap a box to see its own, or press All to see every one; that can be slow.` }),
     !big && !looks.none && [...N].some(x => waits(x) && (beyond || !netted(x))) && el('p', { textContent: `Left off, because so many at once cover the map: ${[...N].filter(x => waits(x) && (beyond || !netted(x))).map(([k, o]) => `${plain(k)} (${o.c.toLocaleString('en')})`).join(', ')}. Tap a box to see its own lines, or press All to see them anyway; that can be slow.` }),
     ...thickest(),

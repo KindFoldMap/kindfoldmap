@@ -37,4 +37,8 @@ const whole = seen(); m.go(at('a')); await still(); m.zoom(1.7, 300, 200); m.pan
 assert(m.back()); await still(); assert.deepEqual(seen(), hand); assert(m.back()); await still(); assert.deepEqual(seen(), whole); assert(!m.back()); assert(m.forth() && m.forth()); await still(); assert.deepEqual(seen(), d); assert(!m.forth());
 m.back(); m.whole(); await still(); assert.deepEqual(m.places.map(p => p.path.split('/')[0]), ['', 'a', ''], 'a new jump takes the place of what lay ahead'); m.swap(m.world); await still(); assert(m.back()); await still(); assert.deepEqual(seen(), hand, 'the poster was laid out anew');
 m.go(at('b'), false); await still(); assert.equal(m.places.length, 3, 'what the page does by itself is no jump');
+// the row above the map lies in front of a strip that the whole map leaves free. When it goes by itself no box moves, not even when the size is taken anew; whoever then goes somewhere has the strip
+{ m.lid(46); m.show(Object.create(w, { at: { value: 'folder:row' } })); await still(); const r = () => m.box(w.root), had = seen(); assert(r().y >= 46 + 8 && r().y + r().h <= 600 - 8 + 1e-6, `${r().y} ${r().h}`);
+  m.lid(0); await still(); assert.deepEqual(seen(), had); m.size(); await still(); assert.deepEqual(seen(), had, 'the size was taken anew'); m.whole(); await still(); const full = seen(); assert(r().h > 600 - 46 - 16 || r().y < had[1], 'the strip is used'); assert.notDeepEqual(full, had); m.size(); await still(); assert.deepEqual(seen(), full);
+  m.lid(46); m.size(); await still(); assert.deepEqual(seen(), had, 'somebody asked for the row'); m.go(at('a')); await still(); assert(m.box(at('a')).y >= 46, 'a box one goes to stands below it'); }
 console.log('ok', spot ? 'with ground' : 'no free ground in this map');
