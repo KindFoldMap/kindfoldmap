@@ -1,6 +1,6 @@
 // Only the large parts: which those are, what is counted, and that no line and no number lies over a name. For tests/test_map.py
 import assert from 'node:assert/strict';
-import { hopes, large, MOST, route, row_stands } from '../map/large.js';
+import { hopes, large, MOST, route, Row, row_stands } from '../map/large.js';
 function tree(paths, lines) {
   const root = { path: '', name: 'r', dir: '', deep: 0, up: null, kids: [], links: [] }, at = new Map([['', root]]);
   const put = (path, more) => { const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('#')), dir = i < 0 ? '' : path.slice(0, i), up = at.get(dir) || put(dir, { dir }), n = { path, name: path.slice(i + 1), up, deep: up.deep + 1, kids: [], links: [], ...more }; up.kids.push(n); at.set(path, n); return n; };
@@ -14,8 +14,16 @@ const o = large(tree(P, L)), tie = (a, b) => o.ties.find(t => t.a.n.path === a &
 assert.deepEqual([...o.open].map(n => n.path), ['', 'packages']); assert.deepEqual(o.list.map(p => p.n.path).sort(), ['docs', 'packages/app', 'packages/core', 'tests', 'tools']);
 // known before anything is read, so that the row above the map is there from the start, or never
 assert.equal(hopes(tree(P, [])), 34); assert.equal(hopes(tree(['a/x.md', 'b/y.md', ...some('c', 9)], [])), 0);
-// the row: as long as one can't know, then only where there is a picture, and never again by itself once it has gone; whoever asks for the picture has it
+// the row: as long as one can't know, then only where there is a picture, and once it is away, neither further reading nor a picture that is found brings it by itself; whoever asks for the picture has it
 assert.deepEqual([[34, undefined], [34, {}], [34, null], [0, undefined], [0, null]].map(([hope, got]) => row_stands({ hope, got }, null, false)), [true, true, false, false, false]); assert.equal(row_stands({ hope: 34, got: {} }, null, true), false); assert.equal(row_stands({ hope: 34, got: undefined }, null, true), false); assert.equal(row_stands({ hope: 0, got: {} }, {}, true), true);
+// where more comes in later, a repository opened in here or more files read, the row comes back with the next jump and not before; where there is still nothing, not even then
+// a low phone held sideways, its map less than 200 points high: with no card open there is nothing to wait for
+for (const high of [177, 178, 191]) { const L = new Row(); assert(!L.stands('x', { hope: 34, got: null }, null)); assert(L.jump('x', { hope: 34, got: {} }, high, 0), `no card is open, the map is ${high} high, and the row doesn't come`); assert(L.stands('x', { hope: 34, got: {} }, null)); }
+{ const R = new Row(), none = { hope: 34, got: null }, some = { hope: 34, got: {} }, busy = { hope: 34 }; assert(R.stands('x', busy, null)); assert(!R.jump('x', busy), 'it stands there already'); assert(!R.stands('x', none, null)); assert(!R.jump('x', none)); assert(!R.stands('x', some, null), 'nobody went anywhere yet'); assert(!R.jump('x', some, 231, 115), 'a card leaves no room for it'); assert(!R.jump('x', some, 178, 90), 'nor on a lower phone'); assert(!R.stands('x', some, null)); assert(R.jump('x', some, 231)); assert(R.stands('x', some, null));
+  { const H = new Row(); assert(!H.stands('x', none, null)); assert(H.jump('x', some, 600, 300), 'a card that leaves enough'); }
+  const O = new Row(); assert(!O.stands('org', { hope: 0, got: null }, null)); assert(!O.jump('org', { hope: 0, got: null })); assert(!O.stands('org', busy, null)); assert(O.jump('org', busy)); assert(O.stands('org', busy, null), 'it says how far the reading is'); assert(!O.stands('org', none, null)); }
+// once the picture was shown the row stays with its button, also where no part was hoped for, and while more is read; where nothing is found any more it goes, and another repository knows nothing of it
+{ const none = { hope: 34, got: null }, some = { hope: 34, got: {} }, busy = { hope: 34 }; for (const [found, more] of [[some, busy], [{ hope: 0, got: {} }, { hope: 0 }]]) { const R = new Row(); R.stands('x', { ...found, got: null }, null); assert(!R.stands('x', found, null)); assert(R.stands('x', found, {})); assert(R.stands('x', found, null), 'everything again'); assert(R.stands('x', more, null)); assert(R.stands('x', found, null)); assert(!R.stands('y', { hope: 0, got: {} }, null)); R.stands('x', found, {}); assert(!R.stands('x', none, null)); assert(!R.stands('x', found, null), 'gone is gone until somebody goes somewhere or asks'); } }
 // files, each once; its class is the same file; tests apart; a line within a part or from a loose file isn't one between parts
 assert.deepEqual(o.ties.map(t => [t.a.n.path, t.b.n.path, t.files]), [['packages/app', 'packages/core', 12], ['tools', 'packages/app', 2], ['packages/core', 'packages/app', 1]]); assert.equal(tie('packages/app', 'packages/core').tests, 1); assert.equal(tie('packages/app', 'packages/core').a.all, 20, 'without tests and translations'); assert.equal(tie('packages/core', 'packages/app').a.all, 10);
 // where nothing but tests uses the other part there is no arrow, but the card of the way back must be able to say so

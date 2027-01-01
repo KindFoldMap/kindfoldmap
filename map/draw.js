@@ -184,15 +184,23 @@ export class NestingMap {
   /** something lies in front of the upper edge, so high, or nothing any more. What goes by itself moves no box: its place becomes map, and is used from the next time on that somebody goes somewhere or turns the phone */
   lid(h) { this.above = h; if (h > this.top || !this.world) this.top = h; this.draw(); }
 
+  /** somebody asked for what the page lays there now. Where the map has used that strip, it makes room, so that nothing of it is covered */
+  room(h) {
+    const by = h - this.top, cam = this.fly ? this.fly.b : this.cam, n = this.aim?.cam === cam && this.aim.n; this.lid(h); if (!this.cam || by <= 0) return;
+    if (this.untouched) this.size(); else if (n) this.go(n, false); else { this.fly = null; this.cam = { ...cam, y: cam.y + by }; this.draw(true); }
+  }
+
   // ---- going somewhere
-  whole(soft = true) { if (!this.world) return; if (soft) { this.leave(); this.top = this.above; } this.untouched = true; this.to(this.all(), soft); }
+  /** somebody goes into a box or to the whole map: now the page may lay something in front of the upper edge, before the place for the boxes is reckoned */
+  jumps() { this.on.onJump?.(); this.top = this.above; }
+  whole(soft = true) { if (!this.world) return; if (soft) { this.leave(); this.jumps(); } this.untouched = true; this.to(this.all(), soft); }
   go(n, soft = true) {
-    const b = this.box(n, { x: 0, y: 0, s: 1 }), low = this.on.covered?.() || 0; if (soft) this.top = this.above; const up = 44 + this.above, H = this.H - low - up, m = 12, s = Math.min((this.W - 2 * m) / b.w, (H - m) / b.h, 2.4 / n.z);
-    if (soft && soft !== 'back') this.leave(); this.untouched = !n.up; this.to(n.up ? { s, x: this.W / 2 - (b.x + b.w / 2) * s, y: up + (H - m) / 2 - (b.y + b.h / 2) * s } : this.all(), soft); this.aim = { n, cam: this.fly ? this.fly.b : this.cam };
+    const b = this.box(n, { x: 0, y: 0, s: 1 }), low = this.on.covered?.() || 0; if (soft) { if (soft === 'back') this.top = this.above; else { this.leave(); this.jumps(); } } const up = 44 + this.above, H = this.H - low - up, m = 12, s = Math.min((this.W - 2 * m) / b.w, (H - m) / b.h, 2.4 / n.z);
+    this.untouched = !n.up; this.to(n.up ? { s, x: this.W / 2 - (b.x + b.w / 2) * s, y: up + (H - m) / 2 - (b.y + b.h / 2) * s } : this.all(), soft); this.aim = { n, cam: this.fly ? this.fly.b : this.cam };
   }
   // The places one jumped from and to, as a browser keeps its pages. Only a jump makes a new one; moving and zooming by hand belong to the place one is at.
   // Each is kept as the box around it and how it lies on the screen, so it is found again when the poster was laid out anew
-  place() { const cam = this.fly ? this.fly.b : this.cam, n = this.untouched ? this.world.root : this.aim?.cam === cam ? this.aim.n : this.around(cam); return { path: n.path, name: n.name, whole: !!this.untouched, x: ((this.W / 2 - cam.x) / cam.s - n.X) / n.bw, y: ((this.H / 2 - cam.y) / cam.s - n.Y) / n.bh, k: cam.s * Math.sqrt(n.bw * n.bh), here: this.left === undefined ? this.here?.path ?? null : this.left }; }
+  place() { const cam = this.fly ? this.fly.b : this.cam, n = this.untouched ? this.world.root : this.aim?.cam === cam ? this.aim.n : this.around(cam); return { path: n.path, name: n.name, whole: !!this.untouched, x: ((this.W / 2 - cam.x) / cam.s - n.X) / n.bw, y: ((this.H / 2 - cam.y) / cam.s - n.Y) / n.bh, k: cam.s * Math.sqrt(n.bw * n.bh), here: this.left === undefined ? this.here?.path ?? null : this.left, above: this.above }; }
   leave() { if (!this.cam) return; const T = this.trail; T.L[T.i] = this.place(); T.L.length = T.i + 1; T.L.push(null); T.i++; this.left = undefined; if (T.L.length > 200) { T.L.shift(); T.i--; } }
   /** [{path, name, now}]: the first one is the oldest; now: where one is */
   get places() { if (!this.world || !this.cam) return []; const { L, i } = this.trail; return L.map((p, j) => { const { path, name } = j === i ? this.place() : p; return { path, name, now: j === i }; }); }
@@ -201,9 +209,9 @@ export class NestingMap {
   back() { return this.turn(-1); }
   forth() { return this.turn(1); }
   turn(by) {
-    const T = this.trail, p = T.L[T.i + by]; if (!this.world || !this.cam || !p) return false; this.top = this.above; T.L[T.i] = this.place(); T.i += by; if (p.whole) { this.untouched = true; this.to(this.all(), true); return true; }
+    const T = this.trail, p = T.L[T.i + by]; if (!this.world || !this.cam || !p) return false; T.L[T.i] = this.place(); T.i += by; this.top = this.above; if (p.whole) { this.untouched = true; this.to(this.all(), true); return true; }
     const by_path = new Map(this.world.nodes.map(n => [n.path, n])); let q = p.path, n = by_path.get(q); if (!n) { while (q && !by_path.has(q)) q = q.split('/').slice(0, -1).join('/'); this.untouched = false; this.go(by_path.get(q) || this.world.root, 'back'); return true; }      // that box is gone: the nearest one around it
-    const s = p.k / Math.sqrt(n.bw * n.bh); this.untouched = false; this.to({ s, x: this.W / 2 - (n.X + p.x * n.bw) * s, y: this.H / 2 - (n.Y + p.y * n.bh) * s }, true); return true;
+    const s = p.k / Math.sqrt(n.bw * n.bh); this.untouched = false; this.to({ s, x: this.W / 2 - (n.X + p.x * n.bw) * s, y: this.H / 2 - (n.Y + p.y * n.bh) * s + Math.max(0, this.above - (p.above || 0)) }, true); return true;      // where the row wasn't there yet, what stood at the upper edge stands below it now
   }
   to(cam, soft) {
     if (!soft || !this.cam || matchMedia('(prefers-reduced-motion:reduce)').matches) { this.fly = null; this.cam = cam; this.draw(true); return; }

@@ -17,8 +17,18 @@ function split(root, of) {
 }
 /** before anything is read: could there be something to show? How many files will be counted, or 0 */
 export function hopes(root) { const { all, list } = split(root, SORTS[0][1]); const L = [...list.values()]; return L.some(p => p.all >= LEAST) && L.filter(p => p.all).length > 1 ? all : 0; }
-/** does the row above the map stand there? found: what hopes() and large() gave, {hope, got}, got undefined while files are read and null where there is nothing; on: the picture is shown; went: it has gone once for this repository, and doesn't come back by itself */
-export const row_stands = ({ hope, got }, on, went) => !!on || !!hope && got !== null && !went;
+/** does the row above the map stand there? found: what hopes() and large() gave, {hope, got}, got undefined while files are read and null where there is nothing; on: the picture is shown; away: it isn't there now, and finding something doesn't bring it by itself */
+export const row_stands = ({ hope, got }, on, away) => !!on || !!hope && got !== null && !away;
+/** the same row through the life of one repository. Where it went, or never stood, two things bring it: somebody goes into a box or to the whole map, because that leaves it its strip, or somebody asks for the picture. Once the picture was shown, the row stays with its button, until further reading finds nothing any more */
+export class Row {
+  away = null; shown = null;      // the repository where it isn't there, and the one whose picture was shown
+  stands(at, sum, on) {
+    if (on) { this.shown = at; this.away = null; } else if (sum.got === null) { this.away = at; this.shown = null; } else if (!sum.hope && this.shown !== at) this.away = at;
+    return row_stands({ hope: sum.hope || this.shown === at, got: sum.got }, on, this.away === at);
+  }
+  /** somebody goes there. true: there is, or there can be, something to show by now. high: how high the map is, covered: so much of it lies under an open card. Where the card leaves little, as on a phone held sideways, the row waits for a later time, or nothing would be left for the box one goes to. With no card it never waits, however low the map is */
+  jump(at, sum, high = 0, covered = 0) { if (this.away !== at || !sum.hope || sum.got === null || covered && high - covered < 200) return false; this.away = null; return true; }
+}
 /** {sort, open, list, ties}: open: the folders whose inside is shown; list: the parts, [{n, all}], all: its files without tests, translations and examples; ties: [{a, b, link, files, tests, count}], the thickest first; tests are counted apart; tested: the same where nothing but tests uses the other part. null: no part here uses another one with so many files that it says something */
 export function large(root) {
   for (const [sort, of] of SORTS) {
