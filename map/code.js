@@ -99,18 +99,37 @@ function basesOf(l, name, lang) {                           // the names after "
 }
 function inText(lines) {                                    // lines of Python that lie inside a long text
   const o = new Set(); let q = null;
-  lines.forEach((l, i) => { if (q) o.add(i); for (const m of l.matchAll(l.length > 2000 ? /"""|'''/g : /"""|'''|(?<q>["'])(?:\\.|(?!\k<q>)[^\\])*\k<q>|#.*/g)) { if (q) { if (m[0].includes(q)) q = null; } else if (m[0] === '"""' || m[0] === "'''") q = m[0]; } });
+  lines.forEach((l, i) => {
+    if (q) o.add(i); const rx = l.length > 2000 ? /"""|'''/g : /"""|'''|(?<q>["'])(?:\\.|(?!\k<q>)[^\\])*\k<q>|#.*/g;
+    for (let at = 0; ;) { if (q) { const e = l.indexOf(q, at); if (e < 0) return; q = null; at = e + 3; } rx.lastIndex = at; const m = rx.exec(l); if (!m) return; at = rx.lastIndex; if (m[0] === '"""' || m[0] === "'''") q = m[0]; }      // within a long text only its own end counts: an apostrophe there opens nothing
+  });
   return o;
 }
 
+/** what comes with Python itself. "test" is left out: many projects have a folder of that name */
+const PYTHONS = new Set(('__future__ abc aifc annotationlib antigravity argparse array ast asynchat asyncio asyncore atexit audioop base64 bdb binascii bisect builtins bz2 cProfile calendar cgi cgitb chunk cmath cmd code codecs codeop collections colorsys '
+  + 'compileall compression concurrent configparser contextlib contextvars copy copyreg crypt csv ctypes curses dataclasses datetime dbm decimal difflib dis distutils doctest email encodings ensurepip enum errno faulthandler fcntl '
+  + 'filecmp fileinput fnmatch fractions ftplib functools gc genericpath getopt getpass gettext glob graphlib grp gzip hashlib heapq hmac html http idlelib imaplib imghdr imp importlib inspect io ipaddress itertools json keyword '
+  + 'lib2to3 linecache locale logging lzma mailbox mailcap marshal math mimetypes mmap modulefinder msilib msvcrt multiprocessing netrc nis nntplib nt ntpath nturl2path numbers opcode operator optparse os ossaudiodev pathlib pdb pickle '
+  + 'pickletools pipes pkgutil platform plistlib poplib posix posixpath pprint profile pstats pty pwd py_compile pyclbr pydoc pydoc_data pyexpat queue quopri random re readline reprlib resource rlcompleter runpy sched secrets select '
+  + 'selectors shelve shlex shutil signal site smtpd smtplib sndhdr socket socketserver spwd sqlite3 sre_compile sre_constants sre_parse ssl stat statistics string stringprep struct subprocess sunau symtable sys sysconfig syslog '
+  + 'tabnanny tarfile telnetlib tempfile termios textwrap this threading time timeit tkinter token tokenize tomllib trace traceback tracemalloc tty turtle turtledemo types typing unicodedata unittest urllib uu uuid venv warnings wave '
+  + 'weakref webbrowser winreg winsound wsgiref xdrlib xml xmlrpc zipapp zipfile zipimport zlib zoneinfo').split(' '));
 /** the files of this repository that a code file uses; there = path → true if it is a file here, ends(x) = files whose path ends with /x; far(name) = the paths a name that is no path may stand for (packages.js) */
 export function imports(text, path, there, ends, far = () => []) {
   const lang = language(path) || (/\.mdx$/i.test(path) ? 'javascript' : ''), dir = path.split('/').slice(0, -1), o = new Set(), all = rx => [...text.matchAll(rx)];
   const at = (base, rel) => { const L = [...base]; for (const x of rel.split('/')) { if (x === '..') { if (!L.length) return null; L.pop(); } else if (x && x !== '.') L.push(x); } return L.join('/'); };
   const first = L => { const f = L.find(x => x && there(x)); if (f && f !== path) o.add(f); return !!f; };
   if (lang === 'python') {
-    const mod = (base, name) => { const p = at(base, name.replace(/\./g, '/')); return p === null ? [] : [p + '.py', p + '/__init__.py', p + '.pyi']; };
-    const find = name => { for (let i = dir.length; i >= 0; i--) if (first(mod(dir.slice(0, i), name))) return true; const L = name.includes('.') ? ends(name.replace(/\./g, '/') + '.py').concat(ends(name.replace(/\./g, '/') + '/__init__.py')) : []; return L.length === 1 && first(L); };
+    if (/"""|\'\'\'/.test(text)) { const L = text.split('\n'), dead = inText(L); text = L.map((l, i) => dead.has(i) ? '' : l).join('\n'); }      // an example in a long text is no import
+    const mod = (base, name) => { const p = at(base, name.replace(/\./g, '/')); return p === null ? [] : [p + '.py', p + '/__init__.py', p + '.pyi']; }, whole_of = d => there(d + '/__init__.py');
+    // a name without a dot before it is looked for where Python looks: in the folders that hold packages, never inside a package. So "types" in click/core.py is Python's own, not click/types.py
+    const root = d => !d || /(^|\/)(src|lib|python)$/.test(d) || ['pyproject.toml', 'setup.py', 'setup.cfg'].some(f => there(`${d}/${f}`)), like = d => { const B = d.split('/'); let i = 0; while (i < B.length && B[i] === dir[i]) i++; return i; };
+    const find = name => {
+      if (PYTHONS.has(name.split('.')[0])) return false; for (let i = dir.length; i >= 0; i--) if (!i || !whole_of(dir.slice(0, i).join('/'))) if (first(mod(dir.slice(0, i), name))) return true;
+      const p = name.replace(/\./g, '/'), L = [p + '.py', p + '/__init__.py'].flatMap(x => ends(x).map(f => [f, f.slice(0, Math.max(0, f.length - x.length - 1))])).filter(([, d]) => !d || !whole_of(d)), R = L.filter(([, d]) => root(d)), S = (R.length ? R : name.includes('.') ? L : []).map(([f, d]) => [like(d), f]).sort((a, b) => b[0] - a[0]);
+      return S.length > 0 && (S.length < 2 || S[0][0] > S[1][0]) && first([S[0][1]]);      // of several only the nearest one, and none where two are as near
+    };
     for (const m of all(/^[ \t]*import[ \t]+([^\n#;]+)/gm)) for (const x of m[1].split(',')) { let n = x.trim().split(/\s+as\s+/)[0]; if (!/^[\w.]+$/.test(n)) continue; while (!find(n) && n.includes('.')) n = n.slice(0, n.lastIndexOf('.')); }
     for (const m of all(/^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+(\([^()]{0,8000}\)|[^\n#;]+)/gm)) {
       const names = m[3].replace(/[()]|#.*/g, ' ').split(',').map(x => x.trim().split(/\s+/)[0]).filter(x => /^\w+$/.test(x)), base = m[1] ? dir.slice(0, dir.length - m[1].length + 1) : null; if (m[1].length - 1 > dir.length) continue;

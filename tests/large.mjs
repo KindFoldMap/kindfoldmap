@@ -21,6 +21,8 @@ assert.deepEqual(o.ties.map(t => [t.a.n.path, t.b.n.path, t.files]), [['packages
 // nothing to show where no two parts use each other, or only one does
 assert.equal(large(tree(['a/x.js', 'b/y.js'], [])), null); assert.equal(large(tree(['a/x.js', 'b/y.js'], [['a/x.js', 'b/y.js']])), null);
 const M = (dir, to) => Array.from({ length: 5 }, (_, i) => [`${dir}/${i}.md`, `${to}/0.md`, 'mentions']), D = ['a', 'b'].flatMap(d => M(d, d).map(x => x[0])); assert.equal(large(tree(D, [...M('a', 'b'), ...M('b', 'a')])).sort, 'mentions'); assert.equal(large(tree(D, [...M('a', 'b').slice(2), ...M('b', 'a').slice(2)])), null, 'three files say nothing about the whole');
+// one thick line is enough: forty files of app use lib and nothing goes back; a thin one is not
+{ const Q = [...some('app', 40), ...some('lib', 3)], t = large(tree(Q, from('app', 40, 'lib/f0.js'))); assert.deepEqual(t.ties.map(t => [t.a.n.path, t.b.n.path, t.files]), [['app', 'lib', 40]]); assert.equal(hopes(tree(Q, [])), 43); assert.equal(large(tree(Q, from('app', 4, 'lib/f0.js'))), null); }
 // the lines: over no name, their numbers over no name and no other number; what finds no such place is left out, not drawn badly
 const B = []; for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) B.push({ x: 10 + x * 190, y: 60 + y * 190, w: 170, h: 170 }); const names = B.map(b => ({ x: b.x, y: b.y, w: 90, h: 22 })), T = []; for (let i = 0; i < MOST; i++) T.push({ a: B[i], b: B[(i * 5 + 1) % 12], w: [60, 24] });
 const over = (p, q) => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h, R = route(T, names, B, 780, 640), got = R.filter(Boolean); assert(got.length >= 8, `${got.length}`);

@@ -514,7 +514,7 @@ let telling = 0;
 function told_parts() {
   const e = $('parts'), { got, hope } = summed(); clearTimeout(telling); e.hidden = !hope && !big; if (e.hidden) return; const left = unread_in(world.nodes)(world.root).files, num = n => n.toLocaleString('en');
   if (got === undefined) { e.replaceChildren(el('span', { textContent: `What hangs on what: ${num(Math.max(0, hope - left))} of ${files(hope)} read` })); telling = setTimeout(told_parts, 500); return; }
-  if (!got) { e.replaceChildren(el('span', { textContent: 'No large part here uses another one much.' })); return; }
+  if (!got) { e.replaceChildren(el('span', { textContent: `Tests${world.nodes.some(n => /\.mdx$/i.test(n.file || '')) ? ', examples and .mdx pages' : ' and examples'} aside, no large part here uses another one much.` })); return; }      // a thick line may run there all the same: it says what isn't counted
   if (!big) { e.replaceChildren(el('button', { className: 'soft', id: 'hangs', textContent: 'See what hangs on what', on: () => only_large(true) })); return; }
   const small = innerWidth < 600, L = map.large.L, l = map.strands.thread && map.large.lifted?.line, t = l || L[0];
   e.replaceChildren(el('span', {}, el('b', { textContent: t ? `${files(t.files)} in ${t.a.name} ${verb(t.files, big.sort)} ${t.b.name}` : 'No room here for an arrow' }), el('small', {}, `${small ? '' : plain(big.sort) + ', '}no tests${!small && left ? `, ${num(left)} unread` : ''} · `, el('button', { className: 'to', textContent: `${L.length} of ${big.ties.length} ${small ? '' : 'lines '}drawn`, on: () => lines_menu($('looks').querySelector('button')) }))), el('button', { className: 'soft', textContent: small ? 'All again' : 'Everything again', on: () => only_large(false) }));

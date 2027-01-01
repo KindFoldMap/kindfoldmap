@@ -16,8 +16,8 @@ function split(root, of) {
   const list = new Map(); for (const h of open) for (const k of h.kids) if (folder(k) && !k.ghost && !open.has(k)) list.set(k, { n: k, all: size.get(k) || 0 }); return { all, open, list };
 }
 /** before anything is read: could there be something to show? How many files will be counted, or 0 */
-export function hopes(root) { const { all, list } = split(root, SORTS[0][1]); return [...list.values()].filter(p => p.all >= LEAST).length > 1 ? all : 0; }
-/** {sort, open, list, ties}: open: the folders whose inside is shown; list: the parts, [{n, all}], all: its files without tests, translations and examples; ties: [{a, b, link, files, tests, count}], the thickest first; tests are counted apart; tested: the same where nothing but tests uses the other part. null: nothing here has two parts that use each other */
+export function hopes(root) { const { all, list } = split(root, SORTS[0][1]); const L = [...list.values()]; return L.some(p => p.all >= LEAST) && L.filter(p => p.all).length > 1 ? all : 0; }
+/** {sort, open, list, ties}: open: the folders whose inside is shown; list: the parts, [{n, all}], all: its files without tests, translations and examples; ties: [{a, b, link, files, tests, count}], the thickest first; tests are counted apart; tested: the same where nothing but tests uses the other part. null: no part here uses another one with so many files that it says something */
 export function large(root) {
   for (const [sort, of] of SORTS) {
     const { open, list } = split(root, of);
@@ -25,7 +25,7 @@ export function large(root) {
       if (l.name !== sort || n.ghost || l.to.ghost) continue; const f = fileOf(n); if (!of(f) || !isTest(f) && beside(f)) continue; const a = part(n), b = part(l.to); if (!a || !b || a === b) continue;
       const k = a.path + '\n' + b.path; let o = by.get(k); if (!o) by.set(k, o = { a: list.get(a), b: list.get(b), link: l, set: new Set(), sets: new Set(), count: 0 }); (isTest(f) ? o.sets : o.set).add(f); o.count++;
     }
-    const found = [...by.values()].map(({ set, sets, ...o }) => ({ ...o, files: set.size, tests: sets.size })), ties = found.filter(o => o.files).sort((p, q) => q.files - p.files || (p.a.n.path + p.b.n.path < q.a.n.path + q.b.n.path ? -1 : 1)); if (ties.length > 1 && ties[0].files >= LEAST) return { sort, open, list: [...list.values()], ties, tested: found.filter(o => !o.files) };
+    const found = [...by.values()].map(({ set, sets, ...o }) => ({ ...o, files: set.size, tests: sets.size })), ties = found.filter(o => o.files).sort((p, q) => q.files - p.files || (p.a.n.path + p.b.n.path < q.a.n.path + q.b.n.path ? -1 : 1)); if (ties.length && ties[0].files >= LEAST) return { sort, open, list: [...list.values()], ties, tested: found.filter(o => !o.files) };
   } return null;
 }
 const U = [.2, .35, .5, .65, .8], V = [.3, .5, .7, .85], BOW = [-.45, -.25, -.1, .1, .25, .45], STEPS = 20, HIGH = 18, CELL = 3, NEVER = 1e4, TRIES = 2500, CLOSE = 4, HIDES = 20, SHORT = 8, BARE = 24, TANGLED = 28;      // what it costs to stand close to other words, to hide its own arrow, to say only the number, and to say nothing; a line that would cost more lies so much on others that nobody could follow it

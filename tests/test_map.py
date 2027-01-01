@@ -128,6 +128,10 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/large.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_an_import_in_python_means_what_python_means(self):
+        o = subprocess.run([NODE, 'tests/python.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_package_is_found_by_its_name_and_lines_come_while_reading(self):
         o = subprocess.run([NODE, 'tests/packages.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
