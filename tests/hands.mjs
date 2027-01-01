@@ -14,7 +14,7 @@ m.show(w); m.lines(['asks']); await still(); const S = m.strands; assert.equal(S
 const line = S.shown[0], other = S.shown[1], place = (p, off) => { const { x, y, s } = m.cam; let best = null; p.L.forEach((t, i) => { const l = t.e[1] - t.e[0]; if (!best || l > best.l) best = { l, t, i }; }); const q = [0, 1].map(k => (p.Q[best.i][k] + p.Q[best.i + 1][k]) / 2); q[best.t.x] += off / s; return [x + q[0] * s, y + q[1] * s]; }, name = p => `${p.a.path} ${p.b.path}`;
 const hit = (x, y, finger) => { const g = m.meant(x, y, finger); return g.line && name(g.line.line); };
 assert.deepEqual(await tap(...place(line, 0)), [['line', name(line)]]); assert(S.thread); const cam = { ...m.cam };
-assert.deepEqual(await tap(...place(line, 0)), [['line', null]], 'a second tap lets go, and nothing else happens'); assert.equal(S.thread, null); assert.equal(m.here, null); assert.deepEqual(m.cam, cam);
+assert.deepEqual(await tap(...place(line, 0)), [['line', null]], 'a second tap lets go, and nothing else happens'); assert(S.thread === null); assert(m.here === null); assert.deepEqual(m.cam, cam);
 await tap(...place(line, 0)); assert.deepEqual(await tap(...place(other, 0)), [['line', name(other)]], 'another line is taken at once');
 // the page may use a tap up, because something lay open over the map: then it means no line and no box, and is no half of a double tap
 m.on.onTap = () => { said.push(['used']); return true; }; assert.deepEqual(await tap(...place(line, 0)), [['used']]); assert.equal(name(S.thread.line), name(other), 'the map itself has changed nothing'); delete m.on.onTap; S.lift(null); await still();
@@ -26,11 +26,11 @@ m.on.onTap = () => { said.push(['used']); return true; }; assert.deepEqual(await
 { const [x, y] = place(line, 0), d = S.near(x, y, 30); assert.equal(name(d.line), name(line)); let k = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const g = S.near(x + dx * 21, y + dy * 21, 22); if (g) k++; } assert(k >= 2); }
 // a lifted line, and a tap on the ground: only the line goes. Then a box can be chosen as ever
 await tap(...place(line, 0)); const r = m.box(w.root); let spot = null; for (let y = r.y + 4; y < r.y + r.h && !spot; y += 3) for (let x = r.x + 4; x < r.x + r.w; x += 3) { const g = m.meant(x, y, true); if (g.ground && !g.line) { spot = [x, y]; break; } }
-if (spot) { assert.deepEqual(await tap(...spot), [['line', null]]); assert.equal(m.here, null); assert.equal(S.thread, null); }
-const c = m.box(at('c')); assert.deepEqual(await tap(c.x + c.w / 2, c.y + 6), [['box', 'c']]); assert.equal(m.here, at('c'));
+if (spot) { assert.deepEqual(await tap(...spot), [['line', null]]); assert(m.here === null); assert(S.thread === null); }
+const c = m.box(at('c')); assert.deepEqual(await tap(c.x + c.w / 2, c.y + 6), [['box', 'c']]); assert(m.here === at('c'));
 // keys: Escape lets go of the line, then of the box, and the camera never moves
 const key = async (key, o = {}) => { on.keydown({ key, preventDefault() { }, ...o }); await still(); return said.splice(0); }, seen = () => { const { x, y, s } = m.cam; return [x, y, s].map(v => +v.toFixed(6)); };
-m.go(at('c')); await still(); const near = seen(); await tap(...place(line, 0)); m.strands.lift(m.strands.thread || { lines: [m.strands.shown[0]], beside: [], at: [0, 0] }); m.here = at('c'); assert.deepEqual(await key('Escape'), [['line', null]]); assert.equal(m.here, at('c')); assert.deepEqual(await key('Backspace'), [['box', null]]); assert.equal(m.here, null); assert.deepEqual(await key('Escape'), [['box', null]], 'the page closes what it still shows'); assert.deepEqual(seen(), near);
+m.go(at('c')); await still(); const near = seen(); await tap(...place(line, 0)); m.strands.lift(m.strands.thread || { lines: [m.strands.shown[0]], beside: [], at: [0, 0] }); m.here = at('c'); assert.deepEqual(await key('Escape'), [['line', null]]); assert(m.here === at('c')); assert.deepEqual(await key('Backspace'), [['box', null]]); assert(m.here === null); assert.deepEqual(await key('Escape'), [['box', null]], 'the page closes what it still shows'); assert.deepEqual(seen(), near);
 // places: a jump can be taken back, to the very place one had moved to by hand
 m.show(Object.create(w, { at: { value: 'folder:y' } })); m.swap(m.world); await still(); assert.equal(m.back(), false); assert.equal(m.forth(), false); assert.deepEqual(m.places.map(p => [p.path, p.now]), [['', true]]);
 const whole = seen(); m.go(at('a')); await still(); m.zoom(1.7, 300, 200); m.pan(13, 7); await still(); const hand = seen(); m.go(at('d')); await still(); const d = seen(); assert.deepEqual(m.places.map(p => [p.path.split('/')[0], p.now]), [['', false], ['a', false], ['d', true]]); assert.equal(m.places[2].path, 'd', 'the box one jumped to gives the place its name');

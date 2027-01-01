@@ -109,7 +109,7 @@ export async function read(files, { say = () => { }, changed = () => { }, forms 
 export async function listed_anew(world, text, { held = null, say = () => { }, changed = () => { } } = {}) {
   const old = world.reader, lists = new Map(), over = new Map(); for (const f of world.files.list) { const t = text(f.path); if (t !== undefined && await says_more(old, f.path, t)) over.set(f.path, t); }
   for (const [p, was] of old.lists) { const t = text(p); if (t === undefined) continue; let u; try { u = toml(t).uses; } catch { continue; } u = isTable(u) ? u : null; if (JSON.stringify(u) !== JSON.stringify(was)) lists.set(p, u); }
-  if (JSON.stringify([...lists]) === JSON.stringify([...old.asked]) && JSON.stringify([...over]) === JSON.stringify([...old.changes]) && (held?.key || '') === (old.gate?.key || '')) { if (held) for (const x of old.gate) held.add(x); return null; }
+  const sorted = M => JSON.stringify([...M].sort((a, b) => a[0] < b[0] ? -1 : 1)); if (sorted(lists) === sorted(old.asked) && sorted(over) === sorted(old.changes) && (held?.key || '') === (old.gate?.key || '')) { if (held) for (const x of old.gate) held.add(x); return null; }
   return new Reader(world.files, say, changed, old, lists, over, held).run();
 }
 
@@ -159,7 +159,7 @@ class Reader {
     // Below a folder that says nothing about itself (words about a file in it don't count), one that brings its own kinds or its own list begins anew, hidden as well as open: a project copied into this one keeps its words
     const T = new Map(), silent = d => d !== '' && !this.about(d), maybe = [...this.dirs.keys()].filter(d => d && this.speaks(d) && silent(dirOf(d))), fresh = new Set();
     await pool([...new Set(maybe.map(this.about).filter(Boolean))], AT_ONCE, async p => { T.set(p, await this.toml(p)); });
-    for (const d of maybe) { const a = this.about(d), [inner, outer] = homes(d).map(f => (this.dirs.get(f)?.files || []).some(p => p.endsWith('.toml'))); if (inner || a && outer || isTable(T.get(a)?.uses)) fresh.add(d); }
+    for (const d of maybe) { const a = this.about(d), [inner, outer] = homes(d).map(f => (this.dirs.get(f)?.files || []).some(p => p.endsWith('.toml'))); if (inner || a && outer || isTable(this.asked.has(a) ? this.asked.get(a) : T.get(a)?.uses)) fresh.add(d); }
     const ways = new Set(); for (const h of this.dirs.keys()) if (base(h) === HOME && inside(dirOf(h)).length) for (let p = dirOf(h); p && !ways.has(p) && !fresh.has(p) && !this.subs.get(p)?.open; p = dirOf(p)) ways.add(p);
     const quiet = d => { const x = this.dirs.get(d); x.scope = null; x.dirs.forEach(quiet); };
     const mark = (d, scope) => { const x = this.dirs.get(d); if (this.subs.get(d)?.open) scope = null; if (!scope && this.speaks(d)) { scope = { at: d }; tops.push(scope); } x.scope = scope; const wide = scope && this.speaks(scope.at); for (const k of x.dirs) if (base(k) === HOME && !this.subs.has(k)) quiet(k); else mark(k, scope && !fresh.has(k) && (this.speaks(k) || wide && ways.has(k)) ? scope : null); if (scope) tomls.push(...x.files.filter(f => f.endsWith('.toml')), ...inside(d)); };
@@ -169,7 +169,9 @@ class Reader {
     const need = [...new Set([...tomls, ...[...words.values()].flat()])].filter(p => !T.has(p)); let n = 0;
     await pool(need, AT_ONCE, async p => { T.set(p, await this.toml(p)); this.say(`${++n} of ${need.length} KindFoldMap files …`); });
     this.say('reading the libraries …');
-    this.lists = new Map(); for (const s of tops) { const a = first(s), d = T.get(a); if (d) this.lists.set(a, this.changes.has(a) && this.was?.has(a) ? this.was.get(a) : isTable(d.uses) ? d.uses : null); }       // as they stand in the files
+    this.lists = new Map();                                // as they stand in the files. One that is new with the proposal is taken for proposed from the start, or the next reading would lose it
+    for (const s of tops) { const a = first(s), d = T.get(a); if (!d) continue; if (!this.changes.has(a)) { this.lists.set(a, isTable(d.uses) ? d.uses : null); continue; } if (this.was?.has(a)) { this.lists.set(a, this.was.get(a)); continue; }
+      let u = null; try { u = toml(await this.stored(a)).uses; } catch { /* it can't be read: it has none */ } u = isTable(u) ? u : null; this.lists.set(a, u); const now = isTable(d.uses) ? d.uses : null; if (!this.asked.has(a) && JSON.stringify(u) !== JSON.stringify(now)) this.asked.set(a, now); }
     for (const a of this.changes.keys()) if (this.lists.has(a) && T.get(a)) { const u = this.lists.get(a); if (u) T.get(a).uses = u; else delete T.get(a).uses; }
     for (const [a, u] of this.asked) if (T.get(a)) { if (u) T.get(a).uses = u; else delete T.get(a).uses; }                                                                       // as they are proposed
     const packed = shape(this.packed ??= forms || await words_of_ours(), w.wrong);
