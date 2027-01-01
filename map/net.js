@@ -15,10 +15,10 @@ export async function got(url, options = {}, quiet = 8000) {
 export const RENEWED = 'KindFoldMap has been renewed since you opened this page. Please reload it.';
 
 let silent = false;                                         // GitHub's host for files gave no answer in time: from then on its copy is asked first
-/** a public file at an exact commit, asked for up to four times: when GitHub is silent, the copy at jsDelivr is asked next, over a connection of its own. A branch has no copy that is surely new, so it is asked for twice. The last answer, or null when none came */
-export async function publicFile(repo, version, path, quiet = 5000) {
+/** a public file at an exact commit, asked for up to four times: when GitHub is silent, the copy at jsDelivr is asked next, over a connection of its own. A branch has no copy that is surely new, so it is asked for twice. The last answer, or null when none came. alone: nobody but GitHub may hear of it, so the copy is never asked */
+export async function publicFile(repo, version, path, quiet = 5000, alone = false) {
   const way = p => p.split('/').map(encodeURIComponent).join('/'), calm = { credentials: 'omit', referrerPolicy: 'no-referrer' };
-  const hub = `https://raw.githubusercontent.com/${way(repo)}/${encodeURIComponent(version)}/${way(path)}`, copy = `https://cdn.jsdelivr.net/gh/${way(repo)}@${version}/${way(path)}`, order = !/^[0-9a-f]{40}$/.test(version) ? [hub, hub] : silent ? [copy, hub, copy, hub] : [hub, copy, hub, copy];
+  const hub = `https://raw.githubusercontent.com/${way(repo)}/${encodeURIComponent(version)}/${way(path)}`, copy = `https://cdn.jsdelivr.net/gh/${way(repo)}@${version}/${way(path)}`, order = alone || !/^[0-9a-f]{40}$/.test(version) ? [hub, hub] : silent ? [copy, hub, copy, hub] : [hub, copy, hub, copy];
   let r = null;
   for (const [n, u] of order.entries()) {
     const x = await got(u, calm, quiet).catch(e => { if (u === hub && e.name === 'AbortError') silent = true; return null; }); if (x?.ok) return x;

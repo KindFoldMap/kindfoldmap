@@ -54,6 +54,12 @@ class Rules(Folder):
         egg = {'egg.toml': 'is = "recipe"'}
         self.rule({'forms/recipe.toml': RECIPE + 'drop = ["promise"]', **egg}, {'forms/recipe.toml': RECIPE, **egg}, 'egg.toml', 'promise')
 
+    def test_the_example_of_a_kind(self):
+        """it is held against the form like a box of that kind, and a kind that is like it needs none of its own"""
+        f = lambda x: {'forms/recipe.toml': RECIPE + 'must = ["eggs"]\nexample = \'\'\'\n' + x + '\n\'\'\'\n[fields.eggs]\nshow = "list"', 'forms/cake.toml': 'is = "kind"\nlike = "recipe"\nsays = "a sweet one"\nmust = ["sugar"]'}; good = 'promise = "x"\neggs = ["two"]'
+        for bad, field in (('promise = "x"', 'example.eggs'), ('promise = "x"\neggs = "two"', 'example.eggs'), ('promise = ', 'example'), (good + '\nname = 5', 'example')): self.rule(f(good), f(bad), 'forms/recipe.toml', field)
+        for bad, field in ((good + '\nmilk = "a cup"', 'example.milk'), (good + '\nis = "recipe"', 'example.is')): self.rule(f(good), f(bad), 'forms/recipe.toml', field, True)
+
     def test_one_of(self):
         f = {'forms/recipe.toml': RECIPE + '[fields.state]\none_of = ["raw", "done"]'}; x = 'is = "recipe"\npromise = "x"\nstate = '
         self.rule({**f, 'egg.toml': x + '"raw"'}, {**f, 'egg.toml': x + '"burnt"'}, 'egg.toml', 'state')

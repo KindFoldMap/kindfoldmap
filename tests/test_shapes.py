@@ -13,7 +13,7 @@ BASE = {'about.toml': {'is': '"picture"', 'name': '"all"', 'promise': '"x"'},
         'forms/goes.toml': {'is': '"link"', 'says': '"x"'}}
 CONCEPT = 'is name promise order draw goes why needs examples status draw.opens draw.columns draw.kid_width draw.kids draw.colour draw.wide draw.as'
 WORDS = {'about.toml': CONCEPT, 'a.toml': CONCEPT,
-         'forms/part.toml': 'is like says face must drop holds fields found starts draw order fields.why fields.why.says fields.why.show fields.why.label fields.why.unit fields.why.one_of found.in found.of found.pattern draw.as draw.colour draw.columns draw.kids',
+         'forms/part.toml': 'is like says face must drop holds fields found starts example draw order fields.why fields.why.says fields.why.show fields.why.label fields.why.unit fields.why.one_of found.in found.of found.pattern draw.as draw.colour draw.columns draw.kids',
          'forms/hot.toml': 'is asks of look words above shows faces back missing silent lines order brief',
          'forms/goes.toml': 'is says to back tries fields draw order fields.why draw.line draw.colour'}
 

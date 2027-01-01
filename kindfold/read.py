@@ -318,7 +318,7 @@ IS = {TEXT: str, NUMBER: (int, float), YES: bool, NAMES: list, LIST: list}
 DRAW = {**dict.fromkeys(('columns', 'kid_width', 'size'), NUMBER), **dict.fromkeys(('as', 'kids', 'line', 'together', 'colour', 'shape', 'of', 'tick', 'chosen', 'unit'), TEXT), 'cells': NAMES, 'fold': YES}
 SHAPE = {'is': TEXT, 'name': TEXT, 'version': TEXT, 'order': NUMBER, 'draw': DRAW}                       # the words every concept shares
 FIELD = {**dict.fromkeys(('says', 'show', 'label', 'unit'), TEXT), 'one_of': LIST}
-FORM = {**SHAPE, **dict.fromkeys(('like', 'says', 'why', 'asks', 'face', 'back', 'silent', 'starts'), TEXT), **dict.fromkeys(('above', 'missing', 'brief'), YES),
+FORM = {**SHAPE, **dict.fromkeys(('like', 'says', 'why', 'asks', 'face', 'back', 'silent', 'starts', 'example'), TEXT), **dict.fromkeys(('above', 'missing', 'brief'), YES),
         **dict.fromkeys(('must', 'drop', 'holds', 'to', 'of', 'look', 'words', 'shows', 'faces', 'lines', 'side'), NAMES),
         'fields': FIELD, 'found': {'in': NAMES, 'of': NAMES, 'pattern': TEXT}}
 

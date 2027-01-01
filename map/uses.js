@@ -119,9 +119,9 @@ export async function given(read, none = 'is no library: there is no about.toml 
 }
 
 /** the libraries that a folder may name: those inside it are read like its other files; the rest come with the page, from "kindfold open", or straight from GitHub.
-    To GitHub goes only the address of the library itself, never a token and never a word of the folder. shared: what came from GitHub already, for all repositories of one map */
+    To GitHub goes only the address of the library itself, never a token and never a word of the folder. Was the repository opened with a token, is it a folder of one's own computer, or a page made from one, then that address goes to GitHub alone; only for one opened without a token is the copy at jsDelivr asked when GitHub is silent. shared: what came from GitHub already, for all repositories of one map */
 export function libraries(files, has, text, shared = new Map()) {
-  const kept = new Map(), here = /^github:([\w-]+\/[\w.-]+?)(?:@|\/tree\/|$)/.exec(files.at || '')?.[1] || files.origin;
+  const kept = new Map(), alone = files.closed ? 'this repository was opened with a token' : files.libraries || files.near ? 'this page was made from a folder and can’t tell whether that is public' : !/^github:/.test(files.at || '') ? 'this is a folder of your own computer' : '', here = /^github:([\w-]+\/[\w.-]+?)(?:@|\/tree\/|$)/.exec(files.at || '')?.[1] || files.origin;
   return place => { const k = written(place); if (!kept.has(k)) { const o = get(place, k); kept.set(k, o); o.catch(() => kept.delete(k)); } return kept.get(k); };         // what failed is tried again the next time
   async function get(place, k) {
     if (!place.repo && !place.path.startsWith('..')) { const at = place.path ? place.path + '/' : ''; if (!told(place.path, has)) throw new Error(`there is no folder ${k} with an about.toml`); return given(async f => has(at + f) ? text(at + f) : null); }
@@ -133,9 +133,10 @@ export function libraries(files, has, text, shared = new Map()) {
   }
   function hub(repo, version, path, name) {
     return given(async f => {
-      const r = await publicFile(repo, version || 'HEAD', (path ? path + '/' : '') + f);
+      const r = await publicFile(repo, version || 'HEAD', (path ? path + '/' : '') + f, undefined, !!alone);
       if (r?.ok) return new TextDecoder('utf-8', { fatal: true }).decode(await r.arrayBuffer());
       if (r?.status === 404) return null;
+      if (alone && (!r || r.status === 429 || r.status >= 500)) throw new Error(`${name} isn’t here: GitHub’s file server doesn’t answer right now${r ? ` (${r.status})` : ''}. Because ${alone}, the library is asked for nowhere else. Try again later`);
       throw new Error(r ? `GitHub answered ${r.status} for ${name}` : `${name} could not be fetched`);
     }, `${name} is not on GitHub for everybody: the repository, the version or the folder has another name, or it is private`);
   }

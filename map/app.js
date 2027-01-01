@@ -17,6 +17,7 @@ import { reading as asRead, sheet } from './sheet.js';
 import { home } from './strands.js';
 import { step, written } from './uses.js';
 import { DRAWN, beside, icon, page_of, tree } from './tree.js';
+import { ITSELF as BY_MAP, brings, builds_on } from './brings.js';
 import { isMarkdown } from './code.js';
 import { toml as parsed } from './toml.js';
 
@@ -59,6 +60,7 @@ async function open(get, hash = '', handle = null) {
     if (fresh && now > 1 && !came) history.pushState(null, '', location.href); came = false;                         // the browser's Back leads to the project before
     if (h.get('p')) await linked(hash); else if (n) { map.go(n, false); map.select(n); box(n); }
     if (!h.get('p')) address(n || null);
+    if (h.get('brings') && !h.get('p')) what_brings(near_list(n, h.get('brings')), h.get('brings'));           // a link that opens the map with what a library brings; where no list on this map names it, all its libraries stand there
     (world === w ? map.strands.laid(4000).then(() => w.fill()) : Promise.resolve({})).then(() => { if (now === turn && w === world) { read_through(); wrong(); } });
   });
 }
@@ -83,7 +85,7 @@ async function relist() {
   const now = turn, w = await listed(world, prop, now); if (!w || now !== turn) return; const ready = world.reader.filled; if (ready) await w.fill(); await map.prepare(w); if (now !== turn) return; swapped(w);
   if (!ready) w.fill().then(() => { if (w === world) { read_through(); wrong(); } });                          // not everything had come yet: the rest comes while one looks
 }
-function swapped(w) { world = w; uncard(); map.swap(w); relines(); wrong(); if (asked) asked = questions(w).find(q => q.name === asked.name) || null; light(); list.show(w); shelved(); if (pane === 'books') books(); }
+function swapped(w) { world = w; uncard(); map.swap(w); relines(); wrong(); if (asked) asked = questions(w).find(q => q.name === asked.name) || null; light(); list.show(w); shelved(); if (pane === 'books') books(); else if (pane === 'brings') what_brings(...told_of, true); }
 // a folder that is alive: what is not committed stands on the map as proposed, and every change comes by itself
 let next = Promise.resolve(), held_key = '', came = false;                               // came: with Back or Forward
 async function uncommitted(w, files, own) {
@@ -175,7 +177,7 @@ function start() {
   if (m && new URLSearchParams(h.slice(1)).get('private')) { key(m[1], '', { branch: m[2] }, h); say(''); }
   else if (m) open(async say => { const o = await own(say).catch(() => null); if (o?.at === at) return o; wanted = ''; return github(m[1], { branch: m[2] }, h)(say); }, h);
   else if (at) { waiting = location.hash; open(own).then(() => say(`This link belongs to a folder named "${at.slice(7)}". Open the same folder with "A folder of mine", and the proposal shows on it.`)); }
-  else { const org = from.owner((new URLSearchParams(h.slice(1)).get('at') || h.slice(1)).replace(/^github:/, '')), r = org || repo(h.slice(1)); r ? open(github(r, {}, h), org ? h : '') : open(own); }
+  else { const org = from.owner((new URLSearchParams(h.slice(1)).get('at') || h.slice(1)).replace(/^github:/, '')), r = org || repo(h.slice(1).replace(/&brings=.*$/, '')), card = /[#&]brings=/.test(h); r ? open(github(r, {}, h), org || card ? h : '') : open(own, card ? h : ''); }        // #brings=NAME alone: on the map that lies beside this page
 }
 /** other repositories inside are open now, or closed: the same map goes on, with all that was made on it */
 async function other(files) {
@@ -430,7 +432,7 @@ function libraries(n) {
     if (!u) return el('div', { className: 'one', style: { '--l': '#b3261e' } }, el('b', { textContent: a }), ' could not be read. ', off);
     const every = Object.keys(u.lib.forms), got = every.filter(f => (!u.take || u.take.includes(f)) && !u.leave.includes(f)), used = here.filter(m => W.source[m.kind] === u.lib.at).length, tied = here.reduce((k, m) => k + m.links.filter(l => !l.found && W.source[l.name] === u.lib.at).length, 0);
     const pick = f => { const now = got.includes(f) ? got.filter(x => x !== f) : [...got, f]; list_to(n.path, a, now.length === every.length ? from : now.length ? u.take ? { from, take: every.filter(x => now.includes(x)) } : { from, leave: every.filter(x => !now.includes(x)) } : null); };
-    return el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: a }), ` ${got.length < every.length ? `${got.length} of its ${every.length} words are taken` : 'everything it gives is taken'}; used here: ${used} ${used === 1 ? 'box' : 'boxes'}, ${tied} ${tied === 1 ? 'relationship' : 'relationships'} `, off,
+    return el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: a }), ` ${got.length < every.length ? `${got.length} of its ${every.length} words are taken` : 'everything it gives is taken'}; used here: ${used} ${used === 1 ? 'box' : 'boxes'}, ${tied} ${tied === 1 ? 'relationship' : 'relationships'} `, off, ' ', what_it(n, a),
       ...sorts.map(([is, title]) => [title, every.filter(f => u.lib.forms[f].is === is)]).filter(x => x[1].length).map(([title, L]) => el('div', { className: 'row', role: 'group', ariaLabel: `${title} of ${a}` }, el('small', { textContent: title }), ...L.map(f => el('button', { className: 'to' + (got.includes(f) ? ' on' : ''), textContent: plain(f), ariaPressed: String(got.includes(f)), on: () => pick(f) })))));
   });
   const field = el('input', { placeholder: 'owner/repository/folder', ariaLabel: 'Address of a library', autocapitalize: 'off', autocomplete: 'off', spellcheck: false }), put = (at, name = at.split('@')[0].split('/').pop()) => list_to(n.path, name in list ? `${name}-2` : name, at);
@@ -450,11 +452,64 @@ function books() {
   const page = k => { const m = !k.startsWith('.') && /^([\w-]+\/[\w.-]+)((?:\/[^@]+)?)(?:@(.+))?$/.exec(k); return m && `https://github.com/${m[1]}${m[2] || m[3] ? `/tree/${m[3] || 'HEAD'}${m[2]}` : ''}`; };
   const taken = (n, a) => { const u = n.scope.forms.words?.first.uses.get(a); if (!u) return 'could not be read'; const all = Object.keys(u.lib.forms), got = all.filter(f => (!u.take || u.take.includes(f)) && !u.leave.includes(f)).length, at = n.scope.forms.words.source, c = world.nodes.filter(m => m.concept && m.scope === n.scope && at[m.kind] === u.lib.at).length; return `${got < all.length ? `${got} of ${all.length} words, ` : ''}${c} ${c === 1 ? 'box' : 'boxes'}`; }, words = (n, a) => { const u = n.scope.forms.words?.first.uses.get(a); return u ? `${Object.keys(u.lib.forms).length} words ` : ''; };
   panel(el('h2', { textContent: 'Libraries' }), el('p', { textContent: 'A library lends words to a map: kinds of boxes, relationships, ways of drawing, questions. Each project has a list of its own, in its about.toml.' }),
-    ...[...M].sort((a, b) => b[1].length - a[1].length).map(([k, U]) => { const at = page(k); return el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: U[0][1] }), el('small', { textContent: ` ${words(...U[0])}from ${k} ` }), at && el('a', { className: 'out', href: at, target: '_blank', rel: 'noopener noreferrer', ariaLabel: `${k} on GitHub` }, 'GitHub ', icon(DRAWN.away, 13)), ...U.map(([n, a]) => el('div', { className: 'takes' }, el('button', { textContent: n.name, title: 'Go to its list and change it', on: () => shelf_of(n) }), el('small', { textContent: ` ${taken(n, a)}` })))); }),
+    ...[...M].sort((a, b) => b[1].length - a[1].length).map(([k, U]) => { const at = page(k); return el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: U[0][1] }), el('small', { textContent: ` ${words(...U[0])}from ${k} ` }), at && el('a', { className: 'out', href: at, target: '_blank', rel: 'noopener noreferrer', ariaLabel: `${k} on GitHub` }, 'GitHub ', icon(DRAWN.away, 13)), ' ', U.filter(x => lent_by(...x)).slice(0, 1).map(x => what_it(...x))[0], ...U.map(([n, a]) => el('div', { className: 'takes' }, el('button', { textContent: n.name, title: 'Go to its list and change it', on: () => shelf_of(n) }), el('small', { textContent: ` ${taken(n, a)}` })))); }),
     !M.size && el('p', { textContent: 'Nothing is imported here so far.' }),
     L.length > 0 && el('h3', { textContent: 'Add or change' }), L.length > 0 && el('p', {}, el('small', { textContent: 'Choose the project whose list it is.' })), L.length > 0 && el('div', { className: 'row' }, ...L.map(([n]) => el('button', { className: 'to', textContent: n.name, on: () => shelf_of(n) }))),
     !L.length && el('p', { textContent: 'A list needs a project that says what it is. Give this one a name and a sentence first: then libraries can be put on its list.' }), !L.length && !world.files.owner && el('button', { textContent: 'Say what this is', on: () => describe(world.root) }));
   pane = 'books';
+}
+const lent_by = (n, a) => n.scope?.forms.words?.first.uses.get(a), what_it = (n, a) => el('button', { className: 'to', textContent: 'What it brings', ariaLabel: `What ${a} brings`, on: () => what_brings(n.path, a) });
+/** whose list names a library: the project around this box, or the next one around that; else the first on the map that has it. → its path */
+function near_list(n, a) { const L = lists_here().map(x => x[0]).filter(m => lent_by(m, a)); for (let x = n || world.root; x; x = x.up) if (L.includes(x)) return x.path; return L[0]?.path ?? ''; }
+/** one library: each of its words, what it means, how it looks, what one can do with it. Told as the project at this path has it; counted in every project here that uses it.
+    again: the folder has changed while one reads. Then what one reads stays where it is, and a picture that is still true stays as it was made, large or small */
+const AT_ONCE = 24, IN_ALL = 1500, LONG = 8000;             // so many pictures are painted at one tap, in so many milliseconds; the others wait for a tap of their own. A longer example is not drawn
+let told_of = [], pictures = new Map(), wanted_too = new Set(); const unfolded = new Set();
+function what_brings(path, a, again) {
+  const L = lists_here(), n = L.map(x => x[0]).find(n => n.path === path), use = n && lent_by(n, a); if (!use) { books(); return; }
+  if (!again) { pictures = new Map(); wanted_too = new Set(); }
+  // where one reads just now: the first thing that begins in sight, else the one that fills it. And how far somebody has moved along a large picture, and what the keyboard stands on. Looked up before anything is built: a picture that stays is taken out of the old card for it
+  const P = $('panel'), top = again ? P.scrollTop : 0, edge = P.getBoundingClientRect(), marks = top ? [...P.querySelectorAll('[data-at]')].map(e => [e.dataset.at, e.getBoundingClientRect()]).filter(([, r]) => r.height && r.bottom > edge.top && r.top < edge.bottom) : [], [mark, stood_at] = marks.find(([, r]) => r.top >= edge.top) || marks.pop() || [], along = [...P.querySelectorAll('.along')].map(e => [e, e.scrollLeft]), on_key = again && P.contains(document.activeElement) ? document.activeElement : null, its = on_key?.matches('summary') && on_key.parentElement.dataset.at;
+  const k = lies_at(n.data.uses[a], n), same = [[n, a], ...L.flatMap(([m, l]) => m === n ? [] : Object.entries(l).filter(([b, v]) => lent_by(m, b) && lies_at(v, m) === k).slice(0, 1).map(([b]) => [m, b]))], on = builds_on(use);
+  const itself = {}; for (const x of world.nodes) if (!x.concept && BY_MAP.includes(x.kind)) itself[x.kind] = (itself[x.kind] || 0) + 1;
+  const all = brings(same.map(([m, b]) => ({ name: m.name, forms: m.scope.forms, use: lent_by(m, b), nodes: world.nodes.filter(x => x.concept && x.scope === m.scope) })), itself);
+  const some = s => { s = String(s); return visible(s.length > 1000 ? s.slice(0, 1000) + ' …' : s); }, at = (key, e) => { e.dataset.at = key; return e; };
+  const fold = (key, o, head, ...kids) => { const d = at(`fold ${key}`, el('details', { ...o, open: unfolded.has(key) }, el('summary', {}, ...head), ...kids)); d.addEventListener('toggle', () => { d.open ? unfolded.add(key) : unfolded.delete(key); }); return d; };
+  const wide = Math.max(120, (P.hidden ? innerWidth >= 900 ? 400 : innerWidth : P.clientWidth) - 64), high = wide < 420 ? 120 : 180;
+  // the example that the library itself brings for a kind, else the smallest box of the map that is of it: both painted by the map itself. Where there is neither, that is said, and nothing is made up
+  // The card stands at once. An example with a way of drawing of its own comes a moment later: its room is there from the start, and stays as high as it is while one sees it, so nothing one reads moves
+  const example = w => { try { const x = from.sample(n.scope, w.kind, w.example); return x && [map.apart(x[0]), x[1]]; } catch (e) { console.warn(e); return null; } }, canvas = label => { const c = el('canvas', { ariaLabel: label }); c.setAttribute('role', 'img'); return c; }, note = t => el('p', {}, el('small', { textContent: t }));
+  /** a picture with writing too small to read, or one that is cut off below, gets large with a tap, and small again with the next; one moves along it with a finger */
+  const drawn = (m, b) => {
+    const c = canvas(`${b.name}, an example`); if (!m.snap(b, c, wide, high)) return null; const now = parseFloat(c.style.width), all = b.bw * 14 / (13 * b.z), cut = c.cut; if (all < now * 1.15 && !cut) return c;
+    const small = cut ? 'It goes on below: tap it to see all of it' : 'Tap it to read it', hint = el('small', { textContent: small }), e = el('button', { className: 'shot', ariaLabel: `${b.name}, an example. Make it large`, ariaPressed: 'false', on: () => { const big = e.ariaPressed !== 'true'; e.ariaPressed = String(big); m.snap(b, c, big ? 2000 : wide, big ? 1400 : high, big, 2000); hint.textContent = !big ? small : c.cut ? 'It is longer still: this is its upper part. Tap it to make it small again' : 'Tap it to make it small again'; const r = e.closest('.room'); if (r) r.style.height = 'auto'; } }, c); return el('div', {}, el('div', { className: 'along' }, e), hint);
+  };
+  const later = (m, b) => { const room = el('div', { className: 'room', style: { height: `${high + 24}px` } }, el('small', { textContent: 'being drawn …' })), no = () => room.replaceChildren(el('small', { textContent: visible((m.world.wrong[0]?.[1] || 'its way of drawing gave no answer').replace(/^is shown as a plain box, because /, 'No picture: ').replace(/^its/, 'No picture: its')) }));
+    m.prepare(m.world).then(() => { m.lay(); const c = !b.plain && drawn(m, b); if (!c) no(); else { room.replaceChildren(c); room.classList.add('there'); } if (room.isConnected && room.getBoundingClientRect().top > P.getBoundingClientRect().bottom) room.style.height = 'auto'; }).catch(e => { console.warn(e); no(); }); return room; };      // below the edge nobody sees it yet: there it takes only the room it needs
+  const begun = performance.now(); let many = 0, shown_one = false;
+  /** the library's own example: the picture that stands there already, as long as nothing in it is different now */
+  const brought = (key, w) => {
+    if (w.example.length > LONG) return note('The library’s example of this kind is too long to be drawn here.'); const d = n.scope.forms.like(w.kind, []), sign = JSON.stringify([w.example, d, n.scope.forms.all[d.draw?.shape]?.code, wide]), was = pictures.get(key); if (was?.sign === sign) { shown_one = true; return was.e; }
+    const x = example(w); if (!x) return null; const [m, b] = x, c = b.shape ? later(m, b) : drawn(m, b); if (!c) return null; shown_one = true; const e = el('div', { className: 'shot' }, c); pictures.set(key, { sign, e }); return e;
+  };
+  const found = w => { const b = w.boxes.filter(b => b.bw).sort((x, y) => x.bw * x.bh - y.bw * y.bh)[0], c = b && canvas(`${b.name}, as it stands on the map`), made = b && map.snap(b, c, wide, 180);
+    if (made === null) return el('p', {}, el('small', { textContent: 'On your map, and too large to be painted here: ' }), link(b, w.boxes)); if (!made) return bare && !w.itself ? null : note(w.itself ? 'Nobody has written such a box here so far, and the library brings no example of it that the map can show. What the map finds by itself under the same word is not of this kind.' : 'No box here is of this kind, and the library brings no example of it that the map can show.');
+    return el('button', { className: 'shot', title: b.path, on: () => visit(b) }, c, el('small', { textContent: `from your map${c.cut ? ', its upper part' : ''}: ${visible(named(b, w.boxes))}` })); };
+  const shot = (key, w) => {
+    if (!pictures.has(key) && !wanted_too.has(key) && (w.example || w.boxes.length) && (many >= AT_ONCE || performance.now() - begun > IN_ALL)) { const room = el('div', { className: 'shot' }, el('button', { className: 'to', textContent: 'Show its picture', ariaLabel: `Show the picture of ${w.name}`, on: () => { wanted_too.add(key); room.replaceWith(shot(key, w) || note('There is no picture of it.')); } })); return room; }
+    many++; return w.example && brought(key, w) || found(w);
+  };
+  const kinds = all.find(s => s.is === 'kind')?.words || [], bare = kinds.length > 0 && !kinds.some(w => w.example);          // bare: a library from before there were examples. Said once, not at each kind
+  const told_row = w => [...w.rows.filter(x => x[1] !== w.says).map(([t, s, exact]) => at(`${w.form} ${t}`, el('div', { className: 'part' }, el('small', { textContent: t }), el('div', {}, some(s), exact && el('code', { textContent: some(exact) }))))),
+    w.boxes.length > 0 && el('div', { className: 'row' }, el('small', { textContent: 'See it on the map:' }), ...w.boxes.slice(0, 12).map(b => link(b, w.boxes)), w.boxes.length > 12 && ` … ${w.boxes.length - 12} more`)];
+  const head = w => [el('b', { textContent: w.name }), w.says && el('small', { textContent: ` ${some(w.says)}` })], word = (w, kind) => { const key = `${k} ${w.form}`; return at(key, el('div', { className: 'one', style: { '--l': colour(w.colour) } }, ...(kind ? [el('div', { className: 'name' }, ...head(w)), shot(key, w), fold(key, {}, [el('small', { textContent: 'More about it' })], ...told_row(w))] : [fold(key, {}, head(w), ...told_row(w))]))); };
+  const parts = all.flatMap(s => { const title = `${s.title}: ${s.words.length}`, W = s.words.map(w => word(w, s.is === 'kind')); return s.is === 'shape' && all.length > 1 ? [fold(`${k} /shape`, { className: 'group' }, [el('b', { textContent: title })], ...W)] : [el('h3', {}, title, s.is === 'kind' && shown_one && el('small', { textContent: ' · examples from the library' })), ...W]; });
+  panel(el('h2', { textContent: a }), el('small', { className: 'from', textContent: k, title: k }), !all.length && el('p', { textContent: 'It gives no words.' }), bare && el('p', { className: 'bare' }, el('small', { textContent: 'This version of the library brings no pictures of its own. Where your map has such a box, you see that one.' })), ...parts,
+    all.length > 0 && el('p', { textContent: 'A library is a folder of words that any project can use. Each word is a kind of box, a relationship, a way of drawing or a question.' }), kinds.length > 0 && el('p', { textContent: 'A tap on a box opens its card, whatever its kind. A library can’t bring buttons of its own yet.' }), on.length > 0 && el('p', { textContent: `This one uses words of other libraries itself: ${on.join(', ')}.` }),
+    el('div', { className: 'row' }, el('button', { className: 'to', textContent: `Change what ${n.name} takes`, on: () => shelf_of(n) }), el('button', { className: 'to', textContent: 'All libraries on this map', on: () => books() })));
+  told_of = [path, a]; pane = 'brings'; P.scrollTop = top; for (const [e, x] of along) if (e.isConnected) e.scrollLeft = x;
+  const still = key => [...P.querySelectorAll('[data-at]')].find(e => e.dataset.at === key), now = mark && still(mark); if (now) P.scrollTop += now.getBoundingClientRect().top - stood_at.top;
+  if (on_key) (on_key.isConnected ? on_key : its && still(its)?.querySelector('summary'))?.focus({ preventScroll: true });
 }
 /** the box of a project, opened at its list */
 function shelf_of(n) { visit(n); const h = [...$('panel').querySelectorAll('h3')].find(h => h.textContent === 'Libraries on its list'); if (h) $('panel').scrollTop = h.offsetTop - 50; }

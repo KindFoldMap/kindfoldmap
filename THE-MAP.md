@@ -7,7 +7,7 @@ The map is at https://kindfoldmap.github.io/kindfoldmap/. On its first page you 
 - **Two fingers, or a finger or the mouse that drags, move the map**; pinching, or the wheel with Ctrl or Cmd, takes you closer. It is one big poster: everything is always there, in the same place, every box as big as what is in it.
 - **Tap a box** to read it. Tap it twice, and it fills the map.
 - **The row above the map** says where you are, from the whole down to this box; the small arrow behind each name lists what lies in it. At its left end, arrows lead back to where you were and forth again; at its right end, buttons go one box out, fill the map with this box, or show the whole.
-- **The list of folders** lies beside the map; the first button at the top opens and closes it. The list and the map always mean the same box.
+- **The list of folders** lies beside the map; the first button at the top opens and closes it. The list and the map always mean the same box. At its foot, **Libraries** shows whose words this map uses; “What it brings” tells what each word means, shows each kind drawn as the map draws it, and leads to the boxes that use it.
 - **Find**: the box of exactly that name comes first, then those whose name or words hold what you wrote. As long as not all files are read, the list says how many are; “Read more” reads on.
 - The key `/` leads to the search, the browser's Back button to the project before. **See it on GitHub** opens the folder or file itself.
 

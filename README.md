@@ -24,7 +24,7 @@ Three things to begin with:
 
 Every button, what you can change, and how to hand it on: [the map, button by button](THE-MAP.md).
 
-It runs in your browser. There is no server of ours, and what you open goes nowhere. A public repository comes straight from GitHub, which answers about 60 questions an hour without a login; each opening takes two, and one more for each git submodule that opens along with it, eight at most; the list of an organisation takes one. When they are used up, the map takes the latest release from jsDelivr, a free public copy of GitHub, and says so.
+It runs in your browser. There is no server of ours, and what you open goes nowhere. A public repository comes straight from GitHub, which answers about 60 questions an hour without a login; each opening takes two, and one more for each git submodule that opens along with it, eight at most; the list of an organisation takes one. When they are used up, the map takes the latest release from jsDelivr, a free public copy of GitHub, and says so. Without a token, the name you type, and a branch or commit in its address, may be sent to jsDelivr when GitHub's hourly limit is used up. For a private repository, enter the token first.
 
 **You decide how a box lies inside.** In its `about.toml` a folder says `kids = "down"` (one below the other), `"right"` (one beside the other; a long row goes on in the next line or column, unless `fold = false` stands beside it) or `"bag"` (no order) under `[draw]`. A form says it for all concepts of its kind. [An evening out](https://kindfoldmap.github.io/kindfoldmap/#KindFoldMap/kindfold-example) is a bag, and the evening in it goes to the right. Without a word it is a bag.
 
@@ -62,7 +62,7 @@ An idea stands once. It can have many bodies, in any language or technology, and
 
 A project's own kinds lie side by side in one flat folder, `forms/`. More come from libraries: a project lists the ones it uses, as a program lists its imports, and [says which words it takes](LANGUAGE.md). A form says what this kind of thing is, what it must say, and how it is drawn. **The program knows no kind by name**, and no way of drawing beyond boxes, small tables and lines: swimlanes, a time scale or a choice side by side come from a [library](https://github.com/KindFoldMap/kindfold-library), too. Such drawing code runs locked in: it reaches no file and no address, and after a few seconds it is stopped. Do you need a kind that nobody thought of? Add a file to `forms/`, and it is drawn. The forms are concepts, too, so the same program draws them.
 
-**You decide which libraries a project uses.** At the foot of the list of folders stands how many libraries are imported. A tap shows each one, where it is from, and which project takes how many of its words. Tap a project to change its list: take one off, put one on, or leave out single words. The map obeys at once, and it is only a proposal. A library that comes with somebody else's link waits for your "Load it" when a private repository or a folder of your own is open.
+**You decide which libraries a project uses.** At the foot of the list of folders stands how many libraries are imported. A tap shows each one, where it is from, and which project takes how many of its words. “What it brings” tells of each of its words what it means, how it looks, how it gets on the map and where it is used here. Tap a project to change its list: take one off, put one on, or leave out single words. The map obeys at once, and it is only a proposal. A library that comes with somebody else's link waits for your "Load it" when a private repository or a folder of your own is open.
 
 ## On your own computer
 
@@ -89,10 +89,10 @@ name    = "our summer"
 promise = "everybody comes, and nobody plans alone"
 
 [uses]
-thinking = "KindFoldMap/kindfold-library/thinking@v0.1.0"
+thinking = "KindFoldMap/kindfold-library/thinking@v0.2.0"
 ```
 
-The words "picture" and "idea" come from that library; the program fetches it once. `@v0.1.0` is its version: these words stay as they are until you write another one. Any other library, or your own `forms/`, does as well.
+The words "picture" and "idea" come from that library; the program fetches it once. `@v0.2.0` is its version: these words stay as they are until you write another one. Any other library, or your own `forms/`, does as well.
 
 In a repository of ordinary code none of this has to be seen: the same files may lie in a hidden folder, `.kindfoldmap/`, in each folder they speak about ([how](LANGUAGE.md#words-that-nobody-sees)). Only a file called just `about` can't be described so.
 

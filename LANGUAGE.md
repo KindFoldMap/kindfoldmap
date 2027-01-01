@@ -97,6 +97,18 @@ columns = 3                      # at most so many side by side, fewer where it 
 
 **A good start.** `example = '...'` in a field shows `new` the shape of its value. `starts = '''...'''` is what `new` writes into an empty concept of that kind.
 
+**An example to look at.** `example = '''...'''` in the form of a kind, above its first table, is one such box, written as its own file would say it, without `is` and without `draw`:
+
+```toml
+example = '''
+name    = "Split the bill evenly"
+promise = "nobody has to do sums at the table"
+who     = "Mira"
+'''
+```
+
+Whoever taps on “What it brings” beside a library sees it drawn there, before a box of their own is of that kind. `check` holds it against the form like any other box. It counts for this kind alone, not for those that are `like` it.
+
 **When a shape isn't enough.** Beside `forms/recipe.toml` may lie `forms/recipe.html`, a piece of page with holes: `{name}`, `{kind}`, `{fields}`, `{links}`, `{text}`, `{inside}`, or the name of any field. What people wrote is put in as text, never as page. There is no logic in it.
 
 **Forms are concepts, too.** `forms/kind.toml`, `link.toml` and `view.toml` say what a form has to say. So the program can check and draw `forms/` like any other folder.

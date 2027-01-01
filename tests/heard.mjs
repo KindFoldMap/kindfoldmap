@@ -1,0 +1,20 @@
+// Who hears of it: where the name of a private repository, or of a library that one names, goes when GitHub is silent or its limit is used up. Everything is made up here, nothing is asked for real. For tests/test_map.py
+import assert from 'node:assert/strict'; import { fromGitHub } from '../map/files.js'; import { libraries, step } from '../map/uses.js';
+const C = '0123456789'.repeat(4), R = (b, status = 200, headers = {}) => new Response(b, { status, headers }); let asked = [], mode = '';
+globalThis.fetch = async (u, o = {}) => { u = String(u); const h = new URL(u).host; asked.push(u);
+  if (h === 'api.github.com') return mode === 'used up' ? R('{}', 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1' }) : u.includes('/commits/') ? R(C) : u.includes('/git/trees/') ? R(JSON.stringify({ tree: [{ path: 'about.toml', type: 'blob', mode: '100644', size: 9, sha: C }] })) : R('name = "x"');
+  if (h === 'raw.githubusercontent.com') { if (mode === 'silent') throw Object.assign(new Error('silent'), { name: 'AbortError' }); return R('', mode === 'busy' ? 429 : 404); } return R('', 404); };
+const copies = () => asked.filter(u => /jsdelivr/.test(u)), quiet = ms => new Promise(f => setTimeout(f, ms));      // until all its questions are through, those too that go on after the first no
+
+// a name that somebody types, and the limit is used up: without a token the name and the branch go to the copy, never the path to a file; with one nothing
+mode = 'used up'; for (const [where, more, says] of [['made-up/plan', {}, []], ['https://github.com/made-up/plan/tree/some-branch/deep/inside.md', {}, ['some-branch']], ['https://github.com/made-up/plan/blob/main/deep/inside.md', {}, ['main']], ['made-up/plan', { branch: C }, [C]]]) {
+  asked = []; await assert.rejects(fromGitHub(where, more)); assert(copies().length, where); for (const u of copies()) { assert(u.includes('made-up/plan'), u); assert(!/deep|inside/.test(u), u); } for (const s of says) assert(copies().some(u => u.includes(s)), s); }
+asked = []; await assert.rejects(fromGitHub('made-up/plan', { token: 'made_up' })); assert.deepEqual(copies(), []); assert(asked.length);
+
+// a library on a list: of a private repository, and of a folder of one's own, it is asked for at GitHub alone, and the page says why it isn't there. Of a public one the copy is asked as before
+mode = ''; const shut = await fromGitHub('made-up/plan', { token: 'made_up' }), open = await fromGitHub('made-up/plan'), folder = { at: 'folder:plan', text: async () => '', origin: 'made-up/plan' }, page = { ...folder, at: `github:made-up/plan@${C}`, libraries: {} }, apart = { ...folder, libraries: {} }, inner = { ...folder, near: true }; assert.equal(shut.closed, true); assert(!open.closed);
+const ask = async (files, name, how) => { mode = how; asked = []; const e = await libraries(files, () => false, files.text)(step({ repo: '', version: '', path: '' }, name)).then(() => assert.fail('it can’t be there'), e => e.message); await quiet(files === open ? 1900 : 300); return e; };
+for (const how of ['silent', 'busy', '']) for (const name of [`made-up/words/kinds@${C}`, 'made-up/words/kinds@v1', '../words/kinds']) for (const [files, why] of [[shut, /because this repository was opened with a token/i], [folder, /because this is a folder of your own computer/i], ...[page, apart, inner].map(f => [f, /because this page was made from a folder/i])]) {
+  if (!how && name[0] !== 'm' || how === 'busy' && files !== shut) continue; const e = await ask(files, name, how); assert.deepEqual(copies(), [], `${how} ${name}`); assert(asked.length && asked.every(u => u.startsWith('https://raw.githubusercontent.com/made-up/words/'))); if (how) { assert.match(e, /doesn’t answer right now/); assert.match(e, why); assert.match(e, /Try again later$/); } else assert.match(e, /is not on GitHub for everybody/); }
+await ask(open, `made-up/words/kinds@${C}`, 'silent'); assert(copies().length, 'a public one still has the copy'); await ask(open, 'made-up/words/kinds@v1', 'silent'); assert.deepEqual(copies(), [], 'but not for what can change');
+console.log('ok'); process.exit(0);

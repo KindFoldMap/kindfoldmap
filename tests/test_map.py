@@ -164,6 +164,10 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/hands.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_who_hears_of_it(self):
+        o = subprocess.run([NODE, 'tests/heard.mjs'], cwd=HERE, capture_output=True, text=True, timeout=120); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_silent_download_ends(self):
         o = subprocess.run([NODE, 'tests/net.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
@@ -178,6 +182,10 @@ class Map(unittest.TestCase):
     @unittest.skipUnless(NODE, 'no Node here')
     def test_a_whole_organisation(self):
         o = subprocess.run([NODE, 'tests/org.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_a_library_says_what_it_brings(self):
+        o = subprocess.run([NODE, 'tests/brings.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
     def test_a_library_comes_alone(self):

@@ -60,5 +60,9 @@ label = "found"
 says = "what new writes into an empty one, below what it must say"
 show = "hidden"
 
+[fields.example]
+says = "one such box, written as its own file would say it, without is and draw: whoever looks at the library sees it drawn"
+show = "hidden"
+
 [draw]
 colour = "#8a5a10"

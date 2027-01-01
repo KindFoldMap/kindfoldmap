@@ -39,7 +39,7 @@ async function pool(L, n, f) { let i = 0; await Promise.all(Array.from({ length:
 // ---- the shape of a form, as in read.py ----
 const TEXT = ['text', x => typeof x === 'string'], NUMBER = ['a number', x => typeof x === 'number'], YES = ['true or false', x => typeof x === 'boolean'], NAMES = ['a list of names', x => Array.isArray(x) && x.every(y => typeof y === 'string')], LIST = ['a list', Array.isArray];
 const all = (s, w) => Object.fromEntries(w.split(' ').map(n => [n, s])), DRAW = { ...all(NUMBER, 'columns kid_width size'), ...all(TEXT, 'as kids line together colour shape of tick chosen unit'), cells: NAMES, fold: YES }, SHAPE = { ...all(TEXT, 'is name version'), order: NUMBER, draw: DRAW }, FIELD = { ...all(TEXT, 'says show label unit'), one_of: LIST };
-const FORM = { ...SHAPE, ...all(TEXT, 'like says why asks face back silent starts'), ...all(YES, 'above missing brief'), ...all(NAMES, 'must drop holds to of look words shows faces lines side'), fields: FIELD, found: { in: NAMES, of: NAMES, pattern: TEXT } };
+const FORM = { ...SHAPE, ...all(TEXT, 'like says why asks face back silent starts example'), ...all(YES, 'above missing brief'), ...all(NAMES, 'must drop holds to of look words shows faces lines side'), fields: FIELD, found: { in: NAMES, of: NAMES, pattern: TEXT } };
 function shaped(d, shape, p, wrong, at = '') {
   for (const [n, s] of Object.entries(shape)) {
     if (!(n in d)) continue;
@@ -68,6 +68,15 @@ class Forms {
     o.must = [...new Set([...(a.must || []), ...(d.must || [])])].filter(m => !drop.includes(m)); return o;
   }
   isA(kind, others) { if (!others) return true; const seen = new Set(); while (kind && !seen.has(kind)) { if (others.includes(kind)) return true; seen.add(kind); kind = this.all[kind]?.like; } return false; }
+}
+
+/** the one box a kind brings along to show what it looks like (example in its form), in a small world of its own that nothing else lies in: [world, box]. null: it brings none that can be read. A table called inside is kept free for what such a box will hold one day */
+export function sample(scope, kind, text) {
+  let d; try { d = shaped(toml(text), SHAPE, '', []); } catch { return null; }
+  const F = scope.forms, k = F.like(kind, []); delete d.draw; if (Array.isArray(d.inside) && !k.fields?.inside) delete d.inside; d.is = kind;
+  const w = { name: '', at: '', files: { list: [] }, nodes: [], wrong: [], remarks: [], forms: F, root: null }, root = w.root = new Node(w, '', '', 'folder', null), n = new Node(w, 'example', '', '', root); root.dir = ''; root.kids.push(n);
+  for (const x of [root, n]) { x.got = true; x.loading = Promise.resolve(x); }
+  Reader.prototype.concept(n, { at: '', forms: { words: F.words, links: F.links, all: F.all, kinds: { [kind]: k } } }, d, kind.split(':').pop()); return [w, n];
 }
 
 class Node {

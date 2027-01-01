@@ -1,8 +1,8 @@
 """Says every broken promise: what a form asks for and a concept does not keep, with the file and the field."""
-import difflib, os, re
+import difflib, os, re, tomllib
 from . import built, home
 from .home import HOME, plain_file
-from .read import listed, load, toml
+from .read import SHAPE, listed, load, shaped, toml
 from .uses import NAME, near
 
 SHOWS = ('text', 'list', 'count', 'pairs', 'files', 'table', 'bars', 'code', 'hidden')
@@ -83,6 +83,23 @@ def libraries(w):
         for x in sorted(L - {y for y in g if isinstance(y, str)}): yield f, 'gives', f'leaves out "{x}", so nobody who uses this library sees forms/{x}.toml', REMARK
 
 
+def said(w, kind, data):
+    """what a box of this kind says, held against its form: (field, what is wrong)"""
+    k = w.kinds[kind]; fields = k.get('fields', {})
+    for m in k.get('must', []):
+        if data.get(m) in EMPTY: yield m, f'{a(kind)} must say it: {fields.get(m, {}).get("says", "")}'.rstrip(': ')
+    for n, v in data.items():
+        if n in EVERYWHERE or n in w.links or n in ('uses', 'gives') and n not in fields and isinstance(v, (dict, list)): continue     # a list of libraries, a list of forms: see libraries()
+        if n not in fields and (':' in n or w.words.several(n) or w.words.left_out(n)): yield n, unknown(w, n, w.links, 'link'); continue
+        if n not in fields and n in k.get('must', []): continue
+        if n not in fields: yield n, f'the form {kind} knows no such field{near(n, [*fields, *w.links])}', REMARK; continue
+        bad = fits(v, fields[n].get('show', 'text'))
+        if bad: yield n, bad
+        for i, x, y in misspelt(v) if fields[n].get('show') == 'table' and not bad else (): yield f'{n}.{x}', f'stands only in row {i}; is "{y}" meant, as in the others?', REMARK
+        may = fields[n].get('one_of')
+        if may and v not in may: yield n, f'"{v}" is none of: {", ".join(map(str, may))}'
+
+
 def concepts(w):
     for c in w.all():
         if c.repo is not None: continue                     # another repository: check it by itself
@@ -101,19 +118,7 @@ def concepts(w):
         shape = c.data.get('draw', {}).get('shape')
         if shape is not None and shape not in w.shapes: yield f, 'draw.shape', unknown(w, shape, w.shapes, 'shape')
         if c.up is None and not c.data: yield 'about.toml', '', 'is missing: the first folder doesn’t say what the whole is', REMARK; continue
-        fields = k.get('fields', {})
-        for m in k.get('must', []):
-            if c.data.get(m) in EMPTY: yield f, m, f'{a(c.kind)} must say it: {fields.get(m, {}).get("says", "")}'.rstrip(': ')
-        for n, v in c.data.items():
-            if n in EVERYWHERE or n in w.links or n in ('uses', 'gives') and n not in fields and isinstance(v, (dict, list)): continue     # a list of libraries, a list of forms: see libraries()
-            if n not in fields and (':' in n or w.words.several(n) or w.words.left_out(n)): yield f, n, unknown(w, n, w.links, 'link'); continue
-            if n not in fields and n in k.get('must', []): continue
-            if n not in fields: yield f, n, f'the form {c.kind} knows no such field{near(n, [*fields, *w.links])}', REMARK; continue
-            bad = fits(v, fields[n].get('show', 'text'))
-            if bad: yield f, n, bad
-            for i, x, y in misspelt(v) if fields[n].get('show') == 'table' and not bad else (): yield f, f'{n}.{x}', f'stands only in row {i}; is "{y}" meant, as in the others?', REMARK
-            may = fields[n].get('one_of')
-            if may and v not in may: yield f, n, f'"{v}" is none of: {", ".join(map(str, may))}'
+        for n, x, *soft in said(w, c.kind, c.data): yield f, n, x, *soft
         crooked = set()
         for n in w.links:
             v = c.data.get(n, [])
@@ -187,6 +192,15 @@ def forms(w):
             if x in D and D[x] not in has: yield f, 'draw.' + x, f'the form {n} knows no such field: "{D[x]}"{near(D[x], has)}'
         for x, s in d.get('fields', {}).items():
             if s.get('show', 'text') not in SHOWS: yield f, f'fields.{x}.show', f'"{s["show"]}" is none of: {", ".join(SHOWS)}'
+        if 'example' in d and n in w.kinds:
+            wrong = []
+            try: x = shaped(tomllib.loads(d['example']), SHAPE, f, wrong)
+            except (tomllib.TOMLDecodeError, RecursionError) as e: yield f, 'example', f'cannot be read: {e}'
+            else:
+                for _, y in wrong: yield f, 'example', y
+                for y in ('is', 'draw'):
+                    if y in x: yield f, f'example.{y}', 'is not read: the example is one box of this kind, drawn as the form says', REMARK
+                for y, z, *soft in said(w, n, x): yield f, f'example.{y}', z, *soft
         if 'found' in d:
             yield from known(d['found'].get('of', []), w.kinds, f, 'found.of', 'kind')
             try:
