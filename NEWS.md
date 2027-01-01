@@ -10,6 +10,7 @@
 - A notice has a line of its own above the map and covers nothing any more. It stays until you tap it. How many files are left unread stands where you search.
 - The cross of a card always closes it, and so does going back. On a phone, a tap on the map beside an open card, menu or list closes it and does nothing else.
 - **Below the map stands which KindFoldMap it is**, for example “KindFoldMap 0.1.0 · fba96b9”: its version and the commit it was made from. So a picture of the page says which one it was. Tap it, and you see what is new.
+- **A private repository is easier to open.** The link to GitHub’s form for a token names the right owner and “Contents: Read-only” by itself, and the page says what is left to choose there. Before, the form started with your own account, and a token made that way never reached the private repositories of an organization. When a token doesn’t reach a repository, the page says the likeliest reason first. Tried so far against a made-up GitHub, not with a real token.
 - **Python imports lead where Python goes**: `import types` is Python’s own, also beside a file `types.py`, and `import click` in the tests leads to `src/click`. An example inside a docstring is no import, and an apostrophe there no longer hides the classes and functions after it.
 
 ## v0.1.0, January 2027

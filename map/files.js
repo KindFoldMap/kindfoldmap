@@ -24,8 +24,10 @@ export function address(s) {
 
 /** a commit never changes, so each of its texts is fetched once; what failed is asked for again. A proposal then works without a connection, too */
 const once = f => { const kept = new Map(); return p => { if (!kept.has(p)) { const t = f(p); kept.set(p, t); t.catch(() => kept.delete(p)); } return kept.get(p); }; };
-/** asks GitHub about one repository, and turns each no into a sentence. The one place where a token is used */
-export function asker(O, token = '', ref = 'HEAD') {
+/** GitHub's own form for a token that may only read, filled in as far as a link can: for whom, and "Contents: Read-only". Without an owner GitHub takes the account of whoever is logged in. Which repositories it reaches no link can say, that stays to be chosen there. A name holds 40 signs at most */
+export const token_form = owner => 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({ name: `KindFoldMap${owner ? ' for ' + owner : ''}`.slice(0, 40), description: 'To look at repositories on a map. It may only read.', ...(owner && { target_name: owner }), contents: 'read' });
+/** asks GitHub about one repository, and turns each no into a sentence. The one place where a token is used. inside: the repository it lies in, which the same token opened */
+export function asker(O, token = '', ref = 'HEAD', inside = '') {
   const locked = m => Object.assign(new Error(m), { private: true });
   token = String(token).trim(); if (token && !/^[\w.~+/=-]{1,1000}$/.test(token)) throw locked('This is no token of GitHub: it holds signs that no token has');
   return async (url, accept) => {
@@ -41,15 +43,16 @@ export function asker(O, token = '', ref = 'HEAD') {
     if (r.status === 422) throw new Error(`${O} has no ${ref}`);
     if (token && r.status === 403 && /rate limit/i.test(await r.text().catch(() => ''))) throw new Error('GitHub was asked too much at once; try again in a minute');
     if (token && r.status === 403) throw locked(`This token may not read the files of ${O}: it needs "Contents: Read-only" for it, and an organization may have to allow the token first`);
-    if (r.status === 404) throw locked(token ? `This token does not reach ${O}: it was made for other repositories, an organization has not allowed it yet, or the name is wrong` : `${O}${ref === 'HEAD' ? '' : ' at ' + ref} is not there, or it is private`);
+    if (r.status === 404 && token && inside) { const own = s => s.split('/')[0].toLowerCase(); throw locked(`This token does not reach ${O}. ` + (own(O) === own(inside) ? `Most likely ${O.split('/')[1]} is not chosen under "Repository access", or the name is wrong` : `It belongs to another owner than ${inside}, and one token reaches the private repositories of one owner only. Or the name is wrong`)); }
+    if (r.status === 404) throw locked(token ? `This token does not reach ${O}. Most likely ${O.split('/')[1]} is not chosen under "Repository access", or an organization has not approved the token yet. If made without the link here, its "Resource owner" may not be ${O.split('/')[0]}. Or the name is wrong` : `${O}${ref === 'HEAD' ? '' : ' at ' + ref} is not there, or it is private`);
     if (r.status === 409) throw new Error(`${O} is empty`);
     throw Object.assign(new Error(`GitHub answered ${r.status}`), { again: r.status >= 500 });
   };
 }
 /** token: a person's own, for a private repository. It lives in this call alone, goes to api.github.com and nowhere else, and stands in no error and no address. An error with private: true means that a (better) token could help */
-export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}) {
+export async function fromGitHub(where, { branch, token = '', inside = '', say = QUIET } = {}) {
   const { owner, repo, branch: b, start } = address(where), O = `${owner}/${repo}`, ref = branch || b || 'HEAD';
-  token = String(token).trim(); const ask = asker(O, token, ref);
+  token = String(token).trim(); const ask = asker(O, token, ref, inside);
   const api = `https://api.github.com/repos/${owner}/${encodeURIComponent(repo)}`;
   try { return await direct(); } catch (x) { if (!x.used || token) throw x; return copy(O, ref, start, say).catch(() => { throw x; }); }
 
@@ -76,7 +79,7 @@ export async function fromGitHub(where, { branch, token = '', say = QUIET } = {}
     async sub(path) {
       const s = subs.find(s => s.path === path), url = s && ids.has('.gitmodules') && modules(exact(await bytes('.gitmodules'))).get(path); if (!url) throw new Error('is another repository, and .gitmodules does not say where it lies');
       const to = repoOf(url, O); if (!to) throw new Error('its address does not lead to GitHub');
-      return fromGitHub(to, { branch: s.id, token, say });
+      return fromGitHub(to, { branch: s.id, token, inside: O, say });
     }
   };
   async function bytes(path) {

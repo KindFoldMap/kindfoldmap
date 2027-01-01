@@ -1,6 +1,7 @@
 // fromGitHub against a GitHub that is made up here: nothing is asked for real, and the token is no token
 import assert from 'node:assert/strict';
-import { fromGitHub } from '../map/files.js';
+import { fromGitHub, token_form } from '../map/files.js';
+import { closed_why } from '../map/subs.js';
 const C = 'c'.repeat(40), A = 'a'.repeat(40), B = 'b'.repeat(40), TOKEN = 'made_up_1234', api = 'https://api.github.com/repos/one/thing', R = (b, status = 200, headers = {}) => new Response(b, { status, headers });
 let asked = [], now = 0, most = 0;
 const hub = own => { asked = []; now = most = 0; globalThis.fetch = async (url, o = {}) => { asked.push([url, o]); most = Math.max(most, ++now); await new Promise(f => setTimeout(f, 2)); now--; const x = own(url, o); if (x instanceof Error) throw x; return x; }; };
@@ -35,4 +36,15 @@ bad = 9; await assert.rejects(f.text('raw'), /answered 502/); assert.equal(asked
   assert.deepEqual(await map('', ', built_for = "1.2"', two), ['built for 1.2, now v1.4 (in thing)', 1]); assert.deepEqual(await map('', ', built_for = "1.4"', two), ['built for 1.4', 1]);
   for (const t of [() => R('', 403, { 'x-ratelimit-remaining': '0' }), () => R(JSON.stringify(Array.from({ length: 100 }, (_, i) => ({ name: 'v' + i, commit: { sha: OLD } }))))]) assert.match((await map('', ', built_for = "1.2"', t))[0], /^built for 1.2; what it is now is not known: /);
 }
+
+// GitHub's form, filled in for the owner of the repository; without one GitHub takes the account of whoever is logged in. The token may read and nothing else, and its name fits
+for (const [owner, has] of [['some-org', 'some-org'], ['o'.repeat(39), 'o'.repeat(39)], [undefined, null]]) { const u = new URL(token_form(owner)), q = u.searchParams; assert.equal(u.origin + u.pathname, 'https://github.com/settings/personal-access-tokens/new'); assert.equal(q.get('target_name'), has); assert(q.get('name').length <= 40); assert.deepEqual([...q].filter(([k]) => !['name', 'description', 'target_name'].includes(k)), [['contents', 'read']]); }
+// a token that doesn't reach it: the likeliest first, with the names as they stand on GitHub's form
+e = await fails(() => R('', 404), { token: TOKEN }); { const at = ['Most likely thing is not chosen under "Repository access"', 'has not approved the token yet', 'without the link here, its "Resource owner" may not be one', 'the name is wrong'].map(s => e.message.indexOf(s)); assert(at.every((x, i) => x > (i ? at[i - 1] : 0)), e.message); }
+// one inside that the token doesn't reach: the outer one opened with it, so the reason is another one than outside, and it depends on whose it is
+for (const [url, says, not] of [['../part', /^This token does not reach one\/part\. Most likely part is not chosen under "Repository access"/, /Resource owner|another owner/], ['https://github.com/Two/part', /^This token does not reach Two\/part\. It belongs to another owner than one\/thing, and one token reaches the private repositories of one owner only/, /Resource owner|Repository access/]]) {
+  hub(u => u.startsWith(api) ? u.includes('/commits/') ? R(C) : u.includes('/trees/') ? R(JSON.stringify({ tree: [{ path: '.gitmodules', type: 'blob', mode: '100644', sha: A, size: 9 }, { path: 'in', type: 'commit', mode: '160000', sha: B }] })) : R(`[submodule "in"]\n\tpath = in\n\turl = ${url}\n`) : R('', 404));
+  const x = await (await fromGitHub('one/thing', { token: TOKEN })).sub('in').then(() => null, x => x); assert.match(x.message, says); assert.doesNotMatch(x.message, not); assert(!x.message.includes(TOKEN));
+}
+for (const [why, says] of [['is another repository', 'it is another repository'], ['This token does not reach a/b', 'This token does not reach a/b'], ['its address does not lead to GitHub', 'its address does not lead to GitHub'], ['could not be fetched', 'it could not be fetched']]) assert.equal(closed_why(why), says);
 console.log('ok');

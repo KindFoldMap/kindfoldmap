@@ -3,7 +3,7 @@
 import { got, RENEWED } from './net.js';
 import { toml, table, isTable } from './toml.js';
 import { around, beside, firstOf, headOf, imports, isMarkdown, language, mentions, names, pieces, readable, tested } from './code.js';
-export { fromGitHub, fromPicker, fromInput, fromDrop, fromLive, address } from './files.js';
+export { fromGitHub, fromPicker, fromInput, fromDrop, fromLive, address, token_form } from './files.js';
 import { anew, picture, pictured } from './picture.js';
 import { Words, libraries, step } from './uses.js';
 import { marked } from './org.js';
@@ -17,7 +17,8 @@ export { describing } from './home.js';
 import { finder } from './find.js';
 import { naming, packages } from './packages.js';
 export { versions } from './versions.js';
-export { BY_ITSELF, needed, openFor, openSub, openSubs, shutSub } from './subs.js';
+import { closed_why } from './subs.js';
+export { closed_why, BY_ITSELF, needed, openFor, openSub, openSubs, shutSub } from './subs.js';
 export { readable };
 
 let ours = null;                                            // the forms packed along, kept as long as the page is open: after an update they lie elsewhere
@@ -227,7 +228,7 @@ class Reader {
     // of the hidden folder itself a box shows only what is not said by another box already: the forms, or what could not be read
     for (const p of last) { const left = q => this.dirs.get(q).files.some(f => !used.has(f)) || [...this.dirs.get(q).dirs].some(left); if (left(p)) folders.push(this.folder(p, n)); }
     for (const p of this.files.left) if (dirOf(p) === d) { const k = new Node(w, p, base(p), 'folder', n); k.says = 'Made by programs: not opened here.'; k.closed = k.got = true; k.loading = Promise.resolve(k); folders.push(k); this.at.set(p, k); }
-    for (const u of this.subs.values()) if (!u.open && dirOf(u.path) === d) { const k = new Node(w, u.path, base(u.path), 'folder', n); k.sub = u; k.says = u.repo ? marked(u) + (u.says || (u.why ? '' : 'Not opened yet.')) + (u.why ? ` Could not be opened: ${u.why}.` : '') : u.why ? `Another repository, not opened: it ${u.why}.` : 'Another repository, not opened yet.'; k.closed = k.got = true; k.loading = Promise.resolve(k); folders.push(k); this.at.set(u.path, k); }
+    for (const u of this.subs.values()) if (!u.open && dirOf(u.path) === d) { const k = new Node(w, u.path, base(u.path), 'folder', n); k.sub = u; k.says = u.repo ? marked(u) + (u.says || (u.why ? '' : 'Not opened yet.')) + (u.why ? ` Could not be opened: ${u.why}.` : '') : u.why ? `Another repository, not opened: ${closed_why(u.why)}.` : 'Another repository, not opened yet.'; k.closed = k.got = true; k.loading = Promise.resolve(k); folders.push(k); this.at.set(u.path, k); }
     const F = [];
     for (const p of rest) {
       const f = base(p), body = spoken.get(p) || isBody(f) && mine.get(f.split('.')[0]), up = body || n, k = new Node(w, p, f, 'file', up);

@@ -66,6 +66,8 @@ export async function openFor(files, paths, most = Infinity, shut = []) {
   }
   return files;
 }
+/** why one stays closed, to go on with after “not opened: ”. Some reasons tell of it (“is …”), others are sentences of their own */
+export const closed_why = why => /^(is|could|was|has) /.test(why) ? 'it ' + why : why;
 const closed = (files, path, why) => ({ ...files, subs: files.subs.map(s => s.path === path ? { ...s, why } : s) });
 
 const FEW = 6;

@@ -139,16 +139,21 @@ const github = (r, more = {}, hash = '') => async say => {
   const all = from.owner(r); if (all) { token = null; return from.fromOwner(all, { say, open: (b => b.includes('/') || !were_open(all) || were_open(all).includes(b) ? b : '')(new URLSearchParams(hash.replace(/^#/, '')).get('b') || '') }); }       // a link into a repository opens it; one that was closed here stays closed when one only stood on its box
   if (token?.for !== which(r)) token = null; const word = token?.word; if (!more.branch) wanted = 'latest';
   try { const f = await from.fromGitHub(r, { ...more, say, ...(word ? { token: word } : {}) }); return word ? { ...f, closed: true } : f; }
-  catch (x) { if (word) token = null; if (x.private || x.used && !word) key(r, x.message, more, hash); throw x; }
+  catch (x) { if (word) token = null; if (x.private || x.used && !word) { key(r, x.message, more, hash); throw new Error(x.message.split('. ')[0]); } throw x; }      // the whole reason stands in the panel; the notice above the map says it in short
 };
 function key(r, why, more = {}, hash = '') {
   const w = el('input', { value: r, placeholder: 'owner/repository', ariaLabel: 'private GitHub repository', spellcheck: false, autocapitalize: 'off' }), i = el('input', { type: 'password', autocomplete: 'off', placeholder: 'github_pat_…', ariaLabel: 'GitHub token' });
   const go = () => { const to = repo(w.value), word = i.value.trim(); if (!to) { say('Write it as owner/repository, or paste its GitHub address.', true); return; } if (!word) { i.focus(); return; } i.value = ''; token = { for: which(to), word }; const same = to === r; open(github(to, same ? more : {}, same ? hash : ''), same ? hash : ''); };
   for (const f of [w, i]) f.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  const form = el('a', { target: '_blank', rel: 'noopener noreferrer' }), steps = el('ol'), told = () => {          // what is left to do on GitHub's form, for the repository that stands in the field
+    const to = repo(w.value), { owner, repo: name } = to ? from.address(to) : {}; form.href = from.token_form(owner); form.textContent = owner ? `Make a token for ${owner} on GitHub` : 'Make a token on GitHub';
+    steps.replaceChildren(...[`“Resource owner” must be ${owner || 'the account that the repository belongs to'}. If GitHub can’t find it or doesn’t offer it, the organization doesn’t allow such tokens, or you aren’t a member, only invited to the repository. Then only the way over your computer is left, below.`, `“Repository access”: choose “Only select repositories”, then ${name || 'the repository'}, and also the private ones inside it${owner ? ` that belong to ${owner}` : ' of the same owner'}.`, '“Generate token”, copy it, and paste it here.'].map(textContent => el('li', { textContent })));
+  }; w.addEventListener('input', told); told();
   panel(el('h2', { textContent: 'A private repository' }), why && el('p', { textContent: why + '.' }), w,
-    el('p', { textContent: 'It opens here with a GitHub token of yours. Make one that knows only this repository and may only read: under "Repository permissions", set "Contents" to "Read-only".' }),
-    el('p', {}, el('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener noreferrer', textContent: 'Make a token on GitHub' })),
+    el('p', { textContent: 'It opens here with a GitHub token of yours that may only read. On GitHub’s form that is filled in already; three things are left to you:' }),
+    el('p', {}, form), steps,
     i, el('div', { className: 'row' }, el('button', { textContent: 'Open with this token', on: go })),
+    el('p', { textContent: 'Such a token reaches the repositories of one owner. Private ones inside that belong to somebody else stay closed here.' }),
     el('p', { textContent: 'The token and the name go only to GitHub. The token stays in this page and is gone when you reload or open something else.' }),
     el('p', { textContent: 'Without a token: "kindfold open owner/repository" on your computer uses the GitHub access you already have.' }));
 }
@@ -588,7 +593,7 @@ function lent(n) { while (n && !n.sub?.open) n = n.up; return n; }
 function editing(n) {
   if (n.border) return [el('p', { textContent: `Another repository, ${n.border}. It isn't in this map; these lines lead into it.` }), !n.border.startsWith('./') && el('button', { textContent: 'Open that repository', on: () => open(github(n.border)) })].filter(Boolean);
   if (world.files.owner && !n.up) return [el('p', { textContent: 'Each box in here is a repository of its own. Tap one to open it in its place.' })];
-  if (n.closed) return [el('p', { textContent: n.sub?.why || 'What lies in here is not opened.' }), n.sub && !n.sub.open && el('button', { textContent: 'Open this repository here', on: () => door(n, true) })].filter(Boolean);
+  if (n.closed) return [el('p', { textContent: n.sub?.why ? from.closed_why(n.sub.why).replace(/^i/, 'I') + '.' : 'What lies in here is not opened.' }), n.sub && !n.sub.open && el('button', { textContent: 'Open this repository here', on: () => door(n, true) })].filter(Boolean);
   const inner = lent(n), alone = inner && /^github:([^@]+)/.exec(inner.sub.open.at);      // a change in it goes into a proposal of that repository, whichever map it is made on
   const F = files_of(n).filter(f => prop.now && world.files.list.some(x => x.path === f) || prop.now().has(f)), folder = n.dir !== undefined, dir = folder ? n.path : (n.file || '').split('/').slice(0, -1).join('/'), self = n === inner ? '' : n.of || (folder || n.path === n.file ? n.path : ''), pre = dir ? dir + '/' : '', b = (textContent, on, title) => el('button', { className: 'soft', textContent, title, on });
   return [el('div', { className: 'row edit', role: 'group', ariaLabel: 'Change it' }, ...F.slice(0, 5).map(f => b(F.length > 1 ? `✎ ${f.split('/').pop()}` : '✎ Edit', () => edit(f), `Edit ${f}`)), !n.concept && from.describing(n) && !prop.now().has(from.describing(n)) && b('✎ Say what this is', () => describe(n), 'Give it a name and a sentence; they lie in a file of their own'), folder && b('+ New file in here', () => ask('A new file', pre, 'What stands in it', async (p, t) => prop.add(p, t), true)),
