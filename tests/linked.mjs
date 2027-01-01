@@ -10,7 +10,7 @@ const PRIVATE = { at: 'github:one/plan@' + 'c'.repeat(40), closed: true }, OPEN 
 /** the map after somebody opened a link, made by the page itself: with the same words (edit), or through steps of its own */
 async function after(D, change, more, own) {
   const world = await read(files(D, more), { forms: structuredClone(packed) }); await world.fill(); asked.length = 0; const q = new Proposal(world); if (typeof change === 'function') await change(q); else for (const [k, v] of Object.entries(change)) await q.edit(k, v);
-  const p = new Proposal(world); await p.fromLink(await q.link('x')); await own?.(p); const w = await listed(world, p) || world; return { world, w, p, runs: w.nodes.filter(n => n.shape?.code).map(n => n.path), off: [...not_drawn(p, world.files.at.startsWith('github:') && !world.files.closed)] };
+  const p = new Proposal(world); await p.fromLink(await q.link('x')); await own?.(p); const w = await listed(world, p) || world; return { world, w, p, runs: w.nodes.filter(n => n.shape?.code).map(n => n.path), off: [...not_drawn(p, world.files.at.startsWith('github:') && !world.files.closed && !world.files.near)] };
 }
 const top = 'name = "mine"\npromise = "secret words"\nis = "thing"\n', code = `code = "${CODE}"\n`, uses = '[uses]\nlib = "stranger/lib@v1"\n', box = 'name = "foo"\npromise = "secret words"\nis = "thing"\n', pic = 'is = "shape"\nsays = "x"\n', dr = '[draw]\nshape = "pic"\n', sub = (path, D) => ({ subs: [{ path, id: '1', open: { ...files(D), name: path, at: 'folder:' + path } }] });
 const WAYS = [
@@ -34,7 +34,7 @@ const WAYS = [
   ['the same with its folder', { 'about.toml': top + dr, 'forms/pic.toml': pic }, async q => { await q.move('forms', 'z'); await q.edit('z/pic.toml', pic + code); await q.move('z', 'forms'); }],
   ['the hidden words about a file that is moved, and back', { 'about.toml': top, 'b/.kindfoldmap/a.py.toml': 'name = "a"\n', 'b/a.py': 'x = 1\n' }, async q => { await q.move('b/a.py', 'c/a.py'); await q.edit('c/.kindfoldmap/a.py.toml', 'name = "a"\n' + dr + uses); await q.move('c/a.py', 'b/a.py'); }],
 ];
-for (const [what, D, change, more = {}] of WAYS) for (const [where, M] of [['a folder', {}], ['a private repository', PRIVATE]]) {
+for (const [what, D, change, more = {}] of WAYS) for (const [where, M] of [['a folder', {}], ['a private repository', PRIVATE], ['a page made from a folder, with the name of its repository', { at: PRIVATE.at, near: true }]]) {
   const { world, w, p, runs, off } = await after(D, change, { ...more, ...M }); assert.deepEqual([runs, asked], [[], []], `${what}, in ${where}`); assert(off.length > 0, what);
   assert.equal(p.lost.length, 0); assert((await p.changes()).length > 0, 'it stays in the list'); assert.deepEqual(w.nodes.map(n => [n.path, n.kind, n.says]), world.nodes.map(n => [n.path, n.kind, n.says])); }
 // where everybody can read, a link counts as before; and there the ways above really lead to a program, so the test can tell
