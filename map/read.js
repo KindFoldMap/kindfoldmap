@@ -385,7 +385,7 @@ class Reader {
     const codes = L.filter(n => n.dir === undefined && (language(n.file) || /\.mdx$/i.test(n.file))).length; const first = this.filled === undefined; this.filled = false; if (first) this.likely = { imports: codes * 4, mentions: L.filter(n => n.dir === undefined && isMarkdown(n.file)).length * 4 }; await seen(); let n = 0, code = 0, round = ROUND; const one = async x => { await breath(); try { await x.load(); this.changed(x); if (x.uses && ++code === round) { round *= 3; if (first) this.share = codes / code; this.changed(null); } } catch (e) { w.wrong.push([x.path, e.message]); } if (++n % 25 === 0) this.say(`${n} of ${L.length} files read …`); };
     const later = n => n.dir === undefined && drawn(n); await pool(L.filter(n => !later(n)), AT_ONCE, one); await pool(L.filter(later), 2, one);
     this.filled = true; this.share = 1; this.likely = {}; this.bases(w.nodes); this.changed(null);
-    this.say(left ? `${left} files are read when you come near them` : ''); return { read: L.length, left };
+    this.say(''); return { read: L.length, left };
   }
 }
 function shape(texts, wrong) { return Object.fromEntries(Object.entries(texts).map(([n, t]) => [n, shaped(toml(t), FORM, `forms/${n}.toml`, wrong)])); }

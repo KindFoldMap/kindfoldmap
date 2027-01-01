@@ -31,7 +31,10 @@ const REST = 280; let resting = 0;                          // so long the point
 const map = new NestingMap($('map'), { onSelect: n => n ? box(n) : close(), onOpen: n => into(n), moved: n => { crumbs(map.here || n); ways_back(); hold_card(); }, onLine: (l, L, cable) => { if (big) told_parts(); const f = followed; followed = null; if (l) cable ? bundle(L, true) : card(l, L, true); else { uncard(); if (f && pane === 'box' && map.here) box(map.here, true); } }, onOver: (l, L, cable) => { clearTimeout(resting); if (kept) return; uncard(); if (l) resting = setTimeout(() => { if (!kept) cable ? bundle(L, false) : card(l, L, false); }, REST); }, onLaid: () => told_parts(), covered: () => $('panel').hidden || innerWidth >= 900 ? 0 : $('panel').offsetHeight });
 window.kindfoldmap = { map, open, get world() { return world; }, get proposal() { return prop; } };       // for whoever wants to try something in the browser's console
 
-function say(text, bad) { $('say').textContent = straight(text || ''); $('say').classList.toggle('bad', !!bad); }
+/** a notice has a line of its own above the map and lies over nothing. That line takes room, so it comes only with what the person did or with what went wrong, and it stays until they tap it or there is something new to say: never by itself a moment later */
+function say(text, bad) { $('say').textContent = straight(text || ''); $('say').classList.toggle('bad', !!bad); fit_map(); }
+/** the lines above the map have changed: it is measured at once, or it would stand there squeezed for a moment */
+const fit_map = () => { if (map.c.clientHeight !== Math.round(map.H)) map.size(); };
 const mine = () => prop ? prop.list.filter(s => !s.here) : [];                                 // what was proposed here on the map; the others are changes in the folder that are not committed yet
 async function trying(what) { try { return await what(); } catch (x) { say(x.message || String(x), true); } }
 
@@ -46,7 +49,7 @@ async function open(get, hash = '', handle = null) {
     files = await from.openSubs(files, { say, only: files.owner ? were_open(files.owner) : null, shut: closed_here, most: few(files) }); if (now !== turn) return; let w = await reading(files, now); if (now !== turn) return;
     if (waiting && Proposal.where(waiting) === files.at) hash = waiting;
     world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; bright = new Set(); looks.on = []; stood = new Set(); nets = new Set(); big = null; ticks = new Map(); opened_rows = new Set(); uncard(); unmenu(); $('changes').hidden = true; $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
-    await map.prepare(w); if (now !== turn) return; asked = null; $('welcome').hidden = !(get === own && !waiting && ITSELF.test(files.at)); map.show(w); relines(); say(''); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); list.show(w); shelved();
+    await map.prepare(w); if (now !== turn) return; asked = null; $('welcome').hidden = !(get === own && !waiting && ITSELF.test(files.at)); told_parts(); say(w.wrong.find(x => x[0] === '')?.[1]); map.show(w); relines(); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); list.show(w); shelved();
     const h = new URLSearchParams(hash.replace(/^#/, '')), b = h.get('b'), n = b ? w.nodes.find(n => n.path === b) : files.start ? w.nodes.find(n => n.path === files.start) : null;
     if (prop.list.length) await changed(!!h.get('p'));                                   // the address stays as it came until its changes are taken
     if (files.watch) stop = files.watch(f => { next = next.then(() => trying(async () => again(await as_left(f), now))); });
@@ -55,12 +58,12 @@ async function open(get, hash = '', handle = null) {
     if (fresh && now > 1 && !came) history.pushState(null, '', location.href); came = false;                         // the browser's Back leads to the project before
     if (h.get('p')) await linked(hash); else if (n) { map.go(n, false); map.select(n); box(n); }
     if (!h.get('p')) address(n || null);
-    (world === w ? map.strands.laid(4000).then(() => w.fill()) : Promise.resolve({})).then(({ left }) => { if (now !== turn || w !== world) return; read_through(); wrong(); const cut = w.wrong.find(x => x[0] === ''); if ($('say').classList.contains('bad')) return; say(cut ? cut[1] : left ? `${left} files are read when you come near them` : ''); const t = $('say').textContent; if (t) setTimeout(() => $('say').textContent === t && say(''), 8000); });
+    (world === w ? map.strands.laid(4000).then(() => w.fill()) : Promise.resolve({})).then(() => { if (now === turn && w === world) { read_through(); wrong(); } });
   });
 }
-let progress = '';                                          // how far the reading is: it takes the place of nothing that somebody still has to read
+let progress = '';                                          // how far the reading is, as long as one waits for a map: it goes on in the line that says “opening”, and opens none itself. Once the map is there, the row above it, the lines and the search say so
 const w_of = now => now === turn && world && map.world === world;      // the map shows what is being read
-const watching = now => ({ say: t => { const s = $('say').textContent; if (now === turn && !world?.files.live && (!s || s === progress || /^opening /.test(s))) { say(t); progress = $('say').textContent; } }, changed: n => { if (now === turn && !n) { map.changed(null); if (w_of(now)) read_through(); } else if (now === turn && map.world.nodes.includes(n)) { map.changed(n); if (map.here === n && pane === 'box') box(n, true); } } });
+const watching = now => ({ say: t => { const s = $('say').textContent; if (t && s && now === turn && !world?.files.live && (s === progress || /^opening /.test(s))) { say(t); progress = $('say').textContent; } }, changed: n => { if (now === turn && !n) { map.changed(null); if (w_of(now)) read_through(); } else if (now === turn && map.world.nodes.includes(n)) { map.changed(n); if (map.here === n && pane === 'box') box(n, true); } } });
 const reading = (files, now) => from.read(files, watching(now));
 /** the map as what is proposed makes it: changed texts, names, links and lists of libraries; null if it is no different */
 async function listed(w, p, now) {
@@ -99,7 +102,7 @@ async function uncommitted(w, files, own) {
   return p;
 }
 function told_lost(lost) {
-  const w = lost.filter(s => s.closed).length, n = lost.length - w; if (w && !n) say(`${w === 1 ? 'One change lies' : w + ' changes lie'} in a repository that is closed here. ${w === 1 ? 'It waits' : 'They wait'} in the list, and ${w === 1 ? 'comes' : 'come'} back when you open it.`); if (w && !n) { const t = $('say').textContent; setTimeout(() => $('say').textContent === t && say(''), 12000); }
+  const w = lost.filter(s => s.closed).length, n = lost.length - w; if (w && !n) say(`${w === 1 ? 'One change lies' : w + ' changes lie'} in a repository that is closed here. ${w === 1 ? 'It waits' : 'They wait'} in the list, and ${w === 1 ? 'comes' : 'come'} back when you open it.`);
   if (n) say(`${n === 1 ? 'A change' : n + ' changes'} of yours no longer ${n === 1 ? 'fits' : 'fit'}, because the file changed meanwhile. ${n === 1 ? 'It is' : 'They are'} kept in the list.`, true);
 }
 /** soon: somebody waits for it, so what is near comes at once and the rest while one looks */
@@ -260,7 +263,7 @@ function finding() {
 }
 let more_now = null;                                       // the map whose further files are being read now
 /** the next part of a big repository, when somebody asks for it; the list stays open and fills up */
-function read_more() { const w = more_now = world; finding(); w.fill().catch(() => { }).then(() => { if (more_now === w) more_now = null; if (w === world) { read_through(); wrong(); if (!$('say').classList.contains('bad')) say(''); if (!$('found').hidden) finding(); } }); }
+function read_more() { const w = more_now = world; finding(); w.fill().catch(() => { }).then(() => { if (more_now === w) more_now = null; if (w === world) { read_through(); wrong(); if (!$('found').hidden) finding(); } }); }
 $('find').addEventListener('input', finding);
 $('find').addEventListener('keydown', e => { if (e.key === 'Escape') { $('found').hidden = true; $('find').blur(); } if (e.key === 'Enter') $('found').querySelector(':scope > button')?.click(); });
 $('map').addEventListener('pointerdown', () => { $('found').hidden = true; shut(); unmenu(); });
@@ -630,7 +633,7 @@ function many_of(k) {
   return own.length && whole && k > 1 ? `${own.length === 1 ? '1 folder' : own.length + ' folders'}, ${k} files` : k === 1 ? '1 change' : `${k} changes`;
 }
 function count() { const k = prop.size + (prop.lost || []).length; const b = prop.canBack, f = prop.canForth; $('changes').hidden = !k && !f; $('proposal').textContent = many_of(k); $('proposal').hidden = !k; $('back').disabled = !b; $('forth').disabled = !f; $('back').title = b ? 'Undo: ' + said(b) : 'Nothing to undo'; $('forth').title = f ? 'Redo: ' + said(f) : 'Nothing to redo'; }
-function turnback(which) { next = next.then(() => trying(async () => { const s = which === 'back' ? prop.back() : await prop.forth(); if (!s) return; await changed(); say((which === 'back' ? 'Undone: ' : 'Done again: ') + said(s)); const t = $('say').textContent; setTimeout(() => $('say').textContent === t && say(''), 4000); if (pane === 'proposal') proposal(); else if (pane === 'box' && map.here) box(map.here, true); })); }
+function turnback(which) { next = next.then(() => trying(async () => { const s = which === 'back' ? prop.back() : await prop.forth(); if (!s) return; await changed(); say((which === 'back' ? 'Undone: ' : 'Done again: ') + said(s)); if (pane === 'proposal') proposal(); else if (pane === 'box' && map.here) box(map.here, true); })); }
 for (const w of ['back', 'forth']) $(w).addEventListener('click', () => turnback(w));
 // Escape lets go of the last thing one took, wherever on the page one stands; what one is writing stays
 addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && world && !e.target.closest?.('input,textarea,select,[contenteditable],#doors,#found')) { e.preventDefault(); if (!$('menu').hidden) unmenu(); else if (map.strands.thread || map.here) map.release(); else close(); } });
@@ -687,7 +690,7 @@ async function proposal() {
 function committing(list, own) {
   const { lines, odd } = commands(list), text = lines.join('\n');
   panel(el('h2', { textContent: 'Commit or pull request' }), el('p', { textContent: 'This page changes nothing in your git. Type this in a terminal, in the top folder of the repository:' }), lines.length ? el('pre', { textContent: text }) : el('p', { textContent: 'None of the ticked files can be typed safely.' }),
-    el('div', { className: 'row' }, lines.length > 0 && el('button', { textContent: 'Copy it', on: () => trying(async () => { await navigator.clipboard.writeText(text); say('Copied.'); setTimeout(() => $('say').textContent === 'Copied.' && say(''), 4000); }) }), el('button', { className: 'soft', textContent: '← back', on: () => proposal() })),
+    el('div', { className: 'row' }, lines.length > 0 && el('button', { textContent: 'Copy it', on: ({ currentTarget: b }) => trying(async () => { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy it', 4000); }) }), el('button', { className: 'soft', textContent: '← back', on: () => proposal() })),
     lines.length > 0 && el('p', { textContent: 'The first line empties what you had staged, so that only the ticked files go in. Your files stay as they are; a choice of single lines you staged is lost.' }),
     el('p', { textContent: 'For a pull request: before it "git switch -c a-short-name", after it "git push -u origin HEAD". GitHub then answers with the address where you open the pull request.' }),
     own > 0 && el('p', { textContent: `${own} ${own === 1 ? 'change is' : 'changes are'} only on this map so far: write ${own === 1 ? 'it' : 'them'} into your folder first, then ${own === 1 ? 'it is' : 'they are'} in this list, too.` }), odd.length > 0 && el('p', { textContent: 'Left out, because their names hold signs that a terminal could take for a command: ' + odd.slice(0, 20).map(visible).join(', ') + (odd.length > 20 ? ` … ${odd.length} in all` : '') }));
@@ -707,13 +710,13 @@ async function writing() {
     prop.steps = prop.steps.filter(s => s.here || s.do === 'note' || rest.has(s.path) || rest.has(s.to)); prop.files = null; pane = 'proposal'; if (!prop.list.length) close();
     next = next.then(() => trying(async () => again(await from.fromPicker(files.handle), now))); await next; if (now !== turn) return;
     if (left.length) throw new Error(`${ok.length} files are written, ${left.length} are not: ` + left.slice(0, 5).map(([f, y]) => `"${f}" ${y}`).join('; '));
-    say(`Written into your folder: ${ok.length} ${ok.length === 1 ? 'file' : 'files'}. Nothing is committed.`); setTimeout(() => $('say').textContent.startsWith('Written') && say(''), 8000);
+    say(`Written into your folder: ${ok.length} ${ok.length === 1 ? 'file' : 'files'}. Nothing is committed.`);
   }); };
   panel(el('h2', { textContent: `Write into "${files.handle.name}"` }), el('p', { textContent: `${P.length === 1 ? 'This file changes' : `These ${P.length} files change`} on your computer. Your browser asks you once more. Nothing is committed.` }),
     ...P.map(c => el('div', { className: 'one', style: { '--l': W[c.do][1] } }, el('b', { textContent: W[c.do][0] }), c.path)),
     el('div', { className: 'row' }, el('button', { textContent: P.length === 1 ? 'Write this file' : `Write these ${P.length} files`, on: go }), el('button', { className: 'soft', textContent: '← back', on: () => proposal() })));
 }
-async function handing(b, go) { try { say(await go()); setTimeout(() => say(''), 5000); } catch (x) { say(x.message, true); } }
+async function handing(b, go) { try { say(await go()); } catch (x) { say(x.message, true); } }
 
 // what no address can hold is gone with a reload: the browser asks first
 addEventListener('beforeunload', e => { if (world && mine().length && (world.files.closed || !whole(world.files.at))) e.preventDefault(); });
