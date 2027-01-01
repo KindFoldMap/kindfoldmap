@@ -106,9 +106,11 @@ function told_lost(lost) {
   const w = lost.filter(s => s.closed).length, n = lost.length - w; if (w && !n) say(`${w === 1 ? 'One change lies' : w + ' changes lie'} in a repository that is closed here. ${w === 1 ? 'It waits' : 'They wait'} in the list, and ${w === 1 ? 'comes' : 'come'} back when you open it.`);
   if (n) say(`${n === 1 ? 'A change' : n + ' changes'} of yours no longer ${n === 1 ? 'fits' : 'fit'}, because the file changed meanwhile. ${n === 1 ? 'It is' : 'They are'} kept in the list.`, true);
 }
+/** which repositories inside are open, and why the others are not: in a folder that is followed this can change while its commit stays */
+const which_open = f => JSON.stringify((f.subs || []).map(s => [s.path, s.id, !!s.open, s.why]));
 /** soon: somebody waits for it, so what is near comes at once and the rest while one looks */
 async function again(files, now, soon = false) {
-  if (now !== turn) return; const old = world, anew = files.commit !== old.files.commit || !files.commit; let w = old, moved = anew;
+  if (now !== turn) return; const old = world, anew = files.commit !== old.files.commit || !files.commit || which_open(files) !== which_open(old.files); let w = old, moved = anew;
   if (anew) { w = await reading(files, now); if (!soon) await w.fill?.(); } let p; try { p = await uncommitted(w, files, [...mine(), ...(prop.lost || [])]); } catch (x) { if (x.old) return; throw x; }      // it changed once more while we were reading: the next files are on their way
   p.undone = prop.undone; const r = await listed(w, p, now); if (r) { w = r; moved = true; if (!soon) await w.fill(); } if (moved) await map.prepare(w); if (now !== turn) return; const typing = pane === 'write', h = map.here; w.files = files; prop = p; if (moved) swapped(w); if (soon) w.fill().then(() => { if (w === world) { read_through(); wrong(); } });
   await lay(); map.marks(prop.list); count(); if (typing) return; if (pane === 'proposal') proposal(); else if (pane === 'box' && h) { const n = map.here; n ? box(n, true) : close(); }

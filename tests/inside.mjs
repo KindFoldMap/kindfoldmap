@@ -1,5 +1,5 @@
 // what the page makes of the repositories inside: how many open by themselves, whose a change is, and what follows the folder
-import assert from 'node:assert/strict'; import { join, openNear, openSub, openSubs, shutSub, theirs } from '../map/subs.js'; import { Proposal } from '../map/propose.js'; import { side } from '../map/side.js'; import { fromOwn } from '../map/own.js';
+import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import { join, openNear, openSub, openSubs, shutSub, theirs } from '../map/subs.js'; import { Proposal } from '../map/propose.js'; import { side } from '../map/side.js'; import { fromOwn } from '../map/own.js';
 const repo = (n, size, inner = {}, changed = []) => ({ name: n, at: 'folder:' + n, near: true, list: Array.from({ length: size }, (_, i) => ({ path: `f${i}`, size: 10 })), left: [], wrong: [], changed, commit: 'c', text: async p => `${n} ${p}`, bytes: async () => null, subs: Object.entries(inner).map(([path, f]) => ({ path, id: '1', many: f.list.length, size: f.list.length * 10 })), sub: async p => { if (!inner[p]) throw new Error('is not there'); return inner[p]; } });
 const open = f => f.subs.filter(s => s.open).map(s => s.path).sort(), code = repo('code', 3, {}, [{ path: 'f1', how: 'edit', before: 'a\nb\n', after: 'a\nc\n' }, { path: 'f2', how: 'move', to: 'g', before: 'x', after: 'x' }]), make = () => repo('mega', 2, { big: repo('big', 50), part: repo('part', 5, { code }), side: repo('side', 5) });
 let f = await openNear(make(), { files: 100, bytes: 1e6 }); assert.deepEqual(open(f), ['big', 'part', 'part/code', 'side']); assert.equal(await f.text('part/code/f1'), 'code f1');
@@ -22,5 +22,15 @@ const asked = []; globalThis.fetch = async u => { asked.push(String(u)); return 
 assert.deepEqual(o.list, [{ path: 'a', size: 2 }, { path: 'p.png', size: 9 }, { path: 'q.png', size: 9 }, { path: 'r.bin', size: 9 }]); for (const p of ['p.png', 'q.png', 'r.bin', 'z']) await assert.rejects(o.bytes(p)); assert.equal(o.subs[0].why, 'is not there'); assert.deepEqual(asked, []);
 { // those of one depth are fetched side by side
   let now = 0, top = 0; const g = make(), slow = f => ({ ...f, sub: async p => { top = Math.max(top, ++now); await new Promise(r => setTimeout(r, 5)); now--; return slow(await f.sub(p)); } }); f = await openNear(slow(g), { files: 100, bytes: 1e6 }); assert.deepEqual(open(f), ['big', 'part', 'part/code', 'side']); assert.equal(top, 3);
+}
+{ // one opened or closed by hand in a folder that is followed: the folder's commit stays, and the map is read anew all the same. again() is taken out of the page as it stands there
+  const page = readFileSync(new URL('../map/app.js', import.meta.url), 'utf8'), cut = (from, to) => { const a = page.indexOf(from); return a < 0 ? '' : page.slice(a, page.indexOf(to, a) + to.length); };
+  const code = cut('const which_open', ';\n') + cut('async function again(', '\n}\n'); assert.match(code, /async function again\(/);
+  const after = async (old, files) => { let read = 0, shown = 0; const plain = { steps: [], list: [], lost: [] }, none = () => { }, map = { here: null, prepare: async () => { }, marks: none };
+    const now = { world: { files: old, nodes: [] }, turn: 1, prop: plain, pane: null, map, reading: async f => { read++; return { files: f, nodes: [] }; }, uncommitted: async () => ({ ...plain }), mine: () => [], anybodys: () => true, from: { strange: () => [] }, proposed: () => [], listed: async () => null, swapped: w => { shown++; now.world = w; }, lay: async () => { }, count: none, read_through: none, wrong: none, proposal: none, box: none, close: none };
+    const at = await new Function('now', `with (now) { ${code}; return again; }`)(now)(files, 1); assert.equal(at, undefined); assert.equal(now.world.files, files); return [read, shown]; };
+  const shut = { ...make(), watch: () => () => { } }, one = await openSub(shut, 'part'), two = await openSub(one, 'part/code'); assert.deepEqual([one.commit, two.commit], [shut.commit, shut.commit]);
+  for (const [what, a, b] of [['opened', shut, one], ['one in it opened', one, two], ['that one closed', two, shutSub(two, 'part/code')], ['closed', one, shutSub(one, 'part')], ['opened again', shutSub(one, 'part'), await openSub(shutSub(one, 'part'), 'part')]]) assert.deepEqual(await after(a, b), [1, 1], what + ': the map must be read anew');
+  assert.deepEqual(await after(one, { ...one }), [0, 0], 'a change in a text alone reads nothing anew'); assert.deepEqual(await after(one, { ...one, commit: 'd' }), [1, 1]);
 }
 console.log('ok');
