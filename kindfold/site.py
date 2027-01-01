@@ -4,7 +4,7 @@ from . import border, text
 from .built import VERSION, alike, tags_of
 from .draw import CSS, draw, e, only, q
 from .home import CLOSED, HOME
-from .live import BIGGEST, HUB, MAP, MOST, Here, Live, Trouble, every
+from .live import BIGGEST, HUB, MAP, MOST, Here, Live, Trouble, every, stamped
 from .read import HERE
 from .uses import DEEP, MANY, SIZE, beside, found, given, listed, raw, step, written
 
@@ -112,7 +112,7 @@ def the_parts(out):
             for f in os.listdir(d):
                 if f.endswith(('.html', '.css', '.js')) or f == 'forms.json': os.remove(os.path.join(d, f))
             if not os.listdir(d): os.rmdir(d)
-    first = re.sub(rb'\b(href|src)="([\w-]+\.(?:js|css))"', lambda m: b'%s="%s/%s"' % (m[1], name.encode(), m[2]), first); os.makedirs(os.path.join(out, name), exist_ok=True)
+    first = re.sub(rb'\b(href|src)="([\w-]+\.(?:js|css))"', lambda m: b'%s="%s/%s"' % (m[1], name.encode(), m[2]), stamped(first)); os.makedirs(os.path.join(out, name), exist_ok=True)
     for f, b in [*((f'{name}/{f}', b) for f, b in parts.items()), *((f, parts[f]) for f in ('forms.json', 'lock.html')), ('index.html', first)]:      # the two at the top are for a page that was opened before the folders had names, and still asks for them there
         with open(os.path.join(out, f), 'wb') as o: o.write(b)
     return len(first) + sum(map(len, parts.values()))

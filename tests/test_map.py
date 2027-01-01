@@ -70,6 +70,16 @@ class Map(unittest.TestCase):
             site.site(t); b = open(os.path.join(t, 'about.html'), encoding='utf8').read(); self.assertNotIn('can’t be drawn', b); self.assertIn('src="data:image/png;base64,', b)
             for f in ('forms.json', 'lock.html'): self.assertTrue(os.path.isfile(os.path.join(t, f)), f)      # a page that was open before the update asks for them there
 
+    def test_the_page_says_which_build_it_is(self):
+        """a picture of the page is enough to know which one it was; nobody writes the number by hand"""
+        from unittest import mock
+        from kindfold import live, site
+        line = lambda t: re.search(r'<a id="build"[^>]*>([^<]*)</a>', t)[1]; self.assertEqual(line(words(os.path.join(HERE, 'map', 'index.html'))), 'KindFoldMap')
+        with tempfile.TemporaryDirectory() as t: site.the_parts(t); self.assertEqual(line(words(os.path.join(t, 'index.html'))), f'KindFoldMap {live.build()}'); self.assertRegex(live.build(), r'^\d+\.\d+\.\d+( · [0-9a-f]{7}\+?)?$')
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(live, 'HERE', t):
+            run = lambda *a: subprocess.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@example.org', '-C', t, *a], check=True, capture_output=True, text=True).stdout.strip(); shutil.copy(os.path.join(HERE, 'pyproject.toml'), t); os.mkdir(t + '/map'); open(t + '/map/a.js', 'w').close(); new = live.build.__wrapped__; version = new()
+            self.assertRegex(version, r'^\d+\.\d+\.\d+$'); run('init', '-q'); self.assertEqual(new(), version); run('add', '.'); run('commit', '-qm', 'one'); c = run('rev-parse', 'HEAD')[:7]; self.assertEqual(new(), f'{version} · {c}'); open(t + '/map/b.js', 'w').close(); self.assertEqual(new(), f'{version} · {c}+')
+
     def test_a_new_page_never_takes_the_parts_of_an_older_one(self):
         """a browser keeps each file for a while: what index.html asks for changes its address when it changes itself, and what somebody else put there stays"""
         from unittest import mock

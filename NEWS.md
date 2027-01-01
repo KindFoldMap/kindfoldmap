@@ -6,6 +6,7 @@
 - A sort with more than 1,500 lines is no longer left off: it is drawn from folder to folder, one line for all, thicker the more files it stands for. The card says how many files, tests apart, and how many the other way.
 - A notice has a line of its own above the map and covers nothing any more. It stays until you tap it. How many files are left unread stands where you search.
 - The cross of a card always closes it, and so does going back. On a phone, a tap on the map beside an open card, menu or list closes it and does nothing else.
+- **Below the map stands which KindFoldMap it is**, for example “KindFoldMap 0.1.0 · fba96b9”: its version and the commit it was made from. So a picture of the page says which one it was. Tap it, and you see what is new.
 
 ## v0.1.0, January 2027
 

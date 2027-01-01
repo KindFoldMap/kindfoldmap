@@ -3,7 +3,7 @@
 WHERE is a folder, host:path or ssh://host/path, or owner/repository on GitHub. Git and ssh are the ones of the person who calls it,
 so what they may read, the map can show, and no key ever comes near the page. It only looks: nothing of the folder is run, nothing in it is changed.
 The page talks to this program alone, on 127.0.0.1, and only who knows the word in the address gets an answer."""
-import collections, concurrent.futures, copy, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socketserver, stat, subprocess, sys, tempfile, threading, time
+import collections, concurrent.futures, copy, functools, hashlib, hmac, importlib.metadata, json, os, re, secrets, shlex, shutil, signal, socketserver, stat, subprocess, sys, tempfile, threading, time, tomllib
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlsplit
 from . import uses
@@ -505,7 +505,7 @@ class Answer(BaseHTTPRequestHandler):
         if not u.path.startswith('/live/'):
             f = u.path[1:] or 'index.html'
             if f not in os.listdir(MAP) or os.path.splitext(f)[1] not in TYPES: return self.give(404, 'is not there')
-            with open(os.path.join(MAP, f), 'rb') as o: return self.give(200, o.read(), TYPES[os.path.splitext(f)[1]], f == 'lock.html')
+            with open(os.path.join(MAP, f), 'rb') as o: return self.give(200, stamped(o.read()) if f == 'index.html' else o.read(), TYPES[os.path.splitext(f)[1]], f == 'lock.html')
         if h.get('Sec-Fetch-Site', 'same-origin') != 'same-origin' or not hmac.compare_digest(h.get('X-KindFold', '').encode('utf8', 'replace'), s.word.encode()): return self.give(403, 'not for you')
         try:
             if u.path == '/live/world': return self.give(200, json.dumps(s.live.fresh(), ensure_ascii=False), 'application/json')
@@ -517,6 +517,29 @@ class Answer(BaseHTTPRequestHandler):
             if u.path == '/live/library': return self.give(*s.live.library(q.get('at', ''), q.get('in', '')))
             self.give(404, 'is not there')
         except Trouble as x: self.give(502, str(x))
+
+
+@functools.cache
+def build():
+    """which KindFoldMap this is, for the line below the map: its version, and the commit it was made from, with a + when something in it isn't committed. Installed, it knows what pip wrote down: the commit, too, if it came from a repository. Never the commit of the folder that is shown"""
+    try:
+        with open(os.path.join(HERE, 'pyproject.toml'), 'rb') as f: p = tomllib.load(f)['project']
+        if p['name'] != 'kindfold': raise KeyError
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        try: d = importlib.metadata.distribution('kindfold'); c = json.loads(d.read_text('direct_url.json') or '{}').get('vcs_info', {}).get('commit_id', '')
+        except (importlib.metadata.PackageNotFoundError, ValueError): return ''
+        return d.version + f' · {c[:7]}' * bool(re.fullmatch('[0-9a-f]{40}', c))
+    at = Here(HERE)
+    try:
+        c = at.git('rev-parse', '--verify', '--quiet', 'HEAD^{commit}', may=(0, 1)).decode().strip()[:7] if at.gitdir and not at.start else ''
+        return p['version'] + (f' · {c}' + '+' * bool(at.git('status', '--porcelain', '--', 'map').strip()) if c else '')
+    except (Trouble, OSError): return p['version']
+    finally: at.close()
+
+
+def stamped(page):
+    """index.html with the build in it, so that a picture of the page says which one it was"""
+    return re.sub(rb'(<a id="build"[^>]*>KindFoldMap)[^<]*', lambda m: m[1] + b' ' + build().encode(), page, count=1)
 
 
 def go(where, browser=True, port=0):
