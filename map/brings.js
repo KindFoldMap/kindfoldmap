@@ -16,7 +16,7 @@ export function brings(projects, itself = {}) {
   /** what a tap does, in the words of the kind itself; what this map can't do is said, too */
   const able = (k, d) => {
     const A = offers(forms, k), can = A.filter(a => !a.no); if (!A.length) return '';
-    return [...can.map(a => `“${a.label}”${a.says ? `: ${a.says}` : ''}. ${a.sort === 'sets' ? 'The button stands in its card, and you write' : d.draw?.tick === a.field ? 'Tap the tick, or the button in its card; it changes' : 'The button stands in its card; it changes'} “${a.name}”.`), ...A.filter(a => a.no).map(a => `“${a.label}” can’t be done here: ${a.no}.`), can.length && 'Each is a proposal, and one tap takes it back.'].filter(Boolean).join(' ');
+    return [...can.map(a => `“${a.label}”${a.says ? `: ${a.says}` : ''}. ${a.sort === 'sets' ? 'The button stands in its card, and you write' : d.draw?.tick === a.field ? 'Tap the button in its card, or the tick itself where it is large enough for a finger; it changes' : 'The button stands in its card; it changes'} “${a.name}”.`), ...A.filter(a => a.no).map(a => `“${a.label}” can’t be done here: ${a.no}.`), can.length && 'Each is a proposal, and one tap takes it back.'].filter(Boolean).join(' ');
   };
   const TOLD = {
     kind(f, k) {

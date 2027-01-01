@@ -316,10 +316,10 @@ const cut = t => t.length > 60000 ? t.slice(0, 60000) + '\n… the rest is longe
 const files_of = n => [...new Set([n.file, ...(n.md || []), n.readme].filter(Boolean))];
 function box(n, again) {
   if (n.ghost) { proposal(); return; } if (!again && !prop.list.length) address(n);
-  const text = el('div');
+  const text = el('div'), can = can_do(n), first = can[0]?.classList.contains('row') ? [can.shift()] : [];      // the buttons stand right below the name: on a phone held sideways the card is so low that they would lie half below its edge, and there the ticks of the map are too small for a finger
   const hub = on_github(n); if (!$('side').hidden) list.here(n);
-  panel(el('h2', { textContent: n.name }), el('small', { textContent: `${plain(n.kind)}${n.path ? ' · ' + n.path : ''}` }), n.says && el('p', { textContent: n.says }), asked?.on.get(n)?.text && el('div', { className: 'one', style: { '--l': asked.on.get(n).yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: asked.asks + ' ' }), asked.on.get(n).text),
-    ...following(n), ...can_do(n), hub && el('p', {}, el('a', { className: 'out', href: hub, target: '_blank', rel: 'noopener noreferrer' }, 'See it on GitHub ', icon(DRAWN.away, 14))), ...done_here(n), ...editing(n),
+  panel(el('h2', { textContent: n.name }), el('small', { textContent: `${plain(n.kind)}${n.path ? ' · ' + n.path : ''}` }), ...first, n.says && el('p', { textContent: n.says }), asked?.on.get(n)?.text && el('div', { className: 'one', style: { '--l': asked.on.get(n).yes ? '#0b6b3a' : '#b3261e' } }, el('b', { textContent: asked.asks + ' ' }), asked.on.get(n).text),
+    ...following(n), ...can, hub && el('p', {}, el('a', { className: 'out', href: hub, target: '_blank', rel: 'noopener noreferrer' }, 'See it on GitHub ', icon(DRAWN.away, 14))), ...done_here(n), ...editing(n),
     n.pages?.length > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'On the web' }), ...n.pages.map(w => el('div', {}, el('small', { textContent: plain(w.name) + ' ' }), el('a', { className: 'out', href: w.url, target: '_blank', rel: 'noopener noreferrer' }, w.url + ' ', icon(DRAWN.away, 13)), w.says && el('small', { textContent: ' ' + visible(String(w.says)) })))),
     ...callers(n), ...told_side(n, text),
     n.shape && !n.plain && el('p', {}, el('small', { textContent: `Drawn by "${n.shape.name}"${n.shape.library ? ` of the library "${n.shape.library}"` : ''}. What the drawing says is that program's word.` })));
