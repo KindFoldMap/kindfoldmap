@@ -5,7 +5,7 @@ import { toml, table, isTable } from './toml.js';
 import { around, beside, firstOf, headOf, imports, isMarkdown, language, mentions, names, pieces, readable, tested } from './code.js';
 export { fromGitHub, fromPicker, fromInput, fromDrop, fromLive, address, token_form } from './files.js';
 import { anew, picture, pictured } from './picture.js';
-import { Words, libraries, step } from './uses.js';
+import { Words, libraries, step, written } from './uses.js';
 import { marked } from './org.js';
 import { outside, repoAt, same } from './border.js';
 import { asks, fits, page, told } from './built.js';
@@ -102,15 +102,12 @@ class Node {
 export async function read(files, { say = () => { }, changed = () => { }, forms } = {}) { anew(String(files.at).replace(/@.*$/, '')); return new Reader(files, say, changed).run(forms); }
 /** the same folder as a proposal makes it: every changed text stands on the map as it would be, and the lists of libraries count at once. null if nothing is different from how it was read. text(path) → the proposed text of a file, or undefined.
     A changed .toml that can't be read leaves the box as its file has it.
-    What was fetched once is not fetched again: texts, libraries and pictures are handed on. held: libraries that stay out, see strange() */
-export async function listed_anew(world, text, { held = new Set(), say = () => { }, changed = () => { } } = {}) {
+    What was fetched once is not fetched again: texts, libraries and pictures are handed on. held: what has to wait, see strange() */
+export async function listed_anew(world, text, { held = null, say = () => { }, changed = () => { } } = {}) {
   const old = world.reader, lists = new Map(), over = new Map(); for (const f of world.files.list) { const t = text(f.path); if (t !== undefined && await says_more(old, f.path, t)) over.set(f.path, t); }
-  const wait = [...held].filter(p => over.has(p));
-  for (const [p, was] of old.lists) { const t = text(p); if (t === undefined) continue; let u; try { u = toml(t).uses; } catch { continue; } u = isTable(u) ? u : null;
-    if (u && held.size) { for (const n of Object.keys(u)) if (held.has(place(u[n]))) { if (was && n in was) u[n] = was[n]; else delete u[n]; } if (!was && !Object.keys(u).length) u = null; }
-    if (JSON.stringify(u) !== JSON.stringify(was)) lists.set(p, u); }
-  if (JSON.stringify([...lists]) === JSON.stringify([...old.asked]) && JSON.stringify([...over]) === JSON.stringify([...old.changes]) && wait.join('\n') === old.wait.join('\n')) return null;
-  return new Reader(world.files, say, changed, old, lists, over, wait).run();
+  for (const [p, was] of old.lists) { const t = text(p); if (t === undefined) continue; let u; try { u = toml(t).uses; } catch { continue; } u = isTable(u) ? u : null; if (JSON.stringify(u) !== JSON.stringify(was)) lists.set(p, u); }
+  if (JSON.stringify([...lists]) === JSON.stringify([...old.asked]) && JSON.stringify([...over]) === JSON.stringify([...old.changes]) && (held?.key || '') === (old.gate?.key || '')) { if (held) for (const x of old.gate) held.add(x); return null; }
+  return new Reader(world.files, say, changed, old, lists, over, held).run();
 }
 
 /** does a changed text say anything new to the map? A .toml only when it can be read and means something else; its list of libraries is looked at apart, for some of them may have to wait */
@@ -118,16 +115,22 @@ async function says_more(old, p, t) {
   if (!/\.toml$/i.test(p)) return true; let a, b; try { b = toml(t); } catch { return false; } try { a = toml(await old.stored(p)); } catch { return true; }
   if (old.lists.has(p)) { delete a.uses; delete b.uses; } return JSON.stringify(a) !== JSON.stringify(b);
 }
+/** the place that a line of a list names */
 const place = v => isTable(v) ? v.from : v;
-/** what a proposal would set running: the libraries in its lists that don't stand in the folder's own, and every changed program among the forms (forms/NAME.js). Whoever sent the proposal chose them, and a way of drawing gets the words of the boxes it draws */
-export function strange(world, text) {
-  const out = new Set(); for (const [p, was] of world.reader.lists) { const t = text(p); let u; try { u = t !== undefined && toml(t).uses; } catch { } if (!isTable(u)) continue; const own = new Set(Object.values(was || {}).map(place)); for (const v of Object.values(u)) if (!own.has(place(v))) out.add(place(v)); }
-  for (const { path } of world.files.list) if (/(^|\/)forms\/[^/]+\.js$/i.test(path) && text(path) !== undefined) out.add(path); return out;
+/** What a proposal of somebody else would set running waits until one says "Load it": every library and every drawing program that the map has not without it. Whoever sent the proposal chose them, and a way of drawing gets the words of the boxes it draws.
+    Not a list of places to look at, but asked where a library is fetched and where a program comes to its form, see Reader.run(). world: the map without the proposal. loaded: what somebody let in by its name. The set itself fills while the map is read: the addresses of libraries, and the files of programs */
+export const strange = (world, loaded = new Set()) => new Gate(world.reader, loaded);
+class Gate extends Set {
+  constructor(before, loaded) { super(); this.before = before; this.loaded = new Set(loaded); this.codes = new Set(before.programs.values()); this.key = JSON.stringify([[...before.reached].sort(), [...before.programs].sort(), [...this.loaded].sort()]); }
+  /** may this library be asked for? */
+  asks(name) { if (this.before.reached.has(name) || this.loaded.has(name)) return true; this.add(name); return false; }
+  /** the program that may draw: this one, or the one that stood there before, or none */
+  runs(file, code) { if (this.codes.has(code) || this.loaded.has(file)) return code; this.add(file); return this.before.programs.get(file); }
 }
 
 class Reader {
-  constructor(files, say, changed, old, asked = new Map(), over = new Map(), wait = []) {
-    this.changes = over; this.was = old?.lists; this.wait = wait;     // changes: path → the text as it is proposed. wait: those of them that are programs and don't run yet, see strange()
+  constructor(files, say, changed, old, asked = new Map(), over = new Map(), gate = null) {
+    this.changes = over; this.was = old?.lists; this.gate = gate; this.reached = new Set(); this.programs = new Map();     // changes: path → the text as it is proposed. gate: what has to wait, see strange(). reached, programs: the libraries from elsewhere that this map asked for, and the programs out of its own files: file → code
     this.files = files; this.say = say; this.changed = changed; this.texts = old?.texts || new Map(); this.pictures = old?.pictures || new Map(); this.packed = old?.packed; this.library = old?.library; this.within = old?.within; this.hub = old?.hub || new Map(); this.asked = asked; this.at = new Map();                 // path → node, folders and files alike
     this.world = { name: files.name, at: files.at, files, nodes: [], wrong: [...files.wrong || []], remarks: [], forms: null, root: null };
     Object.defineProperty(this.world, 'reader', { value: this });
@@ -138,7 +141,7 @@ class Reader {
   async toml(p) { let t; try { t = await this.text(p); } catch (e) { this.world.wrong.push([p, e.message]); return null; } try { return toml(t); } catch (e) { this.world.wrong.push([p, 'cannot be read: ' + e.message]); return null; } }
 
   async run(forms) {
-    const w = this.world, L = this.files.list; this.sizes = new Map(L.map(f => [f.path, f.size]));
+    const w = this.world, gate = this.gate, L = this.files.list; this.sizes = new Map(L.map(f => [f.path, f.size]));
     this.dirs = new Map([['', { files: [], dirs: new Set() }]]);
     const dir = d => { let x = this.dirs.get(d); if (!x) { this.dirs.set(d, x = { files: [], dirs: new Set() }); dir(dirOf(d)).dirs.add(d); } return x; };
     for (const f of L) dir(dirOf(f.path)).files.push(f.path);
@@ -169,14 +172,21 @@ class Reader {
     const packed = shape(this.packed ??= forms || await words_of_ours(), w.wrong);
     const library = this.library ??= libraries(this.files, p => this.sizes.has(p), p => this.text(p), this.hub);
     // a repository inside this one names its libraries from where it lies by itself, not from here
-    const within = this.within ??= new Map(), home = d => { for (let p = d; p; p = dirOf(p)) if (this.subs.get(p)?.open) { if (!within.has(p)) { const f = this.subs.get(p).open, pre = p + '/'; within.set(p, libraries(f, q => this.sizes.has(pre + q), q => this.text(pre + q), this.hub)); } return [within.get(p), d.slice(p.length + 1)]; } return [library, d]; };
+    const within = this.within ??= new Map(), home = d => { for (let p = d; p; p = dirOf(p)) if (this.subs.get(p)?.open) { if (!within.has(p)) { const f = this.subs.get(p).open, pre = p + '/'; within.set(p, libraries(f, q => this.sizes.has(pre + q), q => this.text(pre + q), this.hub)); } return [within.get(p), d.slice(p.length + 1), p]; } return [library, d, '']; };
+    // a library from elsewhere: may it be asked for? name: how it is called here, in a repository inside with the place of that one before it
+    const elsewhere = to => to.repo || to.path.startsWith('..'), called = (to, sub) => `${sub && !to.repo ? sub + ': ' : ''}${written(to)}`, asks = (to, sub) => { const k = called(to, sub); if (gate && !gate.asks(k)) return false; this.reached.add(k); return true; }, runs = (file, code) => { if (gate) code = gate.runs(file, code); if (code !== undefined) this.programs.set(file, code); return code; };
+    // a library on a list that has to wait: what stood there under this name without the proposal stays
+    if (gate) for (const s of tops) { const a = first(s), d = T.get(a), [, path, sub] = home(s.at), was = gate.before.T.get(a)?.uses; if (!isTable(d?.uses)) continue; const u = d.uses = Object.assign(table(), d.uses); for (const n of Object.keys(u)) { let to; try { to = step({ repo: '', version: '', path }, place(u[n])); } catch { continue; } if (!elsewhere(to) || gate.asks(called(to, sub))) continue; if (isTable(was) && n in was) u[n] = was[n]; else delete u[n]; } }
     await Promise.all(tops.map(async s => {
       const a = first(s), uses = T.get(a)?.uses, mine = table(); s.form = n => words.get(s).find(p => base(p) === n + '.toml') || `${s.at ? s.at + '/' : ''}forms/${n}.toml`;
       for (const p of words.get(s)) {
         const d = T.get(p); if (!d) continue; if (base(p).includes(':')) { w.wrong.push([p, 'has a colon in its name; that stands between a library and its form']); continue; }
-        const n = base(p).slice(0, -5), code = p.slice(0, -5) + '.js'; mine[n] = shaped(d, FORM, p, w.wrong); if (d.is === 'shape' && this.sizes.has(code)) mine[n].code = this.wait.includes(code) ? lf(await this.stored(code)) : await this.words(code);
+        const n = base(p).slice(0, -5), code = p.slice(0, -5) + '.js'; mine[n] = shaped(d, FORM, p, w.wrong); if (d.is === 'shape') { delete mine[n].code; const c = this.sizes.has(code) ? runs(code, await this.words(code)) : undefined; if (c !== undefined) mine[n].code = c; }      // a program stands in a file of its own, never in the form
       }
-      const [its, path] = home(s.at), W = await Words.of(mine, packed, isTable(uses) ? uses : null, { repo: '', version: '', path }, its, (d, f) => shaped(d, FORM, f, w.wrong));
+      const [all, path, sub] = home(s.at), its = async (to, from) => {
+        if (elsewhere(to)) { if (!elsewhere(from) && !asks(to, sub)) throw new Error('waits: a link brought it, and it is fetched only when you load it'); return all(to); }      // a library that is let in may use others
+        const o = await all(to), forms = Object.assign(table(), o.forms); for (const f in forms) if (forms[f]?.code !== undefined) { const file = [sub, to.path, `forms/${f}.js`].filter(Boolean).join('/'), code = runs(file, forms[f].code); forms[f] = Object.assign(table(), forms[f]); if (code === undefined) delete forms[f].code; else forms[f].code = code; } return { ...o, forms };
+      }, W = await Words.of(mine, packed, isTable(uses) ? uses : null, { repo: '', version: '', path }, its, (d, f) => shaped(d, FORM, f, w.wrong));
       for (const [L, M] of [[W.wrong, w.wrong], [W.remarks, w.remarks]]) for (const [n, x] of L) M.push([a, n ? `uses.${n} ${x}` : x]);
       for (const [at, L] of W.rounds) w.wrong.push([at ? a : s.form(L[0]), `${at ? `uses.${at} ` : ''}is like itself in a circle: ${[...L, L[0]].join(' → ')}`]);
       s.forms = new Forms(W);

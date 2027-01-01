@@ -46,7 +46,7 @@ function listed(uses, wrong) {
 const gives = (u, n, f) => { const { lib, take, leave } = u.uses.get(n); return f in lib.forms && (!take || take.includes(f)) && !leave.includes(f); };
 
 /** the forms of a folder and of everything on its list. all: by the name each has here; open: those one can write; called(): what a written name means.
-    texts(place) → Promise of {uses, forms: {name: a table, or null if it isn't there}}, or an Error that says why not */
+    texts(place, the place of the library that names it) → Promise of {uses, forms: {name: a table, or null if it isn't there}}, or an Error that says why not */
 export class Words {
   static async of(own, packed, uses, place, texts, shape) {
     const w = new Words(); w.wrong = []; w.absent = []; w.remarks = []; w.packed = packed; w.first = { at: '', forms: Object.assign(table(), packed, own), uses: new Map() };
@@ -54,13 +54,13 @@ export class Words {
     while (todo.length) {
       const [u, at, list, deep] = todo.shift(), path = n => u.at ? `${u.at}:${n}` : n, L = listed(list, (n, x) => w.wrong.push([path(n), x])), no = (a, x) => { w.wrong.push([a, x]); w.absent.push(a); };
       // asked for all at once, put in one after the other
-      const got = new Map(); if (deep < DEEP) for (const [, from] of L.slice(0, MANY)) { try { const to = step(at, from), k = written(to); if (!libs.has(k) && !got.has(k)) { const p = texts(to); p.catch(() => { }); got.set(k, p); } } catch { } }
+      const got = new Map(); if (deep < DEEP) for (const [, from] of L.slice(0, MANY)) { try { const to = step(at, from), k = written(to); if (!libs.has(k) && !got.has(k)) { const p = texts(to, at); p.catch(() => { }); got.set(k, p); } } catch { } }
       for (const [n, from, take, leave] of L) {
         const a = path(n); let to; try { to = step(at, from); } catch (x) { no(a, x.message); continue; }
         const k = written(to); let lib = libs.get(k);
         if (!lib) {
           if (deep >= DEEP || libs.size > MANY) { no(a, `is one library too many: at most ${MANY}, and ${DEEP} inside each other`); continue; }
-          let o; try { o = await (got.get(k) || texts(to)); } catch (x) { no(a, x.message); continue; }
+          let o; try { o = await (got.get(k) || texts(to, at)); } catch (x) { no(a, x.message); continue; }
           for (const f of Object.keys(o.forms).filter(f => f in packed).sort()) w.remarks.push([a, `has a form "${f}", and that word belongs to the language itself: it is not taken`]);
           for (const f in o.forms) if (!o.forms[f]) w.wrong.push([a, `says that it gives "${f}", and there is no forms/${f}.toml`]);
           const F = table(); for (const f in o.forms) if (o.forms[f] && !(f in packed)) {
@@ -113,7 +113,7 @@ export async function given(read, none = 'is no library: there is no about.toml 
   if (g.length > FORMS_IN_ONE) throw new Error(`gives more than ${FORMS_IN_ONE} forms`);
   const forms = table(), L = [...new Set(g)]; for (const f of L) forms[f] = null; let i = 0;
   await Promise.all(Array.from({ length: Math.min(12, L.length) }, async () => {
-    while (i < L.length) { const f = L[i++]; if (!NAME.test(f)) continue; const t = await form(f + '.toml'); if (t === null) continue; forms[f] = parsed(t, `forms/${f}.toml`); if (forms[f].is === 'shape') { const c = await form(f + '.js'); if (c !== null) forms[f].code = c; } }
+    while (i < L.length) { const f = L[i++]; if (!NAME.test(f)) continue; const t = await form(f + '.toml'); if (t === null) continue; forms[f] = parsed(t, `forms/${f}.toml`); if (forms[f].is === 'shape') { delete forms[f].code; const c = await form(f + '.js'); if (c !== null) forms[f].code = c; } }
   }));
   return { uses: isTable(d.uses) ? d.uses : table(), forms };
 }

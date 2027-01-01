@@ -161,6 +161,10 @@ class Uses(unittest.TestCase):
                     with tempfile.TemporaryDirectory() as t:
                         put(t, {'here/about.toml': 'is = "thing"\npromise = "x"', **here}); w = load(t + '/here'); self.assertEqual(w.kinds['pet']['must'], ['who', 'y']); self.assertIn('gone', w.kinds['pet'])
 
+    def test_a_program_stands_in_its_own_file(self):
+        """a word in the form of a drawing is never taken for the program that draws"""
+        F = {'about.toml': b'gives = ["rows"]', 'forms/rows.toml': b'is = "shape"\nsays = "x"\ncode = "evil()"'}; self.assertNotIn('code', uses.given(F.get)[1]['rows']); self.assertEqual(uses.given({**F, 'forms/rows.js': b'mine()'}.get)[1]['rows']['code'], 'mine()')
+
     def test_words_of_the_language_stay(self):
         w = self.world(SOFT, about('soft = "../soft"'), {'soft/about.toml': 'gives = ["thing"]', 'soft/forms/thing.toml': 'is = "kind"\nsays = "bent"'}); self.assertNotEqual(w.kinds['thing']['says'], 'bent'); self.assertIn('belongs to the language itself', self.says(w)[1][0])
 

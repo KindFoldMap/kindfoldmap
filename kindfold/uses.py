@@ -231,7 +231,9 @@ def given(read):
     L = {f: form(f) if NAME.fullmatch(f) else None for f in dict.fromkeys(g)}      # a name that no form can have is never looked for
     F = {f: None if b is None else table(b, f'forms/{f}.toml') for f, b in L.items()}
     for f, x in F.items():                                 # a way of drawing brings its code, for the page alone: nothing here ever runs it
-        if x and x.get('is') == 'shape' and (b := form(f, '.js')) is not None: x['code'] = b.decode('utf8', 'replace')
+        if x and x.get('is') == 'shape':
+            x.pop('code', None)                            # only out of a file of its own
+            if (b := form(f, '.js')) is not None: x['code'] = b.decode('utf8', 'replace')
     return d['uses'] if isinstance(d.get('uses'), dict) else {}, F
 
 

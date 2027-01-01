@@ -32,8 +32,9 @@ assert.equal(written(place('../y', { repo: 'a/b', version: 'v1', path: 'x' })), 
   const away = await listed_anew(w, to(both)); assert(has(away, 'part') && !has(away, 'room')); assert(away.wrong.some(x => /^uses\.more two\/rooms@v1 could not be fetched$/.test(x[1]))); globalThis.fetch = real;
   const other = await listed_anew(w, to(both)); assert(has(other, 'room')); assert.equal(plain(other).length, 0); assert.equal(asked.length, 3);              // it failed before, and is asked for again
   // the libraries that somebody else chose wait: a new one stays out, one that was changed stays as it was
-  asked = []; const held = strange(w, to(both)); assert.deepEqual([...held], ['two/rooms@v1']); assert.equal(await listed_anew(w, to(both), { held }), null);
-  const sly = 'soft = "evil/words/soft"\n', H = strange(w, to(sly)); assert.deepEqual([...H], ['evil/words/soft']); assert.equal(await listed_anew(w, to(sly), { held: H }), null); assert.deepEqual([...strange(w, to('soft = {from = "one/words/soft", take = []}\n'))], []); assert.equal(asked.length, 0);
+  asked = []; const held = strange(w), stays = await listed_anew(w, to(both), { held }); assert.deepEqual([...held], ['two/rooms@v1']); assert(has(stays, 'part') && !has(stays, 'room')); assert.equal(asked.length, 0); { const same = strange(w); assert.equal(await listed_anew(stays, to(both), { held: same }), null); assert.deepEqual([...same], [...held]); }
+  const sly = 'soft = "evil/words/soft"\n', H = strange(w), was = await listed_anew(w, to(sly), { held: H }); assert.deepEqual([...H], ['evil/words/soft']); assert(has(was, 'part')); assert.equal(plain(was).length, 1); { const none = strange(w); await listed_anew(w, to('soft = {from = "one/words/soft", take = []}\n'), { held: none }); assert.deepEqual([...none], []); } assert.equal(asked.length, 0);
+  const let_in = strange(w, new Set(held)); assert(has(await listed_anew(stays, to(both), { held: let_in }), 'room'), 'let in by its name, it counts'); assert.deepEqual([...let_in], []);
 }
 
 // a pattern that never ends is stopped beside the page, and the next one is tried all the same

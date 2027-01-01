@@ -2,7 +2,7 @@
 import { NestingMap, told as line_of } from './draw.js';
 import { unread as unread_in } from './between.js';
 import { hopes, Row, large as large_of } from './large.js';
-import { drawn, not_drawn, Proposal, seen, said, undoKey, whose } from './propose.js';
+import { drawn, Proposal, seen, said, undoKey, whose } from './propose.js';
 import * as from from './read.js';
 import { questions } from './ask.js';
 import { layOf, layTo, uses } from './lay.js';
@@ -70,12 +70,13 @@ const watching = now => ({ say: t => { const s = $('say').textContent; if (t && 
 const reading = (files, now) => from.read(files, watching(now));
 /** the map as what is proposed makes it: changed texts, names, links and lists of libraries; null if it is no different */
 async function listed(w, p, now) {
-  const r = await from.listed_anew(w, drawn(p, anybodys(w.files)), watching(now)); if (r) p.world = r; return r;
+  const safe = drawn(p, false), last = p.bare?.files === w.files ? p.bare : w, bare = p.bare = safe.off.size && !anybodys(w.files) ? await from.listed_anew(last, safe) || last : null, held = bare && from.strange(bare, p.loaded);      // bare: the map without anything that the link brought
+  const r = await from.listed_anew(w, drawn(p, true), { ...watching(now), ...(held && { held }) }); p.held = held?.size ? held : undefined; if (r) p.world = r; return r;
 }
-/** a repository that everybody can read, as far as the page can tell: a page made from a folder (near) calls itself by its name on GitHub, too, and may hold a private one. On something private, or a folder of one's own, what a link changes in the files that say how the map looks is not drawn: see drawn() */
+/** a repository that everybody can read, as far as the page can tell: a page made from a folder (near) calls itself by its name on GitHub, too, and may hold a private one. On something private, or a folder of one's own, the libraries and the drawing programs that a link brings wait for "Load it": see strange() in read.js */
 const anybodys = f => !f.closed && !f.near && f.live === undefined && f.at.startsWith('github:'), key_of = f => f.at.replace(/@[0-9a-f]{40}$|\/tree\/.*$/, '');
 async function linked(hash) {
-  await prop.fromLink(hash); told_lost(prop.lost);
+  prop.loaded = new Set(); await prop.fromLink(hash); told_lost(prop.lost);
   waiting = ''; await changed(); proposal();
 }
 /** puts what is proposed on the map at once, and what was there when it is taken back; one stays where one was */
@@ -112,7 +113,7 @@ const which_open = f => JSON.stringify((f.subs || []).map(s => [s.path, s.id, !!
 async function again(files, now, soon = false) {
   if (now !== turn) return; const old = world, anew = files.commit !== old.files.commit || !files.commit || which_open(files) !== which_open(old.files); let w = old, moved = anew;
   if (anew) { w = await reading(files, now); if (!soon) await w.fill?.(); } let p; try { p = await uncommitted(w, files, [...mine(), ...(prop.lost || [])]); } catch (x) { if (x.old) return; throw x; }      // it changed once more while we were reading: the next files are on their way
-  p.undone = prop.undone; const r = await listed(w, p, now); if (r) { w = r; moved = true; if (!soon) await w.fill(); } if (moved) await map.prepare(w); if (now !== turn) return; const typing = pane === 'write', h = map.here; w.files = files; prop = p; if (moved) swapped(w); if (soon) w.fill().then(() => { if (w === world) { read_through(); wrong(); } });
+  p.undone = prop.undone; p.loaded = prop.loaded; const r = await listed(w, p, now); if (r) { w = r; moved = true; if (!soon) await w.fill(); } if (moved) await map.prepare(w); if (now !== turn) return; const typing = pane === 'write', h = map.here; w.files = files; prop = p; if (moved) swapped(w); if (soon) w.fill().then(() => { if (w === world) { read_through(); wrong(); } });
   await lay(); map.marks(prop.list); count(); if (typing) return; if (pane === 'proposal') proposal(); else if (pane === 'box' && h) { const n = map.here; n ? box(n, true) : close(); }
 }
 const whole = at => Proposal.where('#at=' + encodeURIComponent(at));                          // null for the copy of a branch: there the commit is not known
@@ -747,10 +748,10 @@ async function proposal() {
   };
   const part = (title, list) => list.length > 0 && el('section', {}, el('label', { className: 'line all' }, tick(list, title), el('b', { textContent: title })), ...folders(list).flatMap(([d, F]) => [list.length > 1 && (d || F.length > 1) && el('label', { className: 'line dir' }, tick(F, `everything in ${d || world.name}`), `${d || world.name}/ `, el('small', { textContent: String(F.length) })), ...F.map(row)]));
   $('panel').classList.toggle('big', C.length > 3); if (C.length === 1 && !opened_rows.size) opened_rows.add(C[0].path);
-  told_top(); const far = from.needed(world.files, gone.filter(s => s.closed).flatMap(s => [s.path, s.to || s.path])), off = [...not_drawn(prop, anybodys(world.files))].map(visible);
+  told_top(); const far = from.needed(world.files, gone.filter(s => s.closed).flatMap(s => [s.path, s.to || s.path])), codes = [...prop.held || []].filter(x => world.files.list.some(f => f.path === x)).map(visible), libs = [...prop.held || []].map(x => visible(String(x))).filter(x => !codes.includes(x));
   panel(el('h2', { textContent: C.length ? many_of(C.length) : `${many_of(gone.length)}, not on the map now` }), C.length > 0 && el('div', { className: 'hands' }, count_of, hands),
     far.length > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'waiting ' }), `${gone.length === 1 ? 'One change lies' : gone.filter(s => s.closed).length + ' changes lie'} in ${far.length === 1 ? 'a repository that is' : far.length + ' repositories that are'} not open here. `, !world.files.near && far.length > 1 && 'Each one costs a question to GitHub, which answers about 60 in an hour. ', el('button', { textContent: far.length === 1 ? `Open ${far[0].path.split('/').pop()}` : 'Open them', on: () => trying(async () => { say('opening …'); const f = await from.openFor(world.files, gone.filter(s => s.closed).flatMap(s => [s.path, s.to || s.path])); left(f); if (await other(f)) { say(''); if (prop.lost.length) told_lost(prop.lost); address(map.here); proposal(); } }) })),
-    off.length > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'not on the map ' }), `${off.join(', ')}: ${off.length === 1 ? 'this file says how the map looks, and its change' : 'these files say how the map looks, and their changes'} came with the address of this page, through a link or, after a reload, as your own. In a folder or a private repository the map leaves that out for now, because a link could bring somebody else’s program. The change${off.length === 1 ? ' stays' : 's stay'} in this list, and you can hand ${off.length === 1 ? 'it' : 'them'} on.`),
+    prop.held?.size > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'not loaded ' }), [[libs, 'a library', 'libraries'], [codes, 'a program that draws', 'programs that draw']].filter(([L]) => L.length).map(([L, a, b]) => `${L.length === 1 ? a : b}: ${L.join(', ')}. `).join('').replace(/^./, c => c.toUpperCase()) + 'What draws is a program, and it gets the words of your boxes. This came with the address of this page, through a link or, after a reload, as your own. ', el('button', { textContent: 'Load it', on: () => done(() => { prop.loaded = new Set([...prop.loaded || [], ...prop.held || []]); }) })),
     world.files.closed && el('p', { textContent: 'This repository is private. A link shows the changed lines to whoever gets it. What you proposed is only in this page: a reload loses it, so save it as a file.' }),
     ...gone.map((p, i) => el('div', { className: 'one', style: { '--l': '#8a8f9c' } }, el('b', { textContent: p.closed ? 'waiting ' : 'no longer fits ' }), p.path, p.why && !p.closed && el('p', { textContent: visible(p.why) }), el('pre', { textContent: Array.isArray(p.raw?.lines) ? visible(p.raw.lines.map(x => typeof x?.[2] === 'string' ? x[2] : '').join('')) : p.after !== undefined ? seen(p) : p.to ? '→ ' + p.to : visible(p.note || '') }), el('button', { className: 'soft', textContent: 'Take it out', on: () => done(() => { prop.lost.splice(i, 1); }) }))),
     ...(homes.length > 1 || homes[0] ? homes.map(k => part(`Yours, in ${called(k)}: ${ownC.filter(c => at_home(c) === k).length}`, ownC.filter(c => at_home(c) === k))) : [part(`You made these here on the map: ${ownC.length}`, ownC)]), part(`In your folder already, not committed: ${C.length - ownC.length}`, C.filter(c => !isOwn(c))),
