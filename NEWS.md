@@ -1,5 +1,10 @@
 # What is new
 
+## Next
+
+- **See what hangs on what**, a button above the map: only the large parts are left, they stand there empty, and a few thick arrows say what hangs on what, each with its number: “215 files in excalidraw use common”. Nothing moves, and one tap brings everything back.
+- A sort with more than 1,500 lines is no longer left off: it is drawn from folder to folder, one line for all, thicker the more files it stands for. The card says how many files, tests apart, and how many the other way.
+
 ## v0.1.0, January 2027
 
 The first version with a number.

@@ -116,6 +116,8 @@ Each lies in a repository of its own. The map opens them like any other.
 
 ## Report something, help, look inside
 
+KindFoldMap is made by AI agents, led by a person.
+
 - **Something is wrong, or hard to understand?** [Write it down here](https://github.com/KindFoldMap/kindfoldmap/issues/new). The browser, what you opened and what you expected help most. Leave out names of private repositories: everybody can read it.
 - **You want to change something?** Propose it on the map of this repository, or send a pull request. Before a big change, ask with a report first.
 - **Run the tests:** `python3 -m unittest`. Those for the map need [Node](https://nodejs.org), tried with v26; without it they are skipped, and the last line says how many. The rules of the map stand in [map/CONTRACT.md](map/CONTRACT.md).
@@ -129,6 +131,6 @@ Each lies in a repository of its own. The map opens them like any other.
 - The map writes only into a folder of your own, only after a second press, and never commits. Boxes can't be moved by dragging them yet.
 - The map reads classes and functions from the text, without running it. In unusual code it can miss some.
 - Lines in ordinary repositories are the ones that can be read from the files: what imports what, and which text links to which file. A package of the repository that is called by its name, like `@excalidraw/element`, counts too; what a program only puts together while it runs doesn't. In a documentation an address like `/en/guides/media/` leads to its page when one file alone can be meant. Who calls a single function, the map can't tell, only which files import its file.
-- A big repository isn't read whole at first: what it is made of comes before its tests and translations. The search says how much has been read, and a sort with more than 1,500 lines waits until you ask for it.
+- A big repository isn't read whole at first: what it is made of comes before its tests and translations. The search says how much has been read, and a sort with more than 1,500 lines is drawn from folder to folder until you ask for every one.
 - The map was tried in Chrome and in WebKit, the engine of Safari, on Linux; an earlier version in Firefox, too. It opens on an iPhone, but not every button was tried there.
 - Drawing code from a library can still fill the computer's memory within its few seconds and so end the browser's tab. Import only what you would open.

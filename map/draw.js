@@ -6,6 +6,7 @@ import { readable } from './code.js';
 import { pictured } from './picture.js';
 import { facts, factsKey, loose, seenBy, paint } from './shapes.js';
 import { drawn } from './door.js';
+import { Large } from './large.js';
 import { ODD, Strands } from './strands.js';
 import { theirs } from './subs.js';
 const FONT = 'system-ui,-apple-system,"Segoe UI",sans-serif', MONO = 'ui-monospace,Menlo,Consolas,monospace', INK = '#16161a';
@@ -22,6 +23,8 @@ const LEGAL = /^(licen[cs]e|copying|unlicense|notice)([.-][\w.-]+)?$/i;      // 
 const shape = m => globalThis.innerWidth > 0 && globalThis.innerHeight > 0 ? innerWidth / innerHeight : m.W / m.H;
 const SIGNS = 8, WEB = '#1f5fbf';                         // so many small signs at the lower edge of a box
 const NONE = new Set(), TURNED = 1.6, SIGN = 20;             // so much wider or higher, and the boxes are laid out anew. SIGN: the one size of letters that is ever asked for, see write()
+/** a line as the page is told of it */
+export const told = p => ({ from: p.a, to: p.b, link: p.link, count: p.count, sum: p.sum, net: p.net, large: p.large && { files: p.files, tests: p.tests, all: p.all } });
 export class NestingMap {
   constructor(canvas, on = {}) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.ruler = document.createElement('canvas').getContext('2d'); this.on = on; this.world = null; this.here = null; this.names = null; this.told = null; this.list = [];
@@ -30,7 +33,7 @@ export class NestingMap {
   }
 
   // ---- where things lie: each box has its place (X, Y, w, h) and the scale of what is in it (z) on the poster, once and for all
-  show(world) { if (this.world?.at !== world.at) this.trail = { L: [null], i: 0 }; this.aim = null; this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.across = false; this.strands.others(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); if (theirs(world.files).length) this.marks([]); this.whole(false); }
+  show(world) { this.large = null; if (this.world?.at !== world.at) this.trail = { L: [null], i: 0 }; this.aim = null; this.world = world; this.shots = []; this.honed = []; this.job = this.pic = this.base = null; this.sizes = null; this.here = null; this.names = null; this.across = false; this.strands.others(); this.pins = new Map(); this.told = null; this.ghosts = []; this.hue(world.root, null, 0); this.lay(); if (theirs(world.files).length) this.marks([]); this.whole(false); }
   // the same folder read anew: one stays where one was, on the same box at the same size, as long as that box is still there
   swap(world) {
     const by = new Map(world.nodes.map(x => [x.path, x]));
@@ -42,7 +45,7 @@ export class NestingMap {
   }
   size() {
     const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 3), old = this.W;
-    this.W = r.width; this.H = r.height; this.d = d; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d);
+    this.W = r.width; this.H = r.height; this.window = globalThis.innerWidth; this.d = d; this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d);
     this.job = this.free = null; if (!this.world || !this.W || !this.H) return; if (old && this.tapped && performance.now() - this.tapped.t < 900 && this.tapped.x > this.W - 24) { const by = this.tapped.x - (this.W - 60); this.fly = null; this.cam = { ...this.cam, x: this.cam.x - by }; this.tapped = null; }      // it would lie under the panel: only as far as it has to
                        // free, too: a sheet of the old size would come up in every second picture
     const like = shape(this), turned = !old || !this.like || Math.max(like / this.like, this.like / like) > TURNED; if (this.untouched && turned) { this.pic = this.base = null; this.lay(); }      // a sidebar moves no box; a phone that is turned does
@@ -67,7 +70,7 @@ export class NestingMap {
     const by = new Map(), F = this.figures ??= new Map(); for (const [key, a] of asks) { const L = by.get(a.shape.code) || []; L.push([key, a]); by.set(a.shape.code, L); }
     await Promise.all([...by].map(async ([code, L]) => { const R = await drawn(code, L.map(x => x[1].box)); L.forEach(([key, a], i) => { F.set(key, R[i]); if (R[i].bad) a.n.world.wrong.push([a.n.path, `is shown as a plain box, because the way of drawing "${a.shape.name}" ${R[i].bad}`]); }); })); if (F.size > 5000) for (const k of [...F.keys()].slice(0, F.size - 4000)) F.delete(k);
   }
-  lay_once() { this.like = shape(this); if (!this.quiet) this.strands.anew(); this.stands = new Map(); const r = this.world.root; this.big(r, this.W && this.H ? this.like : 1.4); this.put(r, 0, 0, 1); if (!this.quiet) this.strands.same?.(); }
+  lay_once() { this.stands_at = (this.stands_at || 0) + 1; this.like = shape(this); if (!this.quiet) this.strands.anew(); this.stands = new Map(); const r = this.world.root; this.big(r, this.W && this.H ? this.like : 1.4); this.put(r, 0, 0, 1); if (!this.quiet) this.strands.same?.(); }
   shown(n) { return n.isPicture ??= !!n.file && n.file === n.path && n.dir === undefined && !n.concept && !!this.world.files.bytes && pictured(n.file, n.size); }
   text(n) {                                               // how many rows its text takes; a file is measured by its size, so that nothing moves when it is read
     if (n.file && n.dir === undefined && !n.concept || n.ghost && !n.texts?.length) return n.closed || n.file && !readable(n.file) ? 0 : Math.ceil((n.size || 0) / 30);
@@ -136,7 +139,7 @@ export class NestingMap {
   }
   /** the sign under this place of the screen that leads somewhere: {url}, or {to: the box where the newer version stands}. Only where its words can be read: nobody is led somewhere they could not see */
   page_at(x, y, finger) {
-    const n = this.under(x, y, true); if (!n?.foot?.L.length) return null; const F = this.feet(n), { cam } = this, z = F.z * cam.s, r = finger ? 7 : 1;
+    const n = this.under(x, y, true); if (!n?.foot?.L.length || this.large?.parts.has(n)) return null; const F = this.feet(n), { cam } = this, z = F.z * cam.s, r = finger ? 7 : 1;
     let best = null; for (const s of n.foot.L) { if (!s.url && !s.to || s.q * z < 8) continue; const a = cam.x + F.x * cam.s + s.x * z, b = cam.y + F.y * cam.s + s.y * z, d = Math.max(a - x, x - a - s.w * z, b - y, y - b - s.h * z, 0); if (d <= r && (!best || d < best.d)) best = { d, s }; } return best && best.s;
   }
   /** beside a very large box one with less in it would be a speck. So the small ones stand larger, the more the smaller they are: a hundredth of the room becomes a thirtieth. Who is larger stays larger, and what is only a file stays as it is */
@@ -225,7 +228,9 @@ export class NestingMap {
   /** hold: a line, as onLine gives it, that stays lifted: somebody follows it to its end */
   select(n, hold = null) { this.here = n; this.strands.others(); this.strands.hold = hold; this.draw(true); }
   /** names: the sorts to be shown, or null. across: of these only what crosses the border of a repository; without names every sort that stands in the files */
-  lines(names, { across = false } = {}) { this.names = names && new Set(names); this.across = !!across; this.strands.others(); this.draw(true); }
+  lines(names, { across = false, net = null } = {}) { this.names = names && new Set(names); this.net = net && new Set(net); this.across = !!across; this.strands.others(); this.draw(true); }
+  /** only the large parts, drawn empty, with the lines between them (large.js); null: everything again. No box moves */
+  parts(sum) { this.large = sum ? new Large(this, sum) : null; this.strands.others(); this.draw(); this.since = this.stamp; }      // the arrows come with the empty boxes, not over the full ones, and the thin lines with the full ones
   // the answers to a question: Map node → {yes, text}. What lies around an answer stays bright, too, or one wouldn't see where it is
   answers(on) { this.told = on; this.path = on && new Set(); for (let n of on ? on.keys() : []) for (; n; n = n.up) this.path.add(n); this.draw(); }
   changed(n) { if (!n) this.strands.changed(null); else { const inside = !!(n.kids.length && n.dir === undefined && !n.concept && n.w); this.strands.changed(n, inside); n.cut = null; this.inks(n); if (inside) { this.stands.clear(); const { w, h } = n; this.big(n); if (!n.first) this.fit(n, w, h); this.put(n, n.X, n.Y, n.z); } } const still = this.world.reader && !this.world.reader.filled; if (!n && still) this.draw(true); else if (!n || n === this.here || !still) this.draw(); else this.soon(); }
@@ -262,9 +267,9 @@ export class NestingMap {
     const at = p => { const s = this.cam.s / p.cam.s; return { x: this.cam.x - p.cam.x * s, y: this.cam.y - p.cam.y * s, w: p.w * s, h: p.h * s }; }, show = (p, q) => g.drawImage(p.c, q.x, q.y, q.w, q.h), q = at(this.pic);
     if (same(this.pic)) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.pic.c, 0, 0); g.setTransform(this.d, 0, 0, this.d, 0, 0); }
     else { if (this.base && this.base.cam !== this.pic.cam && (q.x > 0 || q.y > 0 || q.x + q.w < this.W || q.y + q.h < this.H)) show(this.base, at(this.base)); show(this.pic, q); this.draw(true); }
-    if (this.told) g.globalAlpha = .3; this.strands.paint(g); g.globalAlpha = 1; this.strands.shine(g);      // a question is asked: the lines stand back, and no answer lies below one. The outer box has the last word, as in the picture below
+    if (this.large) this.rings(); if (this.told) g.globalAlpha = .3; this.strands.paint(g); g.globalAlpha = 1; this.strands.shine(g);      // a question is asked: the lines stand back, and no answer lies below one. The outer box has the last word, as in the picture below
     if (this.told) for (const [n, a] of [...this.told].filter(x => x[1].text).sort((x, y) => y[0].deep - x[0].deep)) { const r = this.box(n); if (r.x < this.W && r.y < this.H && r.x + r.w > 0 && r.y + r.h > 0 && Math.min(r.w, r.h) > 20) this.answer(a, r); }
-    this.rings(); this.flags(g); this.on.moved?.(this.around());
+    if (!this.large) this.rings(); this.flags(g); this.on.moved?.(this.around());
   }
   sheet() { const c = document.createElement('canvas'); c.width = this.c.width; c.height = this.c.height; return c; }
   begin() { const c = this.free || this.sheet(), g = c.getContext('2d'); this.free = null; g.setTransform(this.d, 0, 0, this.d, 0, 0); g.globalAlpha = 1; g.setLineDash([]); g.fillStyle = '#dfe3ea'; g.fillRect(0, 0, this.W, this.H); return { c, g, w: this.W, h: this.H, cam: { ...this.cam }, stamp: this.stamp, seen: [], want: [], todo: [[this.world.root, 1]] }; }
@@ -297,6 +302,7 @@ export class NestingMap {
     const x = Math.max(r.x, -20), y = Math.max(r.y, -20), w = Math.min(r.x + r.w, this.W + 20) - x, h = Math.min(r.y + r.h, this.H + 20) - y, R = Math.min(9, least * .05), line = Math.max(.4, Math.min(2.2, least * .012));
     g.beginPath(); if (R > 1.5 && g.roundRect) g.roundRect(x, y, w, h, R); else g.rect(x, y, w, h);
     if (n.sub) this.border(x, y, w, h, R, Math.max(1.3, Math.min(10, n.head.m * s * .3)), pin ? MARK[pin] : INK);
+    if (this.large?.one(n, r, g, ink)) { if (said) todo.push([n, veil, said]); return; }
     g.fillStyle = this.tint(ink, n.kids.length ? (n.deep % 2 ? .84 : .91) : .965); g.fill(); g.lineWidth = pin ? Math.max(3, line) : line; g.strokeStyle = pin ? MARK[pin] : this.tint(ink, .2); if (n.ghost || n.border !== undefined || pin === 'remove') g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]);
     if (n.sub && !n.head.line) this.strip(n, x, y, w, h, R, r, s, pin ? MARK[pin] : INK); this.name(n, r, s, n.sub && !n.head.line ? '#ffffff' : ink); if (n.fig) { const X = r.x + n.head.m * s, Y = r.y + (n.head.h + n.head.m) * s; this.within(r.x, r.y, r.w, r.h, () => paint(this, n.fig.marks, X, Y, s, ink)); }
      if (n.own.h || !n.fig && n.dir === undefined && !n.kids.length) this.words(n, r, s, ink); if (n.foot.L.length) this.signs(n);
@@ -408,6 +414,7 @@ export class NestingMap {
 
   /** what a tap means: a line, a box, or the ground between the boxes. A line may be missed by as much as a finger is wide. On a box, its name or its text it counts only when it runs right there */
   meant(x, y, finger) {
+    if (this.large) { const n = this.under(x, y, true); return { line: this.strands.near(x, y, finger ? 12 : 6), ground: !n || this.large.sum.open.has(n) }; }
     const n = this.under(x, y, true), near = this.strands.near(x, y, finger ? 22 : 12); if (!n) return { line: near, ground: true };
     const { x: X, y: Y, s } = this.cam, px = (x - X) / s, py = (y - Y) / s, on = !n.kids.length || this.standing(n).slice(0, -n.kids.length).some(([a, b, c, d]) => px >= a && px <= c && py >= b && py <= d && (d - b) * s >= 10);
     return { line: near && on ? this.strands.near(x, y, finger ? 4 : 3) : near, ground: !on };
@@ -417,7 +424,7 @@ export class NestingMap {
   point(p) {
     if (this.pointing) { this.pointing.p = p; return; } this.pointing = { p }; requestAnimationFrame(() => {
       const { p } = this.pointing, S = this.strands; this.pointing = null; const t = p && this.world && !this.fly && !S.thread && !this.flag_at(p.x, p.y) ? this.meant(p.x, p.y, false).line : null, now = t?.line || null; if (now) this.pointed = p; if (now === (S.over || null)) return;
-      S.over = now; S.along = t?.lines || []; this.c.style.cursor = now ? 'pointer' : ''; this.draw(true); const as = p => ({ from: p.a, to: p.b, link: p.link, count: p.count, sum: p.sum }); this.on.onOver?.(now && as(now), t ? t.beside.map(as) : [], t?.lines.length > 1);
+      S.over = now; S.along = t?.lines || []; this.c.style.cursor = now ? 'pointer' : ''; this.draw(true);  this.on.onOver?.(now && told(now), t ? t.beside.map(told) : [], t?.lines.length > 1);
     });
   }
   // ---- hands: one finger moves, two enlarge, a tap chooses, a second tap on the same box goes to it
@@ -436,7 +443,7 @@ export class NestingMap {
       const mark = this.flag_at(a.x, a.y); if (mark) { clearTimeout(this.telling); last = null; this.strands.lift(null); const n = mark.home || mark; this.select(n); this.on.onSelect?.(n); return; }
       const web = this.page_at(a.x, a.y, e.pointerType !== 'mouse'); if (web) { clearTimeout(this.telling); last = null; if (web.url) { this.web = web.url; return; } this.strands.lift(null); this.tapped = null; this.select(web.to); this.on.onSelect?.(web.to); const wide = c.getBoundingClientRect().width; if (wide && Math.abs(wide - this.W) > 1) this.size(); this.go(web.to); return; } const { line: t, ground } = this.meant(a.x, a.y, e.pointerType !== 'mouse'), up = this.strands.thread;
       if (up && (t ? up.lines.includes(t.line) : ground)) { clearTimeout(this.telling); last = null; this.strands.lift(null); this.on.onLine?.(null, []); return; }      // once more on the lifted line, or beside everything: it is let go, and nothing else happens
-      this.strands.lift(t); if (t) { clearTimeout(this.telling); last = null; const as = p => ({ from: p.a, to: p.b, link: p.link, count: p.count, sum: p.sum }); this.on.onLine?.(as(t.line), t.beside.map(as), t.lines.length > 1); return; } const n = this.under(a.x, a.y); if (!n) { this.select(null); this.on.onSelect?.(null); return; }
+      this.strands.lift(t); if (t) { clearTimeout(this.telling); last = null;  this.on.onLine?.(told(t.line), t.beside.map(told), t.lines.length > 1); return; } const n = this.under(a.x, a.y); if (!n) { this.select(null); this.on.onSelect?.(null); return; }
       // what the page shows for a box waits a moment: it could move or cover the box before the second tap of a double tap
       const again = last && last.n === n && e.timeStamp - last.t < 450; last = { n, t: e.timeStamp }; clearTimeout(this.telling); if (n.home) { this.select(n.home); this.on.onSelect?.(n.home); return; } this.select(n); if (again) { last = null; this.go(n); this.on.onOpen?.(n); return; } this.telling = setTimeout(() => { if (this.here === n) this.on.onSelect?.(n); }, 280);
     };
@@ -448,7 +455,7 @@ export class NestingMap {
     c.addEventListener('pointerleave', () => this.point(null));
     let pinch = 1;                                          // two fingers on the trackpad of a Mac: Safari tells it in events of its own
     c.addEventListener('gesturestart', e => { e.preventDefault(); pinch = e.scale; }); c.addEventListener('gesturechange', e => { e.preventDefault(); if (this.world && !F.size && e.scale > 0) { const a = at(e); this.zoom(e.scale / pinch, a.x, a.y); } pinch = e.scale; });
-    c.tabIndex = 0; c.addEventListener('keydown', e => { if (!this.world || e.altKey || e.ctrlKey || e.metaKey) return; const k = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key]; if (k) this.pan(...k); else if (e.key === '+' || e.key === '=') this.zoom(1.4); else if (e.key === '-') this.zoom(1 / 1.4); else if (e.key === '0') this.whole(); else if (e.key === 'Enter' && e.shiftKey) { const u = (this.here || this.around()).up || this.world.root; this.select(u); this.on.onSelect?.(u); this.go(u); } else if (e.key === 'Enter' && this.here) this.go(this.here); else if (e.key === 'Escape' || e.key === 'Backspace') this.release(); else return; e.preventDefault(); });
+    c.tabIndex = 0; c.addEventListener('keydown', e => { if (!this.world || e.altKey || e.ctrlKey || e.metaKey) return; const k = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key]; if (k) this.pan(...k); else if (e.key === '+' || e.key === '=') this.zoom(1.4); else if (e.key === '-') this.zoom(1 / 1.4); else if (e.key === '0') this.whole(); else if (e.key === 'Enter' && e.shiftKey) { const u = (this.here || this.around()).up || this.world.root; this.select(u); this.on.onSelect?.(u); this.go(u); } else if (e.key === 'Enter' && this.here) { this.go(this.here); this.on.onOpen?.(this.here); } else if (e.key === 'Escape' || e.key === 'Backspace') this.release(); else return; e.preventDefault(); });
   }
   slide(vx, vy) { const id = this.glide = Math.random(); let t = performance.now(); const f = n => { if (this.glide !== id) return; const dt = Math.min(40, n - t); t = n; vx *= .95 ** (dt / 16); vy *= .95 ** (dt / 16); this.pan(vx * dt, vy * dt); if (Math.hypot(vx, vy) > .02) requestAnimationFrame(f); }; requestAnimationFrame(f); }
 }

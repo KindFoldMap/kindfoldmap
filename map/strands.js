@@ -1,6 +1,7 @@
 // The lines on the map: which there are, when their ways are looked for, and how they are painted. They lie on a sheet of their own over the boxes, so a tap that shows other lines paints no box anew.
 // Each line runs to the very box, at every distance, through the gaps between the boxes (ways.js). How MANY of them lie is a word in the files: [draw] together = "cable", side by side like a ribbon cable (cables.js), or "apart", each by itself.
 import { aside, slack, Streets } from './ways.js';
+import { between, heavy, unread } from './between.js';
 import { cables, FULL, outline, thick } from './cables.js';
 const TOGETHER = 'cable';                                 // what holds when nobody says it
 const INK = '#16161a', NONE = new Set(), holds = (a, b) => { while (b && b !== a) b = b.up; return !!b; };      // a box and what lies in it: the nesting shows that, a line would only cross it
@@ -34,7 +35,7 @@ export class Strands {
   get pairs() { const A = this.all_of.pairs, B = this.own_of.pairs; return A && B ? A.length && B.length ? A.concat(B) : A.length ? A : B : null; }
   set pairs(v) { for (const X of [this.all_of, this.own_of]) { X.pairs = v; X.job = null; } this.dirty = true; }
   /** another box is chosen, or other sorts are wanted: the lines there are stay in sight until the new ones lie, so none goes and comes again */
-  others() { const { names, across } = this.map, k = `${names ? [...names].join('\n') : '-'} ${!!across}`; if (k !== this.all_of.of) Object.assign(this.all_of, { of: k, pairs: null, job: null }); Object.assign(this.own_of, { pairs: null, job: null }); this.dirty = true; this.thread = null; this.over = null; this.stamp = (this.stamp || 0) + 1; }
+  others() { const { names, across, net } = this.map, k = `${names ? [...names].join('\n') : '-'} ${!!across} ${net ? [...net].join('\n') : ''}`; if (k !== this.all_of.of) Object.assign(this.all_of, { of: k, pairs: null, job: null }); Object.assign(this.own_of, { pairs: null, job: null }); this.dirty = true; this.thread = null; this.over = null; if (this.map.large) this.map.large.lifted = null; this.stamp = (this.stamp || 0) + 1; }
   /** something was read in n: what runs there is looked for again, the rest stays as it lies. As long as the files are still coming in, what they bring waits for the last one (null): else the lines would begin anew with each */
   changed(n, inside = true) {
     if (n) { if (inside) { this.streets.forget(n); (this.moved ??= new Set()).add(n); } (this.late ??= new Set()).add(n); if (this.map.world?.reader && !this.map.world.reader.filled) return; }
@@ -78,15 +79,16 @@ export class Strands {
     const add = (a, b, l, own, sum = false) => { if (across && !own) { [a, b] = outside(a, b); sum = true; } const k = a.path + '\n' + b.path, key = k + '\n' + l.name, o = seen.get(key); if (o) { o.count++; o.odd = Math.max(o.odd, odd(l)); if (l.says && !o.says.includes(l.says)) o.says.push(l.says); return; } const p = { a, b, link: l, own, road: k, key, sort: l.name, count: 1, sum, odd: odd(l), says: l.says ? [l.says] : [], colour: this.map.colour(l.colour || INK), together: this.together(up(a, b), l) }; seen.set(key, p); L.push(p); };
     const own = []; if (here || names || across) for (const n of this.map.each()) for (const l of n.links) { const a = !!here && mine(n), b = !!here && mine(l.to); if (a !== b && !(a && this.map.told_by(n).has(l)) && !holds(n, l.to) && !holds(l.to, n)) own.push([n, l, a]); else if (part !== 'own' && wanted(n, l)) add(n, l.to, l, false); }
     const many = new Set(own.map(([n, l]) => [n.path, l.to.path, l.name].join('\n'))).size > FEW; for (const [n, l, out] of own) if (!many) add(n, l.to, l, true); else if (out) add(here, beyond(here, l.to), l, true, true); else add(beyond(here, n), here, l, true, true);
+    if (part === 'all' && this.map.net) { const left = unread(this.map.each()); for (const o of between(this.map.each(), this.map.net)) { const u = left(o.a), [wide, open] = heavy(o, u), k = o.a.path + '\n' + o.b.path; L.push({ a: o.a, b: o.b, link: o.link, own: false, road: k, key: `${k}\n${o.link.name}\nnet`, sort: o.link.name, count: o.count, sum: true, odd: 0, says: [], colour: this.map.colour(o.link.colour || INK), together: 'cable', net: { files: o.files.size, tests: o.tests.size, left: u }, heavy: wide, dashed: open }); } }
     if (part !== 'all') for (const x of ghosts || []) if (x.from) add(x.from, x, { name: 'moves', colour: x.ink, dashed: true, says: '' }, true); return L.sort((p, q) => p.own - q.own);
   }
   /** looks for the ways and lays the strands, as far as the time allows; true when all is there. Nothing waits for it. Each way is found once. The lines of the chosen box come first */
   paved(end) {
     for (const [part, X] of [['own', this.own_of], ['all', this.all_of]]) {
-      if (!X.pairs) { X.pairs = part === 'all' && !this.map.names && !this.map.across ? [] : this.pairs_of(part); X.job = null; }
+      if (!X.pairs) { X.pairs = part === 'all' && !this.map.names && !this.map.across && !this.map.net ? [] : this.pairs_of(part); X.job = null; }
       for (const p of X.pairs) { let r = this.roads.get(p.road); if (!r || r.again) { if (performance.now() > end) return false; const P = this.streets.way(p.a, p.b); if (r && alike(P, r.P)) { r.P.turned = P.turned; r.again = false; } else this.roads.set(p.road, r = { a: p.a, b: p.b, P, n: ++this.found }); } p.P = r.P; p.n = r.n; }
-      const made = X.pairs.map(p => p.key + p.n + p.own + p.together).join('\n');
-      if (made === X.made) { const by = new Map(X.pairs.map(p => [p.key, p])); for (const o of X.L) { const p = by.get(o.key); if (p) for (const k of ['a', 'b', 'link', 'count', 'odd', 'says']) o[k] = p[k]; } if (part === 'own') this.gather(false); X.stands = X.pairs; continue; }      // the same lines on the same ways lie where they lay
+      const made = X.pairs.map(p => p.key + p.n + p.own + p.together + (p.net ? p.heavy.toFixed(1) + p.dashed : '')).join('\n');
+      if (made === X.made) { const by = new Map(X.pairs.map(p => [p.key, p])); for (const o of X.L) { const p = by.get(o.key); if (p) for (const k of ['a', 'b', 'link', 'count', 'odd', 'says', 'net']) o[k] = p[k]; } if (part === 'own') this.gather(false); X.stands = X.pairs; continue; }      // the same lines on the same ways lie where they lay
       if (!X.pairs.length) { Object.assign(X, { made, L: [], paths: [], stands: X.pairs }); this.gather(); continue; }
       X.job ??= this.lay(X); for (; ;) { if (X.job.next().done) break; if (performance.now() >= end) return false; } X.job = null; X.made = made; X.stands = X.pairs; if (part === 'all' && this.late && this.map.world.reader?.filled) { this.changed(null); if (!X.pairs) return false; }
     }
@@ -114,13 +116,13 @@ export class Strands {
   /** strands of one colour and one width are painted in one go. Widths that differ by a hair count as one */
   paths_of(C) {
     const all = new Map(); for (const s of C) {
-      const [P, W, rows] = outline(s); let open = null; for (let i = 0; i < W.length; i++) { const step = Math.round(Math.log(Math.max(W[i], 1e-9)) * 12), row = Math.round(Math.log2(rows[i]) * 2), k = `${s.own} ${!!s.link.dashed} ${step} ${row} ${s.colour}`; let p = all.get(k); if (!p) all.set(k, p = { own: s.own, dashed: !!s.link.dashed, colour: s.colour, w: Math.exp(step / 12), row: 2 ** (row / 2), path: new Path2D() }); if (p !== open) p.path.moveTo(...P[i]); p.path.lineTo(...P[i + 1]); open = p; }
+      const [P, W, rows] = outline(s); let open = null; for (let i = 0; i < W.length; i++) { const step = Math.round(Math.log(Math.max(W[i], 1e-9)) * 12), row = Math.round(Math.log2(rows[i]) * 2), k = `${s.own} ${!!(s.dashed ?? s.link.dashed)} ${step} ${row} ${s.colour}`; let p = all.get(k); if (!p) all.set(k, p = { own: s.own, dashed: !!(s.dashed ?? s.link.dashed), colour: s.colour, w: Math.exp(step / 12), row: 2 ** (row / 2), path: new Path2D() }); if (p !== open) p.path.moveTo(...P[i]); p.path.lineTo(...P[i + 1]); open = p; }
       s.drawn = [P, W];
     } const many = new Map(); for (const s of C) many.set(s.colour, (many.get(s.colour) || 0) + 1); return [...all.values()].sort((a, b) => a.own - b.own || many.get(a.colour) - many.get(b.colour));      // from afar one sees the colour that most of them have
   }
   /** over the picture of the boxes. The sheet is painted anew when one stands still or when that is quick; else the last one is moved and enlarged along with the hand */
   paint(g) {
-    if (this.dirty && !this.paving && !this.paved(performance.now() + 20)) this.pave(); if (!this.shown.length) { this.sheet = null; return; }
+    if (this.map.since > this.map.pic?.stamp) return; if (this.map.large) { this.map.large.paint(g); return; } if (this.dirty && !this.paving && !this.paved(performance.now() + 20)) this.pave(); if (!this.shown.length) { this.sheet = null; return; }
     const m = this.map, { cam } = m, now = performance.now(), o = this.sheet, same = o && o.stamp === this.stamp; if (!this.at || this.at.x !== cam.x || this.at.y !== cam.y || this.at.s !== cam.s) { this.since = this.at ? now : 0; this.at = { ...cam }; }
     const still = same && o.w === m.W && o.h === m.H && o.cam.x === cam.x && o.cam.y === cam.y && o.cam.s === cam.s; if (!still && (!same || this.cost < 9 || now - this.since > 90)) { const c = o && o.c.width === m.c.width && o.c.height === m.c.height ? o.c : m.sheet(), h = c.getContext('2d'); h.setTransform(1, 0, 0, 1, 0, 0); h.clearRect(0, 0, c.width, c.height); this.all(h); this.sheet = { c, w: m.W, h: m.H, cam: { ...cam }, stamp: this.stamp }; this.cost = performance.now() - now; }
     else if (!still) m.draw(true); const p = this.sheet, k = cam.s / p.cam.s; g.drawImage(p.c, cam.x - p.cam.x * k, cam.y - p.cam.y * k, p.w * k, p.h * k);
@@ -141,7 +143,7 @@ export class Strands {
     g.setTransform(d, 0, 0, d, 0, 0); this.heads(g, L.filter(p => p.drawn), false);
   }
   /** the line the pointer rests on, over the picture of all of them */
-  shine(g) { if (this.over && !this.thread && this.shown.includes(this.over)) this.bright(g, this.along); }
+  shine(g) { if (!this.map.large && this.over && !this.thread && this.shown.includes(this.over)) this.bright(g, this.along); }
   /** where a strand begins there is a dot, where it ends an arrow. Where so many end beside each other that no arrow could be seen, one stands for its neighbours */
   heads(g, L, pale) {
     const { cam: { x: X, y: Y, s }, W, H } = this.map, taken = new Set(), by = new Map(), few = L.length <= 60; for (const p of [...L].reverse()) {
@@ -169,6 +171,7 @@ export class Strands {
   // ---- a tap on a strand: it is lifted, and says what it connects
   /** the strand nearest to this place of the screen, at most r away. Where thin ones lie side by side: beside holds all of them; more than fill a street are one cable, and are lifted together */
   near(x, y, r) {
+    if (this.map.large) return this.map.large.near(x, y, r);
     const { x: X, y: Y, s } = this.map.cam; let best = null; for (const p of this.shown) for (let i = 1; i < p.Q.length; i++) {
       const [a, b] = [p.Q[i - 1], p.Q[i]].map(q => [X + q[0] * s, Y + q[1] * s]), dx = Math.max(Math.min(a[0], b[0]) - x, 0, x - Math.max(a[0], b[0])), dy = Math.max(Math.min(a[1], b[1]) - y, 0, y - Math.max(a[1], b[1])), f = Math.hypot(dx, dy); if (f <= Math.max(r, (p.w?.[i - 1] || 0) * s / 2) && (!best || f < best.f - 1e-6 || f < best.f + 1e-6 && p.own > best.p.own)) best = { p, i: i - 1, f };
     }
@@ -177,6 +180,6 @@ export class Strands {
     while (a && beside(S[a - 1], S[a])) a--; while (b + 1 < S.length && beside(S[b], S[b + 1])) b++; const all = [...new Set(S.slice(a, b + 1).map(o => o.s))]; return { lines: all.length > FULL ? all : [p], line: p, beside: all, at };
   }
   /** of a lifted cable only this line, as onLine gives it */
-  only(l) { const p = this.shown.find(p => p.a === l.from && p.b === l.to && p.link === l.link); if (p) this.lift({ lines: [p], line: p, beside: this.thread?.beside || [p], at: this.thread?.at }); }
-  lift(thread) { this.hold = null; if (!thread && !this.thread) return; this.thread = thread; this.stamp++; this.map.draw(true); }
+  only(l) { const p = (this.map.large?.L || this.shown).find(p => p.a === l.from && p.b === l.to && p.link === l.link); if (p) this.lift({ lines: [p], line: p, beside: this.thread?.beside || [p], at: this.thread?.at }); }
+  lift(thread) { this.hold = null; if (!thread && !this.thread) return; this.thread = thread; if (this.map.large) this.map.large.lifted = thread; this.stamp++; this.map.draw(true); }
 }

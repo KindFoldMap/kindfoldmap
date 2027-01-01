@@ -1,0 +1,5 @@
+is = "part"
+name = "Only the large parts"
+promise = "on a tap the large parts stand there empty, and a few thick lines with their number say what hangs on what; nothing moves, and one tap brings everything back"
+makes_real = ["zooming-is-distance"]
+order = 8.7

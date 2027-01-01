@@ -1,0 +1,5 @@
+is = "part"
+name = "Between folders"
+promise = "where too many lines would cover the map, one line between two folders says how many files of the one use the other, tests counted apart"
+makes_real = ["zooming-is-distance"]
+order = 8.6

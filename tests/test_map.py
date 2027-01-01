@@ -110,6 +110,14 @@ class Map(unittest.TestCase):
         o = subprocess.run([NODE, 'tests/seek.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 
     @unittest.skipUnless(NODE, 'no Node here')
+    def test_a_line_between_folders_counts_files_and_their_tests_apart(self):
+        o = subprocess.run([NODE, 'tests/between.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
+    def test_only_the_large_parts_and_what_hangs_on_what(self):
+        o = subprocess.run([NODE, 'tests/large.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
+
+    @unittest.skipUnless(NODE, 'no Node here')
     def test_a_package_is_found_by_its_name_and_lines_come_while_reading(self):
         o = subprocess.run([NODE, 'tests/packages.mjs'], cwd=HERE, capture_output=True, text=True, timeout=60); self.assertEqual(o.returncode, 0, o.stderr)
 

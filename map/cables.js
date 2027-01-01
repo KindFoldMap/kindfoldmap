@@ -33,7 +33,7 @@ function order(A, B) {
 /** lays all the strands [{key, sort, a, b, P}] beside each other. pitch(n): how wide a strand is in the box n at most. Afterwards each strand has Q, its corners; w, how wide each stretch is; L, its stretches, each with how many lie side by side there (row); cut, how much of each corner is cut off.
  *  It stops now and then, so that the page can go on */
 export function* cables(strands, streets, pitch) {
-  const all = []; for (const s of strands) { s.L = []; for (let i = 0; i + 1 < s.P.length; i++) { const t = new Stretch(s, i); t.full = t.pitch = Math.min(...s.P.rooms[i].map(pitch)); s.L.push(t); all.push(t); } }
+  const all = []; for (const s of strands) { s.L = []; for (let i = 0; i + 1 < s.P.length; i++) { const t = new Stretch(s, i); t.full = t.pitch = Math.min(...s.P.rooms[i].map(pitch)) * (s.heavy || 1); s.L.push(t); all.push(t); } }
   for (const x of [0, 1]) { let n = 0, last = -Infinity; for (const t of all.filter(t => t.x === x).sort((a, b) => a.at - b.at)) { if (t.at - last > NEAR) n++; last = t.at; t.street = n; } }
   for (const t of all) t.span(0); const S = yield* line_up(all);
   for (let pass = 0; pass < PASSES; pass++) {
