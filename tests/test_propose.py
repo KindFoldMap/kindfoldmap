@@ -20,5 +20,8 @@ class Propose(unittest.TestCase):
     def test_what_was_opened_lately(self):
         r = subprocess.run([NODE, os.path.join(HERE, 'lately.mjs')], capture_output=True, text=True, timeout=60); self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_what_is_saved_in_the_browser(self):
+        r = subprocess.run([NODE, os.path.join(HERE, 'kept.mjs')], capture_output=True, text=True, timeout=60); self.assertEqual(r.returncode, 0, r.stderr)
+
 
 if __name__ == '__main__': unittest.main()

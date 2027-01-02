@@ -143,6 +143,12 @@ export class Proposal {
 
   /** the address of this page with the proposal behind the #, which browsers send to no server */
   async link(page = globalThis.location ? location.href.split('#')[0] : '', of = this.steps) {
+    const steps = this.raws(of), p = await pack(JSON.stringify(steps));
+    if (p.length > MOST.packed || steps.length > MOST.steps) throw new Error('this proposal is too big for a link; hand on the patch instead');
+    return `${page}#at=${encodeURIComponent(this.world.files.at)}${this.world.files.closed ? '&private=1' : ''}${(this.lost || []).some(s => !s.closed && of.includes(s)) ? '&some=1' : ''}&p=${p}`;        // private: whoever opens it is asked for a token before anything is asked for. some: not all of it fits here, and the rest is taken all the same
+  }
+  /** the steps as a link and the browser's store hold them: what changes, and a mark of the text it was made on */
+  raws(of = this.steps) {
     const steps = [];
     for (const s of of) {
       if (s.raw) { steps.push(s.raw); continue; }                      // it came with a link and didn't fit: it goes on as it came
@@ -153,16 +159,18 @@ export class Proposal {
       if (s.do === 'remove' && s.before !== undefined) t.was = mark(s.before);
       steps.push(t);
     }
-    const p = await pack(JSON.stringify(steps));
-    if (p.length > MOST.packed || steps.length > MOST.steps) throw new Error('this proposal is too big for a link; hand on the patch instead');
-    return `${page}#at=${encodeURIComponent(this.world.files.at)}${this.world.files.closed ? '&private=1' : ''}&p=${p}`;        // private: whoever opens it is asked for a token before anything is asked for
+    return steps;
   }
+
+  /** the steps that came last, each as it is here now */
+  get as() { return (this.took || []).map(s => s && this.raws([s])[0]); }
 
   /** the places a link's steps speak of, so that the repositories they lie in are opened first. A damaged link names none, and fromLink() says so */
   static async places(hash) {
     const p = new URLSearchParams(String(hash).replace(/^[^#]*#/, '')).get('p') ?? ''; if (!p || !/^[\w-]+$/.test(p) || p.length > MOST.packed) return [];
-    try { const L = JSON.parse(await unpack(p)); return Array.isArray(L) ? [...new Set(L.slice(0, MOST.steps).flatMap(s => [s?.path, s?.to]).filter(x => typeof x === 'string'))] : []; } catch { return []; }
+    try { const L = JSON.parse(await unpack(p)); return Array.isArray(L) ? Proposal.spoken_of(L.slice(0, MOST.steps)) : []; } catch { return []; }
   }
+  static spoken_of(raws) { return [...new Set(raws.flatMap(s => [s?.path, s?.to]).filter(x => typeof x === 'string'))]; }
 
   /** which repository or folder a link speaks of, or null */
   static where(hash) {
@@ -171,7 +179,7 @@ export class Proposal {
   }
 
   /** puts the proposal of a link here. What lies changed in the folder stays, and the link's changes come on top.
-      A commit never changes, so there a link fits as a whole or is refused. A folder does change: what no longer fits goes into lost, and the rest is taken.
+      A commit never changes, so there a link fits as a whole or is refused, unless it says itself that only some of it fits (some=1). A folder does change: what no longer fits goes into lost, and the rest is taken.
       So does what lies in a repository that is not open here (closed: true): it comes back when that one is opened */
   async fromLink(hash) {
     const at = Proposal.where(hash), p = new URLSearchParams(String(hash).replace(/^[^#]*#/, '')).get('p') ?? '';
@@ -180,25 +188,31 @@ export class Proposal {
     let steps;
     try { steps = JSON.parse(await unpack(p)); } catch { throw new Error('this link is damaged or was cut off'); }
     if (!Array.isArray(steps) || steps.length > MOST.steps) throw new Error('this link holds no proposal that can be read');
-    const fresh = new Proposal(this.world), lost = [], folder = at.startsWith('folder:'); for (const s of this.steps) if (s.here) fresh.put({...s});
+    return this.fromRaws(steps, at.startsWith('folder:') || /[#&]some=1(&|$)/.test(hash));
+  }
+  /** puts these steps here, in place of all that was proposed on the map. loose: what doesn't fit goes into lost, as in a folder; that holds for what is saved, too, for the repository may be a newer one */
+  async fromRaws(steps, loose) {
+    const fresh = new Proposal(this.world), lost = [], took = []; for (const s of this.steps) if (s.here) fresh.put({...s});
     for (const s of steps) {
+      const n = fresh.steps.length, l = lost.length;
       if (!s || typeof s !== 'object' || !['note', 'add', 'move', 'edit', 'remove'].includes(s.do)) throw new Error('this link holds a change that nobody can read');
-      try { if (!folder || !await fresh.there(s)) await fresh.take(s); } catch (x) { if (!folder && !x.closed) throw x; good(s.path); lost.push({do: s.do, path: s.path, ...(typeof s.to === 'string' && {to: s.to}), ...(typeof s.note === 'string' && {note: s.note}), raw: s, why: x.message, ...(x.closed && {closed: true})}); }
+      try { if (!loose || !await fresh.there(s)) await fresh.take(s, loose); } catch (x) { if (!loose && !x.closed) throw x; good(s.path); lost.push({do: s.do, path: s.path, ...(typeof s.to === 'string' && {to: s.to}), ...(typeof s.note === 'string' && {note: s.note}), raw: s, why: x.message, ...(x.closed && {closed: true})}); }
+      took.push(lost[l] ?? fresh.steps[n] ?? null);
     }
     for (const s of fresh.steps) if (!s.here) s.linked = true;      // chosen by whoever made the link, see drawn()
-    this.steps = fresh.steps; this.files = null; this.undone = []; this.lost = lost;
+    this.steps = fresh.steps; this.files = null; this.undone = []; this.lost = lost; this.took = took;      // took: what became of each of them here, null where nothing was left to do
     return this;
   }
 
   /** one step as a link holds it, on top of the others; an error says why it can't be taken */
-  async take(s) {
+  async take(s, loose = this.world.files.at.startsWith('folder:')) {
     const {path, to, after, was, lines: l} = s, note = s.note ?? ''; if (typeof path === 'string') opened(this.world.files, path, s.do === 'note');
     if (s.do === 'note') return this.note(path, note);
     if (s.do === 'add') return this.add(path, after, whole(note));
     if (s.do === 'move') return this.move(path, to, whole(note), s.bare === true);
     const file = this.now().has(path), before = file ? await (s.do === 'remove' && was === undefined ? this.text(path).catch(() => undefined) : this.text(path)) : undefined;
     if (!file && s.do === 'edit') throw new Error(`there is no file "${path}"`);
-    if (file && (before === undefined ? was : mark(before)) !== was) { if (this.world.files.at.startsWith('folder:') && await this.refit(s)) return this; throw new Error(this.steps.some(x => x.here && [x.path, x.to].includes(path)) ? `"${path}" is changed in your folder, so this can't be shown on top of it. Commit or put away yours first.` : `"${path}" is not the same here as where the proposal was made`); }
+    if (file && (before === undefined ? was : mark(before)) !== was) { if (loose && await this.refit(s)) return this; throw new Error(this.steps.some(x => x.here && [x.path, x.to].includes(path)) ? `"${path}" is changed in your folder, so this can't be shown on top of it. Commit or put away yours first.` : `"${path}" is not the same here as where the proposal was made`); }
     if (s.do === 'edit') { const n = this.steps.length; await this.edit(path, mended(before, l), whole(note)); if (this.steps.length > n && flips(s)) this.steps[n].flips = flips(s); return this; }
     return this.remove(path, whole(note), s.bare === true);
   }
@@ -239,8 +253,19 @@ export class Proposal {
     const map = link && `\n**[See it on the map](${link})**\n`, exact = patch && `\n<details><summary>The exact lines, as a patch for git apply</summary>\n\n${fence}diff\n${patch}${fence}\n</details>\n`;
     // what can be read comes first; what doesn't fit into an address goes: the exact lines before the link, the link before the words
     for (const body of [top + words + map + exact + end, top + words + map + end, top + words + exact + end, top + words + end, map && top + map + end]) if (body) { const a = at(body); if (a.length <= MOST.address) return a; }
-    return at(`${top}It is too long for this form. Please attach the saved file here.\n${end}`);
+    return at(`${top}It is too long for this form. Please attach the downloaded file here.\n${end}`);
   }
+}
+
+/** where what was made on the map is now, in words: {kept: a reload brings it back, says}. fits: the address could hold all of it; saves: this map can be saved in the browser.
+    "A reload keeps it" stands only where the address holds it. Told is what this page does, for a file or a link may hold it already */
+export function where_now(files, fits = true, saves = false) {
+  const no = says => ({ kept: false, says: says + (saves ? ' Save keeps it in this browser.' : '') });
+  if (files.closed) return no('This repository is private, so this page does not keep what you changed here: a reload or closing the tab loses it here.');
+  if (typeof files.live === 'string' || !Proposal.where('#at=' + encodeURIComponent(files.at))) return no('What you changed here is only in this tab: a reload or closing the tab can lose it.');
+  if (!fits) return no('What you changed here is too big for the address of this page: a reload or closing the tab can lose it.');
+  const again = files.at.startsWith('folder:') && !files.near ? ', and it shows again when you open this folder again' : '';
+  return { kept: true, says: `What you changed here lies in the address of this page: a reload keeps it${again}. Closing the tab can lose it${saves ? '; Save keeps it in this browser' : ''}.` };
 }
 
 /** the file that a remark on a whole repository stands with: what speaks for it, or its first one */
@@ -399,7 +424,7 @@ const quoted = p => /[\p{Cc}"\\]/u.test(p) ? `"${p.replace(/[\p{Cc}"\\]/gu, c =>
 const tabbed = p => p.includes(' ') && !p.startsWith('"') ? p + '\t' : p;      // as git does: a path with a space ends at the tab
 
 /** a short mark to see that a text is the same; it protects against mistakes, not against malice */
-function mark(t) {
+export function mark(t) {
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
   return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) + '.' + t.length.toString(36);
@@ -407,7 +432,7 @@ function mark(t) {
 
 // ---- small enough for a link
 
-const OLD = 'this browser is too old for proposals in a link (it takes Safari 16.4, Firefox 113 or Chrome 103). A proposal can still be saved as a file';
+const OLD = 'this browser is too old for proposals in a link (it takes Safari 16.4, Firefox 113 or Chrome 103). A proposal can still be downloaded as a file';
 async function pack(t) {
   if (typeof CompressionStream === 'undefined') throw new Error(OLD);
   const b = new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());

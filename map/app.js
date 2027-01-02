@@ -2,7 +2,8 @@
 import { NestingMap, told as line_of } from './draw.js';
 import { unread as unread_in } from './between.js';
 import { hopes, Row, large as large_of } from './large.js';
-import { drawn, Proposal, seen, said, undoKey, whose } from './propose.js';
+import { Kept, place as saved_at, why_not } from './kept.js';
+import { drawn, Proposal, seen, said, undoKey, where_now, whose } from './propose.js';
 import * as from from './read.js';
 import { questions } from './ask.js';
 import { layOf, layTo, turned, uses, wrote } from './lay.js';
@@ -37,28 +38,31 @@ window.kindfoldmap = { map, open, get world() { return world; }, get proposal() 
 function say(text, bad) { $('say').textContent = straight(text || ''); $('say').classList.toggle('bad', !!bad); fit_map(); }
 /** the lines above the map have changed: it is measured at once, or it would stand there squeezed for a moment */
 const fit_map = () => { if (map.c.clientHeight !== Math.round(map.H)) map.size(); };
+let kept_here = new Kept(null), fits = true;                                              // what is saved of this map in this browser; fits: the address holds all that was made here
+const made = () => [...prop.steps.filter(s => !s.here), ...(prop.lost || [])], unsaved = () => kept_here.can ? kept_here.differs(prop.raws(made())) : made().length > 0;
 const mine = () => prop ? prop.list.filter(s => !s.here) : [];                                 // what was proposed here on the map; the others are changes in the folder that are not committed yet
 async function trying(what) { try { return await what(); } catch (x) { say(x.message || String(x), true); } }
 
 // ---- opening
 async function open(get, hash = '', handle = null) {
-  if (mine().length && !confirm(`${mine().length} proposed changes are not handed on yet. Open something else and lose them?`)) return;
+  if (mine().length && unsaved() && !confirm(`${mine().length === 1 ? 'One change is' : mine().length + ' changes are'} ${kept_here.can ? 'not saved' : 'not handed on'} yet. Open something else and lose ${mine().length === 1 ? 'it' : 'them'}?`)) return;
   const now = ++turn; stop?.(); stop = null; say('opening …'); close();
   await trying(async () => {
     let files = await get(t => now === turn && say(t)); if (now !== turn) return; if (!files.closed) token = null;
     const closed_here = files.owner ? [] : was_shut(key_of(files)), few = files => files.near ? Infinity : Math.max(0, from.BY_ITSELF - (files.subs || []).filter(s => s.open).length);
-    if (/[#&]p=/.test(waiting || hash)) files = await from.openFor(files, await Proposal.places(waiting || hash), few(files), closed_here); if (now !== turn) return;     // what a link speaks of comes first
-    files = await from.openSubs(files, { say, only: files.owner ? were_open(files.owner) : null, shut: closed_here, most: few(files) }); if (now !== turn) return; let w = await reading(files, now); if (now !== turn) return;
     if (waiting && Proposal.where(waiting) === files.at) hash = waiting;
-    world = w; prop = await uncommitted(w, files, []); if (now !== turn) return; world = w = await listed(w, prop, now) || w; if (now !== turn) return; bright = new Set(); looks.on = []; stood = new Set(); nets = new Set(); big = null; row_above = new Row(); kept_as = undefined; ticks = new Map(); opened_rows = new Set(); uncard(); unmenu(); $('changes').hidden = true; $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
+    const kept = new Kept(saved_at(files, location.origin + location.pathname.replace(/index\.html$/, '')), { fit: as_here }), brought = /[#&]p=/.test(hash), without = /[#&]without=saved/.test(hash); await kept.find(); if (now !== turn) return; const back = brought || without && kept.knows([]) ? null : kept.rec;
+    if (brought || back) files = await from.openFor(files, back ? Proposal.spoken_of(back.steps) : await Proposal.places(hash), few(files), closed_here); if (now !== turn) return;     // what a link or a saved change speaks of comes first
+    files = await from.openSubs(files, { say, only: files.owner ? were_open(files.owner) : null, shut: closed_here, most: few(files) }); if (now !== turn) return; let w = await reading(files, now); if (now !== turn) return;
+    const p = await uncommitted(w, files, []); if (back) { p.loaded = new Set(); await p.fromRaws(back.steps, true); } if (now !== turn) return; world = w; prop = p; kept_here = kept; fits = true; if (back) kept.begin(prop.raws(made()), prop.as); else if (!brought) { await kept.here([]); if (now !== turn) return; kept.came([]); } world = w = await listed(w, prop, now) || w; if (now !== turn) return; bright = new Set(); looks.on = []; stood = new Set(); nets = new Set(); big = null; row_above = new Row(); kept_as = undefined; ticks = new Map(); opened_rows = new Set(); uncard(); unmenu(); $('changes').hidden = true; $('find').value = ''; document.title = `${w.name} · KindFoldMap`;
     await map.prepare(w); if (now !== turn) return; asked = null; $('welcome').hidden = !(get === own && !waiting && ITSELF.test(files.at)); told_parts(); say(w.wrong.find(x => x[0] === '')?.[1]); map.show(w); relines(); wrong(); $('what').textContent = w.name; branch = wanted || (/\/tree\/(.+)$/.exec(files.at) ? decodeURIComponent(/\/tree\/(.+)$/.exec(files.at)[1]) : ''); wanted = ''; versioned(); list.show(w); shelved();
     const h = new URLSearchParams(hash.replace(/^#/, '')), b = h.get('b'), n = b ? w.nodes.find(n => n.path === b) : files.start ? w.nodes.find(n => n.path === files.start) : null;
-    if (prop.list.length) await changed(!!h.get('p'));                                   // the address stays as it came until its changes are taken
+    if (made().length || prop.list.length || unsaved()) { await changed(!!h.get('p')); if (back) told_lost(prop.lost); }                                   // the address stays as it came until its changes are taken
     if (files.watch) stop = files.watch(f => { next = next.then(() => trying(async () => again(await as_left(f), now))); });
     const key = key_of(files), fresh = key !== held_key; held_key = key;
     if (typeof files.live !== 'string' && (key.startsWith('github:') || handle && await keepFolder(key, handle))) opened({ key, name: w.name, ...(n?.path ? { box: n.path } : {}), ...(files.closed ? { closed: true } : {}) });
     if (fresh && now > 1 && !came) history.pushState(null, '', location.href); came = false;                         // the browser's Back leads to the project before
-    if (h.get('p')) await linked(hash); else if (n) { map.go(n, false); map.select(n); box(n); }
+    if (h.get('p')) { await linked(hash); if (now !== turn) return; } else if (n) { map.go(n, false); map.select(n); box(n); }
     if (!h.get('p')) address(n || null);
     if (h.get('brings') && !h.get('p')) what_brings(near_list(n, h.get('brings')), h.get('brings'));           // a link that opens the map with what a library brings; where no list on this map names it, all its libraries stand there
     (world === w ? map.strands.laid(4000).then(() => w.fill()) : Promise.resolve({})).then(() => { if (now === turn && w === world) { read_through(); wrong(); } });
@@ -75,8 +79,11 @@ async function listed(w, p, now) {
 }
 /** a repository that everybody can read, as far as the page can tell: a page made from a folder (near) calls itself by its name on GitHub, too, and may hold a private one. On something private, or a folder of one's own, the libraries and the drawing programs that a link brings wait for "Load it": see strange() in read.js */
 const anybodys = f => !f.closed && !f.near && f.live === undefined && f.at.startsWith('github:'), key_of = f => f.at.replace(/@[0-9a-f]{40}$|\/tree\/.*$/, '');
+/** how saved steps look on the files of this map, without putting them on it */
+async function as_here(steps) { const p = await uncommitted(world, world.files, []); p.loaded = new Set(); await p.fromRaws(steps, true); return p.as; }
 async function linked(hash) {
-  prop.loaded = new Set(); prop.free = false; await prop.fromLink(hash); told_lost(prop.lost);
+  const now = turn; prop.loaded = new Set(); prop.free = false; try { await prop.fromLink(hash); } catch (x) { if (now === turn && !kept_here.read) { kept_here.came(prop.raws(made()), true); count(); } throw x; } if (now !== turn) return; told_lost(prop.lost);       // refused: the map stands as it was, and what is saved is still told
+  await kept_here.find(); if (now !== turn) return; const L = made(), R = prop.raws(L); await kept_here.here(R); if (now !== turn) return; for (const [i, s] of L.entries()) s.stranger = kept_here.can && !kept_here.mine(R[i]); kept_here.came(R);       // stranger: it came by a link that isn't this tab's own, so a Save shows it first
   waiting = ''; await changed(); proposal();
 }
 /** puts what is proposed on the map at once, and what was there when it is taken back; one stays where one was */
@@ -99,13 +106,13 @@ async function uncommitted(w, files, own) {
     } catch (x) { if (x.old) throw x; try { rest(path, c, `NOT IN THIS PATCH: ${c.how === 'add' ? 'new' : 'changed'}, and it can't be shown as text: ${x.message}`); } catch { w.wrong.push([path, x.message]); } }
   }
   for (const s of p.steps) s.here = true;
-  for (const s of own) try { if (s.raw) { if (!await p.there(s.raw)) { const n = p.steps.length; await p.take(s.raw); p.came = true; for (const x of p.steps.slice(n)) x.linked = true; } continue; } if (s.do === 'edit' && await p.text(s.path) !== s.before) { if (!await p.refit(s)) throw new Error('changed meanwhile'); } else p.put({ ...s }); } catch (x) { lost.push({ ...s, why: x.closed ? x.message : s.why, closed: !!x.closed }); }
+  for (const s of own) try { if (s.raw) { if (!await p.there(s.raw)) { const n = p.steps.length; await p.take(s.raw); p.came = true; for (const x of p.steps.slice(n)) { x.linked = true; x.stranger = s.stranger; } } continue; } if (s.do === 'edit' && await p.text(s.path) !== s.before) { if (!await p.refit(s)) throw new Error('changed meanwhile'); } else p.put({ ...s }); } catch (x) { lost.push({ ...s, why: x.closed ? x.message : s.why, closed: !!x.closed }); }
   p.lost = lost; if (lost.length > (prop?.lost || []).length) told_lost(lost);
   return p;
 }
 function told_lost(lost) {
   const w = lost.filter(s => s.closed).length, n = lost.length - w; if (w && !n) say(`${w === 1 ? 'One change lies' : w + ' changes lie'} in a repository that is closed here. ${w === 1 ? 'It waits' : 'They wait'} in the list, and ${w === 1 ? 'comes' : 'come'} back when you open it.`);
-  if (n) say(`${n === 1 ? 'A change' : n + ' changes'} of yours no longer ${n === 1 ? 'fits' : 'fit'}, because the file changed meanwhile. ${n === 1 ? 'It is' : 'They are'} kept in the list.`, true);
+  if (n) say(`${n === 1 ? 'A change' : n + ' changes'} made on the map no longer ${n === 1 ? 'fits the file as it is here' : 'fit the files as they are here'}. ${n === 1 ? 'It is' : 'They are'} kept in the list.`, true);
 }
 /** which repositories inside are open, and why the others are not: in a folder that is followed this can change while its commit stays */
 const which_open = f => JSON.stringify((f.subs || []).map(s => [s.path, s.id, !!s.open, s.why]));
@@ -123,7 +130,8 @@ async function address(n) {
   // opened with a token: what is proposed on it holds private words, so it never goes into the address by itself
   if (world.files.closed) { history.replaceState(null, '', '#' + new URLSearchParams({ at: world.files.at, private: '1', ...(n?.path ? { b: n.path } : {}) })); return; }
   // each repository, and each box in it, has an address of its own; a proposal stays in it until it is empty
-  if ((mine().length || prop.lost?.length) && whole(world.files.at)) { try { history.replaceState(null, '', await prop.link(undefined, [...prop.steps.filter(s => !s.here), ...(prop.lost || [])])); held = location.hash; return true; } catch { say('What you made here is too big for the address of this page: a reload would lose it. Tap the green button with the changes, then “Save as a file”.', true); } return; }
+  if ((mine().length || prop.lost?.length) && whole(world.files.at)) { try { history.replaceState(null, '', await prop.link(undefined, made())); held = location.hash; fits = true; return true; } catch { fits = false; if (unsaved()) say(`What you made here is too big for the address of this page: a reload would lose it. ${kept_here.can ? 'Save keeps it in this browser.' : 'Tap the green button with the changes, then “Download as a file”.'}`, true); } return; }
+  if (whole(world.files.at) && unsaved() && !kept_here.apart) { history.replaceState(null, '', '#' + new URLSearchParams({ at: world.files.at, ...(n?.path ? { b: n.path } : {}), without: 'saved' })); return; }          // all is taken back, and what is saved isn't yet: a reload leaves it so
   const at = world.files.at; if (world.files.owner && n?.path) { history.replaceState(null, '', '#' + new URLSearchParams({ at, b: n.path })); return; }
   if (at.startsWith('github:') && !whole(at)) { history.replaceState(null, '', '#' + at.slice(7)); return; }
   if (!at.startsWith('github:')) { history.replaceState(null, '', location.pathname); return; }
@@ -177,7 +185,7 @@ function start() {
   const h = location.hash, at = Proposal.where(h), m = /^github:(.+)@(.+)$/.exec(at || '');
   if (m && new URLSearchParams(h.slice(1)).get('private')) { key(m[1], '', { branch: m[2] }, h); say(''); }
   else if (m) open(async say => { const o = await own(say).catch(() => null); if (o?.at === at) return o; wanted = ''; return github(m[1], { branch: m[2] }, h)(say); }, h);
-  else if (at) { waiting = location.hash; open(own).then(() => say(`This link belongs to a folder named "${at.slice(7)}". Open the same folder with "A folder of mine", and the proposal shows on it.`)); }
+  else if (at) { waiting = location.hash; open(own).then(() => world?.files.at !== at && say(`This link belongs to a folder named "${at.slice(7)}". Open the same folder with "A folder of mine", and the proposal shows on it.`)); }      // on a page made from that very folder it shows already
   else { const org = from.owner((new URLSearchParams(h.slice(1)).get('at') || h.slice(1)).replace(/^github:/, '')), r = org || repo(h.slice(1).replace(/&brings=.*$/, '')), card = /[#&]brings=/.test(h); r ? open(github(r, {}, h), org || card ? h : '') : open(own, card ? h : ''); }        // #brings=NAME alone: on the map that lies beside this page
 }
 /** other repositories inside are open now, or closed: the same map goes on, with all that was made on it */
@@ -185,7 +193,7 @@ async function other(files) {
   const now = turn; stop?.(); stop = null; await again(files, now, true); if (now !== turn) return false; if (files.watch) stop = files.watch(f => { next = next.then(() => trying(async () => again(await as_left(f), now))); }); return true;
 }
 const as_left = f => f.near && !f.owner ? from.openSubs(f, { shut: was_shut(key_of(f)) }) : f;
-addEventListener('hashchange', () => { const at = Proposal.where(location.hash); if (world && at === world.files.at && location.hash.includes('p=')) trying(async () => { if (prop.list.length && location.hash !== held && !confirm(`${prop.list.length} proposed changes are not handed on yet. Put the ones from this link in their place?`)) return; const h = location.hash, f = await from.openFor(world.files, await Proposal.places(h), from.BY_ITSELF); if (f !== world.files) { prop.steps = prop.steps.filter(s => s.here); prop.files = null; prop.lost = []; prop.undone = []; if (!await other(f)) return; } await linked(h); }); else { came = true; start(); } });
+addEventListener('hashchange', () => { const at = Proposal.where(location.hash); if (world && at === world.files.at && location.hash.includes('p=')) trying(async () => { if (prop.list.length && unsaved() && location.hash !== held && !confirm(`${prop.list.length} proposed changes are not ${kept_here.can ? 'saved' : 'handed on'} yet. Put the ones from this link in their place?`)) return; const h = location.hash, f = await from.openFor(world.files, await Proposal.places(h), from.BY_ITSELF); if (f !== world.files) { prop.steps = prop.steps.filter(s => s.here); prop.files = null; prop.lost = []; prop.undone = []; if (!await other(f)) return; } await linked(h); }); else { came = true; start(); } });
 
 // ---- what to open: what the user pinned, and what was opened lately. Each row says which place it opens
 let naming = null;                                         // the pin whose name is being written, in its own row
@@ -347,7 +355,7 @@ let kept_as;
 async function told_change(path, id, was) {
   const n = world.nodes.find(n => n.path === path), a = n && from.actions(n).find(a => a.id === id); if (!a) return; const q = v => { const s = v === true ? 'yes' : v === false ? 'no' : typeof v === 'object' ? told(v) : String(v); return `“${s.length > 90 ? s.slice(0, 90) + ' …' : s}”`; }, v = n.data[a.field];
   const keeps = !!await address(map.here), more = mine().length > 0 && keeps !== kept_as; if (more) kept_as = keeps;
-  say(visible(`“${n.name}”${n.up ? `, in ${n.up.name}` : ''}: ${a.name} ${a.on || v === false ? `is ${q(v)} now.` : `says nothing now.${typeof was.value === 'string' && was.value ? ` It said ${q(was.value)}.` : ''}`}${!more ? '' : ` Only you see this until you hand it on: the green button. ${!keeps ? 'This page doesn’t keep it: a reload or closing the tab loses it, unless you save it as a file there.' : world.files.at.startsWith('folder:') && !world.files.near ? 'After a reload, open this folder again and it is there; closing the tab can lose it.' : 'A reload keeps it; closing the tab can lose it.'}`}`));
+  say(visible(`“${n.name}”${n.up ? `, in ${n.up.name}` : ''}: ${a.name} ${a.on || v === false ? `is ${q(v)} now.` : `says nothing now.${typeof was.value === 'string' && was.value ? ` It said ${q(was.value)}.` : ''}`}${!more ? '' : kept_here.can ? ` Only you see this, and ${keeps ? '' : 'a reload or '}closing the tab can lose it. Save keeps it in this browser; the green button is for showing it to others.` : ` Only you see this until you hand it on: the green button. ${!keeps ? 'This page doesn’t keep it: a reload or closing the tab loses it, unless you download it as a file there.' : 'After a reload, open this folder again and it is there; closing the tab can lose it.'}`}`));
 }
 function can_do(n) {
   const A = from.actions(n); if (!A.length) return [];
@@ -360,8 +368,8 @@ function callers(n) { const f = !n.concept && ['class', 'function'].includes(n.k
 /** what somebody proposed or remarked on this box: it stands at the top of the box, with its words and the way back */
 function done_here(n) {
   const at = new Set([n.path, n.file, ...files_of(n)].filter(Boolean)), S = prop.steps.filter(s => !s.here && (at.has(s.path) || at.has(s.to))); if (!S.length) return [];
-  const back = s => el('button', { className: 'to', textContent: 'Take it back', on: () => done_with(s) }), where = world.files.closed || !whole(world.files.at) ? 'Only in this tab until you hand it on.' : 'It lies in the address of this page, and nowhere else, until you hand it on.';
-  return [el('div', { className: 'mine' }, ...S.flatMap(s => [s.do === 'remove' && el('p', {}, el('b', { textContent: 'To be deleted. ' }), 'The file stays until somebody takes your changes over. ', back(s)), s.do !== 'note' && s.do !== 'remove' && el('p', {}, el('b', { textContent: { edit: 'You changed it. ', add: 'You made it. ', move: 'You moved it. ' }[s.do] || '' }), el('button', { className: 'to', textContent: 'Before and after', on: () => proposal() })), s.note && el('p', {}, el('b', { textContent: 'Your remark: ' }), visible(String(s.note)), ' ', s.do === 'note' && back(s))].filter(Boolean)), el('p', {}, el('small', { textContent: where + ' ' }), el('button', { className: 'to', textContent: 'Hand on …', on: () => proposal() })))];
+  const back = s => el('button', { className: 'to', textContent: 'Take it back', on: () => done_with(s) }), where = !unsaved() ? 'It is saved in this browser, and nowhere else, until you hand it on.' : !where_now(world.files, fits).kept ? 'Only in this tab until you hand it on.' : 'It lies in the address of this page, and nowhere else, until you hand it on.';
+  return [el('div', { className: 'mine' }, ...S.flatMap(s => [s.do === 'remove' && el('p', {}, el('b', { textContent: 'To be deleted. ' }), 'The file stays until somebody takes this over. ', back(s)), s.do !== 'note' && s.do !== 'remove' && el('p', {}, el('b', { textContent: { edit: 'Changed here on the map. ', add: 'New, made here on the map. ', move: 'Moved here on the map. ' }[s.do] || '' }), el('button', { className: 'to', textContent: 'Before and after', on: () => proposal() })), s.note && el('p', {}, el('b', { textContent: 'Remark: ' }), visible(String(s.note)), ' ', s.do === 'note' && back(s))].filter(Boolean)), el('p', {}, el('small', { textContent: where + ' ' }), el('button', { className: 'to', textContent: 'Hand on …', on: () => proposal() })))];
 }
 function done_with(s) { return next = next.then(() => trying(async () => { const at = map.here?.path; prop.steps = prop.steps.filter(x => x !== s); prop.files = null; await changed(); const n = world.nodes.find(n => n.path === at); if (n) { map.select(n); box(n, true); } })); }
 /** the lines that one drawn line stands for: of its sort, from a box in the one end to a box in the other */
@@ -733,60 +741,111 @@ function many_of(k) {
   const own = mine(), whole = own.length === prop.steps.length && !prop.lost?.length && own.every(s => (s.do === 'remove' || s.do === 'move') && !world.files.list.some(f => f.path === s.path));
   return own.length && whole && k > 1 ? `${own.length === 1 ? '1 folder' : own.length + ' folders'}, ${k} files` : k === 1 ? '1 change' : `${k} changes`;
 }
-function count() { const k = prop.size + (prop.lost || []).length; const b = prop.canBack, f = prop.canForth; $('changes').hidden = !k && !f; $('proposal').textContent = many_of(k); $('proposal').hidden = !k; $('back').disabled = !b; $('forth').disabled = !f; $('back').title = b ? 'Undo: ' + said(b) : 'Nothing to undo'; $('forth').title = f ? 'Redo: ' + said(f) : 'Nothing to redo'; }
-function turnback(which) { next = next.then(() => trying(async () => { const s = which === 'back' ? prop.back() : await prop.forth(); if (!s) return; await changed(); say((which === 'back' ? 'Undone: ' : 'Done again: ') + said(s)); if (pane === 'proposal') proposal(); else if (pane === 'box' && map.here) box(map.here, true); })); }
+/** the words on the green button: how many, and which of them are saved */
+function counted(k, L, R) { const files = held => new Set(L.filter((_, i) => R[i] && kept_here.holds(R[i]) === held).map(s => s.path)).size, is = files(true), not = files(false); return !is ? many_of(k) : not ? `${is} saved, ${not} not` : `${k} saved`; }
+function count() {
+  const k = prop.size + (prop.lost || []).length, b = prop.canBack, f = prop.canForth, L = made(), R = kept_here.can ? prop.raws(L) : [], u = kept_here.differs(R) && (L.length > 0 || !kept_here.apart); kept_here.remember(R, R.filter((_, i) => !L[i].stranger));
+  const A = kept_here.apart; $('save').hidden = !u; $('changes').hidden = !k && !f && !u && !A; $('proposal').textContent = k || !A ? counted(k, L, R) : `${A.steps.length} saved, not here`; $('proposal').hidden = !k && !A; $('back').disabled = !b; $('forth').disabled = !f; $('back').title = b ? 'Undo: ' + said(b) : 'Nothing to undo'; $('forth').title = f ? 'Redo: ' + said(f) : 'Nothing to redo';
+}
+/** makes what this browser keeps of the map as the map is now. What came by somebody's link is shown first, and what is saved already and not on this map is never written over. sure: one has the list before one */
+function save(sure) {
+  return next = next.then(() => trying(async () => {
+    const L = made(), n = L.filter(s => s.stranger).length, k = prop.size + (prop.lost || []).length;
+    if (kept_here.apart) { await proposal(); say(`Not saved yet: ${kept_here.apart.steps.length < kept_here.rec.steps.length ? 'some of ' : ''}what you saved before is not on this map. Both stand in the list.`, true); return; }
+    if (n && !sure) { await proposal(); say(`Not saved yet: ${n === 1 ? 'one change' : n + ' changes'} came by a link. Look at the list, then save there.`); return; }
+    let r; try { r = await kept_here.save(prop.raws(L), world.files.at); } catch (x) { say(`Not saved: ${why_not(x)}. ${L.length ? 'Tap the green button with the changes: a link or a file keeps them.' : ''}`, true); return; }
+    if (r.apart && !r.apart.steps.length) { count(); say('Not saved yet: something that was saved here has been taken out meanwhile, in another tab. Save once more, and what this map shows is kept.', true); return; }
+    if (r.apart) { count(); await proposal(); say('Not saved: something else was saved here meanwhile, in another tab. Nothing was written over; both stand in the list.', true); return; }
+    for (const s of [...prop.steps, ...(prop.lost || [])]) delete s.stranger; count(); await address(map.here); if (pane === 'proposal') await proposal(); else if (pane === 'box' && map.here) box(map.here, true);
+    say(k ? `${k} saved in this browser. Nobody else gets ${k === 1 ? 'it' : 'them'} until you send them the link or the file.` : 'Nothing is saved here any more.');
+  }));
+}
+$('save').addEventListener('click', () => save());
+/** what is saved and not on this map comes onto it, below what was made here */
+function together_now() {
+  let n = 0; return done(async () => {
+    const A = kept_here.both, L = made(), more = prop.raws(L).map((r, i) => [r, L[i].stranger]).filter(([r]) => !kept_here.holds(r)); await prop.fromRaws([...A, ...more.map(([r]) => r)], true);
+    const late = prop.took.slice(A.length); more.forEach(([, far], i) => { if (far && late[i]) late[i].stranger = true; }); n = prop.lost.filter(s => late.includes(s) && !s.closed).length;
+  }, null, () => {
+    if (n) say(`${n === 1 ? 'One change doesn’t' : n + ' changes don’t'} fit together with what you saved: both change the same file. ${n === 1 ? 'It is' : 'They are'} kept in the list.`, true); else told_lost(prop.lost);
+  });
+}
+/** a step in words, with the name of its box where it has one */
+const by_name = s => { const n = s.do !== 'move' && world.nodes.find(n => n.file === s.path); return n?.name ? said({ ...s, path: visible(`“${n.name}”`) }) : said(s); };
+/** what Save does now, after these were taken back: '' where they weren't saved */
+const still_saved = S => { const n = prop.raws(S).filter(r => kept_here.holds(r)).length; return !n ? '' : n === 1 ? 'It is still saved in this browser; Save takes it out there, too.' : 'They are still saved in this browser; Save takes them out there, too.'; };
+function turnback(which) { next = next.then(() => trying(async () => { const s = which === 'back' ? prop.back() : await prop.forth(); if (!s) return; const was = which === 'back' && still_saved([s]); await changed(); say((which === 'back' ? 'Undone: ' : 'Done again: ') + by_name(s) + (was ? '. ' + was : '')); if (pane === 'proposal') proposal(); else if (pane === 'box' && map.here) box(map.here, true); })); }
 for (const w of ['back', 'forth']) $(w).addEventListener('click', () => turnback(w));
 // Escape lets go of the last thing one took, wherever on the page one stands; what one is writing stays
 addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && world && !e.target.closest?.('input,textarea,select,[contenteditable],#doors,#found')) { e.preventDefault(); if (!$('menu').hidden) unmenu(); else if (kept) let_go(); else if (map.strands.thread || map.here) map.release(); else close(); } });
 addEventListener('keydown', e => { const w = undoKey(e); if (w && prop) { e.preventDefault(); turnback(w); } });
-async function changed(quiet) { await relist(); await lay(); map.marks(prop.list); count(); if (!quiet) address(map.here); if (mine().length && world.files.at.startsWith('github:') && !world.files.owner && !whole(world.files.at)) say('GitHub does not tell the commit now, so a reload would lose what you made here. Tap the green button with the changes, then “Save as a file”.'); }
+async function changed(quiet) { await relist(); await lay(); map.marks(prop.list); count(); if (!quiet) address(map.here); if (mine().length && unsaved() && world.files.at.startsWith('github:') && !world.files.owner && !whole(world.files.at)) say('GitHub does not tell the commit now, so a reload would lose what you made here. Save keeps it in this browser.'); }
 $('proposal').addEventListener('click', () => proposal());
 async function proposal() {
   const now = turn, p0 = prop, all = await prop.changes(); if (now !== turn || p0 !== prop) return;
-  const L = prop.list, own = mine(), gone = prop.lost || []; if (!L.length && !gone.length) { close(); return; }
+  const L = prop.list, own = mine(), gone = prop.lost || [], apart = kept_here.apart; if (!L.length && !gone.length && !apart) { close(); return; }
   const said_of = c => L.filter(s => s.note && [c.path, c.from].includes(s.to ?? s.path)).map(s => s.note), noted = L.filter(s => s.do === 'note' && !all.some(c => [c.path, c.from].includes(s.path))).map(s => ({ do: 'note', path: s.path, how: s.how })).filter((c, i, A) => A.findIndex(x => x.path === c.path) === i), C = [...all, ...noted];
   const by = new Map(C.map(c => [c, []])); for (const s of own) { const r = reaching(s), all = C.filter(r); for (const c of all) by.get(c).push(all); }      // each change → what the steps that reach it reach
   const isOwn = c => by.get(c)?.length > 0, ownC = C.filter(isOwn), key = together(C, isOwn), ticked = c => ticks.get(key(c)) ?? (!ownC.length || isOwn(c)), W = { edit: ['changed', '#c77700'], add: ['new', '#0b6b3a'], remove: ['taken away', '#b3261e'], move: ['moved', '#6b2fa0'], note: ['remark', '#1f5fbf'] };
   const top = $('panel').hidden || pane !== 'proposal' ? 0 : $('panel').scrollTop, page = typeof world.files.live === 'string' ? 'https://kindfoldmap.github.io/kindfoldmap/' : undefined, git = !!world.files.commit, some = () => prop.only(new Set(C.filter(ticked).map(c => c.path)), all);
-  const hands = el('div', {}), count_of = el('p', { ariaLive: 'polite' }), boxes = [];
+  const hands = el('div', {}), count_of = el('p', { ariaLive: 'polite' }), ticking = el('div', { className: 'hands', hidden: !C.length }, count_of), boxes = [];
   // what goes out goes to a repository, and each takes only what lies in it: so there is one row of buttons for each
   const at_home = c => whose(world.files, c.path)?.path ?? '', homes = [...new Set(C.map(at_home))].sort(), called = k => k ? (s => s?.repo || s?.open?.name || k)(world.files.subs.find(s => s.path === k)) : world.files.owner ? 'the organisation' : world.name;
   const b = (textContent, on, title, soft) => el('button', { textContent, title, className: soft ? 'soft' : '', on });
-  const handed = (link, after) => async () => { const l = await link(); try { await navigator.clipboard.writeText(l); return 'The link is copied. Whoever opens it sees the map with what you ticked.'; } catch { const i = el('input', { value: l, readOnly: true, ariaLabel: 'the link', style: { width: '100%' } }); after.after(el('p', { textContent: 'Copy this link:' }), i); i.focus(); i.select(); return ''; } };
+  const handed = (link, after) => async () => { const l = await link(); try { await navigator.clipboard.writeText(l); return `The link is copied. W${seeing(C.length === 1 ? 'the change' : 'the changes you ticked in the list')}.`; } catch { const i = el('input', { value: l, readOnly: true, ariaLabel: 'the link', style: { width: '100%' } }); after.after(el('p', { textContent: 'Copy this link:' }), i); i.focus(); i.select(); return ''; } };
+  const link_first = whole(world.files.at) || homes.length === 1 && !homes[0], far_folder = world.files.at.startsWith('folder:') && (!world.files.near || world.files.live !== undefined), seeing = it => far_folder ? `hoever opens the same folder with it sees ${it}` : world.files.closed ? `hoever opens it is asked for a token first, and then sees this map with ${it}` : `hoever opens it sees this map with ${it}`;         // one link for all of it, unless only the repositories inside have a commit. A folder of one's own doesn't travel with its link; a page made from one does
   const row_of = k => {
     const F = k ? world.files.subs.find(s => s.path === k).open : world.files, one = async () => (await some()).split().find(x => x.path === k).of, hub = whole(F.at)?.startsWith('github:'), r = el('div', { className: 'row' });
-    r.append(...[b('Save as a file', () => trying(async () => { const u = URL.createObjectURL(new Blob([await (await one()).patch()], { type: 'text/x-diff' })); el('a', { href: u, download: `${called(k).split('/').pop().replace(/[^\w.-]+/g, '-')}.patch` }).click(); setTimeout(() => URL.revokeObjectURL(u), 9000); }), 'A file for "git apply"'),
-      (homes.length === 1 && !k || !whole(world.files.at) && hub) && b('Copy a link', e => handing(e.currentTarget, handed(async () => { if (!whole(F.at)) throw new Error('A link needs the commit, and GitHub tells it only when its limit is over. “Save as a file” works now.'); return (await one()).link(page); }, r)), 'It shows this map with the changes to whoever opens it', true),
-      hub && b('Suggest it on GitHub', () => trying(async () => { const w = window.open('', '_blank'); let a; try { a = await (await one()).issue(page || location.href.split('#')[0]); } catch (x) { w?.close(); throw x; } if (w) { w.opener = null; w.location = a; } else location.href = a; }), 'Opens a new issue there with before, after and the link; you read it and send it yourself', true)].filter(Boolean)); return r;
+    r.append(...[hub && b('Suggest it on GitHub', () => trying(async () => { const w = window.open('', '_blank'); let a; try { a = await (await one()).issue(page || location.href.split('#')[0]); } catch (x) { w?.close(); throw x; } if (w) { w.opener = null; w.location = a; } else location.href = a; }), 'Opens a new issue there with before, after and the link; you read it and send it yourself', true),
+      b('Download as a file', () => trying(async () => { const u = URL.createObjectURL(new Blob([await (await one()).patch()], { type: 'text/x-diff' })); el('a', { href: u, download: `${called(k).split('/').pop().replace(/[^\w.-]+/g, '-')}.patch` }).click(); setTimeout(() => URL.revokeObjectURL(u), 9000); }), 'A file for "git apply"', true),
+      !link_first && hub && b('Copy a link', e => handing(e.currentTarget, handed(async () => (await one()).link(page), r)), 'It shows that repository with the changes to whoever opens it', true)].filter(Boolean)); return r;
   };
   const told_top = () => {
-    const T = C.filter(ticked), n = T.length, go = homes.filter(k => T.some(c => at_home(c) === k)), many = homes.length > 1 || homes[0]; count_of.textContent = n ? `${n} of ${C.length} ticked: these go along.` : 'Nothing is ticked. Tick what is to go along.';
-    hands.replaceChildren(...[...go.flatMap(k => [many && el('p', { className: 'to_whom' }, 'For ', el('b', { textContent: called(k) }), `: ${T.filter(c => at_home(c) === k).length}`), row_of(k)]), n > 0 && el('p', {}, el('small', { textContent: 'Send the saved file to whoever looks after the repository: “git apply” and the name of the file, typed in its folder, puts your changes in. Whoever opens a link sees this map with your changes and can save the same file there.' })), el('div', { className: 'row' }, ...[
-      n > 0 && many && whole(world.files.at) && b('Copy a link to all of it', e => handing(e.currentTarget, handed(async () => (await some()).link(page), hands)), 'It shows this map with all ticked changes to whoever opens it', true),
-      n > 0 && world.files.handle && own.some(s => s.do !== 'note') && b('Write mine into my folder …', () => trying(writing), 'You see first which files change', true),
-      n > 0 && git && C.length > ownC.length && b('Commit or pull request …', () => committing(C.filter(c => ticked(c) && !isOwn(c)), C.filter(c => ticked(c) && isOwn(c)).length), 'What to type for a commit of just these', true)].filter(Boolean))].filter(Boolean));
+    const T = C.filter(ticked), n = T.length, go = homes.filter(k => T.some(c => at_home(c) === k)), many = homes.length > 1 || homes[0], it = n === 1 ? 'the change' : 'the changes', small = textContent => el('p', {}, el('small', { textContent })), row = (...L) => L.some(Boolean) && el('div', { className: 'row' }, ...L.filter(Boolean));
+    count_of.textContent = n ? `${n} of ${C.length} ticked: these go along.` : 'Nothing is ticked. Tick what is to go along.'; count_of.parentNode.hidden = C.length === 1 && n === 1;
+    hands.replaceChildren(...[
+      row(save_here(), n > 0 && world.files.handle && own.some(s => s.do !== 'note') && b('Write mine into my folder …', () => trying(writing), 'You see first which files change'),
+        n > 0 && link_first && b('Copy a link', e => handing(e.currentTarget, handed(async () => { if (!whole(world.files.at)) throw new Error('A link needs the commit, and GitHub tells it only when its limit is over. “Download as a file” works now.'); return (await some()).link(page); }, hands)), 'It shows this map with the changes to whoever opens it', !!world.files.handle || !!save_here())),
+      n > 0 && link_first && small(`The link is for showing ${n === 1 ? 'it' : 'them'} to somebody: w${seeing(it)}, also after you have closed this tab. For everybody else the map stays as it is.`),
+      ...(n ? [
+      el('h3', { textContent: `Hand ${n === 1 ? 'it' : 'them'} to whoever looks after the repository` }), ...go.flatMap(k => [many && el('p', { className: 'to_whom' }, 'For ', el('b', { textContent: called(k) }), `: ${T.filter(c => at_home(c) === k).length}`), row_of(k)]), small('The file goes in with “git apply” and its name, typed in the folder of the repository.'),
+      row(git && C.length > ownC.length && b('Commit or pull request …', () => committing(C.filter(c => ticked(c) && !isOwn(c)), C.filter(c => ticked(c) && isOwn(c)).length), 'What to type for a commit of just these', true))] : [])].filter(Boolean));
   };
   const tick = (list, name) => { const i = el('input', { type: 'checkbox', ariaLabel: name }), show = () => { const n = list.filter(ticked).length; i.checked = n === list.length; i.indeterminate = n > 0 && n < list.length; }; i.addEventListener('change', () => { const on = i.checked; for (const c of list) ticks.set(key(c), on); for (const f of boxes) f(); told_top(); }); boxes.push(show); show(); return i; };
-  const undoing = c => { const G = by.get(c), also = (G.length === 1 ? G[0].length : new Set(G.flat()).size) - 1; return el('button', { className: 'soft', textContent: '↶', title: also ? `Undo this one, and ${also} more that came with it` : 'Undo this one', ariaLabel: `Undo the change to ${c.path}`, on: () => trying(async () => { const out = []; for (let i = prop.steps.length - 1; i >= 0; i--) { const s = prop.steps[i]; if (!s.here && reaches(s, c)) { await prop.without(i); out.push(s); } } prop.undone = out; await changed(); proposal(); }) }); };
+  const undoing = c => { const G = by.get(c), also = (G.length === 1 ? G[0].length : new Set(G.flat()).size) - 1; return el('button', { className: 'soft', textContent: '↶', title: also ? `Undo this one, and ${also} more that came with it` : 'Undo this one', ariaLabel: `Undo the change to ${c.path}`, on: () => trying(async () => { const out = []; for (let i = prop.steps.length - 1; i >= 0; i--) { const s = prop.steps[i]; if (!s.here && reaches(s, c)) { await prop.without(i); out.push(s); } } prop.undone = out; const was = still_saved(out); await changed(); await proposal(); if (was) say(`Undone: ${out.length === 1 ? by_name(out[0]) : out.length + ' changes'}. ${was}`); }) }); };
   const inside = c => { const n = world.nodes.find(n => n.file === c.path || n.path === (c.from || c.path)); return [
     ...said_of(c).map(t => el('p', { textContent: visible(String(t)) })), c.no && el('p', {}, el('small', { textContent: `It can't be shown as text: ${c.no}` })), c.do === 'move' && el('p', { textContent: `It was ${c.from}` }), ...(c.do === 'note' ? [] : look(c)).flatMap(sides),
     el('div', { className: 'row' }, isOwn(c) && c.after !== undefined && !c.no && el('button', { className: 'soft', textContent: '✎ Edit again', on: () => edit(c.path) }), n && el('button', { className: 'soft', textContent: 'Find it on the map', on: () => { map.go(n); map.select(n); } }))].filter(Boolean); };
   const row = c => {
-    const body = el('div', { hidden: !opened_rows.has(c.path) }), fill = () => body.replaceChildren(...inside(c)), name = el('button', { className: 'name', ariaExpanded: String(!body.hidden), on: () => { body.hidden = !body.hidden; name.ariaExpanded = String(!body.hidden); if (body.hidden) opened_rows.delete(c.path); else { opened_rows.add(c.path); fill(); } } }, el('span', { textContent: c.path.split('/').pop() }), el('small', { textContent: W[c.how || c.do][0] + (c.no || c.how ? ', no text' : '') + (isOwn(c) ? ', by you here' : '') })); if (!body.hidden) fill();
+    const body = el('div', { hidden: !opened_rows.has(c.path) }), fill = () => body.replaceChildren(...inside(c)), name = el('button', { className: 'name', ariaExpanded: String(!body.hidden), on: () => { body.hidden = !body.hidden; name.ariaExpanded = String(!body.hidden); if (body.hidden) opened_rows.delete(c.path); else { opened_rows.add(c.path); fill(); } } }, el('span', { textContent: c.path.split('/').pop() }), el('small', { textContent: W[c.how || c.do][0] + (c.no || c.how ? ', no text' : '') + (isOwn(c) ? ', here on the map' : '') })); if (!body.hidden) fill();
     return el('div', { className: 'one change', style: { '--l': W[c.how || c.do][1] } }, el('div', { className: 'line' }, tick([c], `take ${c.path} along`), name, isOwn(c) && undoing(c)), body);
   };
   const part = (title, list) => list.length > 0 && el('section', {}, el('label', { className: 'line all' }, tick(list, title), el('b', { textContent: title })), ...folders(list).flatMap(([d, F]) => [list.length > 1 && (d || F.length > 1) && el('label', { className: 'line dir' }, tick(F, `everything in ${d || world.name}`), `${d || world.name}/ `, el('small', { textContent: String(F.length) })), ...F.map(row)]));
   $('panel').classList.toggle('big', C.length > 3); if (C.length === 1 && !opened_rows.size) opened_rows.add(C[0].path);
   told_top(); const far = from.needed(world.files, gone.filter(s => s.closed).flatMap(s => [s.path, s.to || s.path])), codes = [...prop.held || []].filter(x => world.files.list.some(f => f.path === x)).map(visible), libs = [...prop.held || []].map(x => visible(String(x))).filter(x => !codes.includes(x)), still = world.nodes.filter(n => from.actions(n).length > 0 && from.waits(n, prop.before));
-  panel(el('h2', { textContent: C.length ? many_of(C.length) : `${many_of(gone.length)}, not on the map now` }), C.length > 0 && el('div', { className: 'hands' }, count_of, hands),
+  panel(el('h2', { textContent: C.length ? many_of(C.length) + (gone.length ? `, and ${gone.length} not on the map now` : '') : gone.length ? `${many_of(gone.length)}, not on the map now` : 'Saved, and not on this map' }), ...kept_words(), C.length > 0 ? hands : save_here(), kept_where(), ticking,
     far.length > 0 && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'waiting ' }), `${gone.length === 1 ? 'One change lies' : gone.filter(s => s.closed).length + ' changes lie'} in ${far.length === 1 ? 'a repository that is' : far.length + ' repositories that are'} not open here. `, !world.files.near && far.length > 1 && 'Each one costs a question to GitHub, which answers about 60 in an hour. ', el('button', { textContent: far.length === 1 ? `Open ${far[0].path.split('/').pop()}` : 'Open them', on: () => trying(async () => { say('opening …'); const f = await from.openFor(world.files, gone.filter(s => s.closed).flatMap(s => [s.path, s.to || s.path])); left(f); if (await other(f)) { say(''); if (prop.lost.length) told_lost(prop.lost); address(map.here); proposal(); } }) })),
     (prop.held?.size > 0 || still.length > 0) && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'not loaded ' }), still.length > 0 && `What a tap does is changed for ${still.length === 1 ? `“${visible(still[0].name)}”` : `${still.length} boxes`}. `, [[libs, 'a library', 'libraries'], [codes, 'a program that draws', 'programs that draw']].filter(([L]) => L.length).map(([L, a, b]) => `${L.length === 1 ? a : b}: ${L.join(', ')}. `).join('').replace(/^./, c => c.toUpperCase()) + (prop.held?.size > 0 ? 'What draws is a program, and it gets the words of your boxes. ' : '') + 'This came with the address of this page, through a link or, after a reload, as your own. ', el('button', { textContent: 'Load it', on: () => done(() => { prop.loaded = new Set([...prop.loaded || [], ...prop.held || []]); prop.free = true; }) })),
-    world.files.closed && el('p', { textContent: 'This repository is private. A link shows the changed lines to whoever gets it. What you proposed is only in this page: a reload loses it, so save it as a file.' }),
+    world.files.closed && el('p', { textContent: 'A link holds the changed lines, so whoever gets it can read those, also without a token.' }),
     ...gone.map((p, i) => el('div', { className: 'one', style: { '--l': '#8a8f9c' } }, el('b', { textContent: p.closed ? 'waiting ' : 'no longer fits ' }), p.path, p.why && !p.closed && el('p', { textContent: visible(p.why) }), el('pre', { textContent: Array.isArray(p.raw?.lines) ? visible(p.raw.lines.map(x => typeof x?.[2] === 'string' ? x[2] : '').join('')) : p.after !== undefined ? seen(p) : p.to ? '→ ' + p.to : visible(p.note || '') }), el('button', { className: 'soft', textContent: 'Take it out', on: () => done(() => { prop.lost.splice(i, 1); }) }))),
-    ...(homes.length > 1 || homes[0] ? homes.map(k => part(`Yours, in ${called(k)}: ${ownC.filter(c => at_home(c) === k).length}`, ownC.filter(c => at_home(c) === k))) : [part(`You made these here on the map: ${ownC.length}`, ownC)]), part(`In your folder already, not committed: ${C.length - ownC.length}`, C.filter(c => !isOwn(c))),
+    ...(homes.length > 1 || homes[0] ? homes.map(k => part(`On the map, for ${called(k)}: ${ownC.filter(c => at_home(c) === k).length}`, ownC.filter(c => at_home(c) === k))) : [part(`Changed here on the map: ${ownC.length}`, ownC)]), part(`In your folder already, not committed: ${C.length - ownC.length}`, C.filter(c => !isOwn(c))),
     C.length > ownC.length && el('p', {}, el('small', { textContent: 'What lies in your folder already was changed there, by you or a program. This page doesn’t take it back; ↶ and ↷ are for what you make here.' })));
   pane = 'proposal'; $('panel').scrollTop = top;
 }
+/** the top of the list: where the changes are, the way to save them, and what is saved and not on this map */
+function kept_words() {
+  const L = made(), A = kept_here.apart, n = L.filter(s => s.stranger).length, u = unsaved(), lines = s => Array.isArray(s.lines) ? s.lines.map(x => x?.[2] ?? '').join('') : s.after ?? (s.to ? '→ ' + s.to : s.note || ''), k = prop.size + (prop.lost || []).length;
+  const all = n > 0 && n === L.length, W = where_now(world.files, fits, kept_here.can && !A); return [all && el('p', { textContent: `${n === 1 ? 'This change' : 'These changes'} came by a link. ${W.kept ? `${n === 1 ? 'It lies' : 'They lie'} in the address of this page: a reload keeps ${n === 1 ? 'it' : 'them'}.` : ''}${A ? '' : ` Save keeps ${n === 1 ? 'it' : 'them'} in this browser.`}` }),
+    L.length > 0 && !all && el('p', { textContent: u ? W.says : `${k} saved in this browser. Nobody else gets ${k === 1 ? 'it' : 'them'} until you send them the link or the file.` }),
+    A && el('div', { className: 'one', style: { '--l': '#1f5fbf' } }, el('b', { textContent: 'what you saved, not on this map ' }), `${A.steps.length === 1 ? 'One change' : A.steps.length + ' changes'}. `, el('div', {}, el('button', { textContent: `Put ${A.steps.length === 1 ? 'it' : 'them'} on this map too`, on: () => together_now() })), ...A.steps.map(s => el('div', {}, visible(String(s.path)), el('pre', { textContent: visible(String(lines(s))) })))),
+    !A && n > 0 && !all && el('p', { textContent: `${n === 1 ? 'One of them came' : n + ' of them came'} by a link. Save keeps ${n === 1 ? 'it' : 'them'} with yours.` })].filter(Boolean);
+}
+const save_here = () => !kept_here.apart && kept_here.can && unsaved() && el('button', { textContent: 'Save in this browser', on: () => save(true) });
+/** how far saving reaches, below the ways to hand it on */
+const kept_where = () => {
+  const f = world.files, name = f.at.slice(7).replace(/@.*$|\/tree\/.*$/, '');      // each map keeps its own: a repository that lies on another map, too, isn't asked for there
+  return kept_here.can && made().length > 0 && !unsaved() && el('p', {}, el('small', { textContent: `It is kept in this browser for ${f.at.startsWith('folder:') ? 'this address of the page' : f.owner ? `this map of all repositories of ${name}; the map of one of them alone doesn’t show it` : `the map of ${name}, whichever version of it you open; a map that has ${name} inside doesn’t show it`}. Another device doesn’t have it. It goes with a private window, when you clear the browser’s data, and in Safari after seven days of use without a tap here. ↶ and then Save takes it out again.` }));
+};
 /** what somebody types for a commit, or for a pull request, of what lies in the folder already */
 function committing(list, own) {
   const { lines, odd } = commands(list), text = lines.join('\n');
@@ -820,6 +879,6 @@ async function writing() {
 async function handing(b, go) { try { say(await go()); } catch (x) { say(x.message, true); } }
 
 // what no address can hold is gone with a reload: the browser asks first
-addEventListener('beforeunload', e => { if (world && mine().length && (world.files.closed || !whole(world.files.at))) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (world && mine().length && unsaved() && !where_now(world.files, fits).kept) e.preventDefault(); });
 
 start();
