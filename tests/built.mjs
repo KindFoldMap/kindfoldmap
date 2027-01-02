@@ -1,5 +1,5 @@
 // node tests/built.mjs FOLDER WAY < a list of addresses → what the page reads there about versions and pages on the web (WAY as in border.mjs). For tests/test_built.py
-import assert from 'node:assert/strict'; import fs from 'fs'; import path from 'path';
+import assert from './assert.mjs'; import fs from 'fs'; import path from 'path';
 import { fromGit } from '../map/git.js'; import { fromLive } from '../map/files.js'; import { fromOwn } from '../map/own.js'; import { openSubs } from '../map/subs.js'; import { read } from '../map/read.js'; import { page } from '../map/built.js';
 const dir = d => ({ entries: async () => new Map(fs.readdirSync(d, { withFileTypes: true }).map(e => [e.name, e.isDirectory() ? { dir: dir(path.join(d, e.name)) } : { file: async () => new File([fs.readFileSync(path.join(d, e.name))], e.name) }])) });
 const [, , at, way] = process.argv, real = fetch, asked = []; globalThis.fetch = async (u, o) => { asked.push(String(u)); if (way === 'live') return real(`http://${at.split('/')[0]}/${u}`, o); if (way === 'own') return new Response(fs.readFileSync(path.join(at, u))); throw new Error('nothing is fetched here: ' + u); };

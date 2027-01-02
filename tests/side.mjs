@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'; import { side } from '../map/side.js';
+import assert from './assert.mjs'; import { side } from '../map/side.js';
 const F = { kinds: { task: { says: 'to do', why: 'so nothing is forgotten', side: ['who', 'needs', 'open', 'nobody_knows_this'], fields: { who: { label: 'who does it' }, secret: { show: 'hidden' } } }, plain: { says: 'a thing' } }, links: { needs: { back: 'comes before' }, sees: {} }, views: {} };
 const node = (name, kind, data) => ({ name, kind, data, links: [], kids: [], scope: { forms: F }, concept: true, up: null }), a = node('a', 'task', { is: 'task', name: 'a', who: 'Ana', note: 'soon', secret: 'x', nothing: '' }), b = node('b', 'plain', { size: 3 });
 a.links.push({ name: 'needs', to: b, says: 'first', colour: '#111111' }, { name: 'sees', to: b, says: '' }); const world = { nodes: [a, b], root: { ...a, kids: [b] }, forms: F }, short = n => side(n, world).map(r => (r.rest ? '~' : '') + r.part + ':' + (r.title || ''));

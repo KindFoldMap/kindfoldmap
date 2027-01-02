@@ -1,5 +1,5 @@
 // Finding a box, and which files of a big repository are read first. For tests/test_map.py
-import assert from 'node:assert/strict'; import fs from 'fs';
+import assert from './assert.mjs'; import fs from 'fs';
 import { seek } from '../map/seek.js'; import { beside, pieces } from '../map/code.js'; import { read } from '../map/read.js'; import { tidy } from '../map/files.js';
 const n = (path, name = path.split('#').pop(), kind = 'class', says = '') => ({ path, name, kind, says }), found = (L, q) => seek(L, q).hits.map(x => x.path);
 

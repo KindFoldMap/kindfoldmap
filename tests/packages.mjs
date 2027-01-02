@@ -1,5 +1,5 @@
 // Names that stand for a place in the repository: from package.json and tsconfig.json. And lines that come while the files are still being read. For tests/test_map.py
-import assert from 'node:assert/strict'; import fs from 'fs';
+import assert from './assert.mjs'; import fs from 'fs';
 import { naming, packages } from '../map/packages.js'; import { read } from '../map/read.js'; import { tidy } from '../map/files.js';
 const open = (T, changed) => read({ name: 'x', at: 'folder:x', start: '', list: tidy(Object.entries(T).map(([path, t]) => ({ path, size: t.length }))), left: [], wrong: [], subs: [], text: async p => T[p], bytes: async p => new TextEncoder().encode(T[p]) }, { forms: JSON.parse(fs.readFileSync('map/forms.json', 'utf8')), changed }), uses = (w, p) => w.nodes.find(n => n.path === p).links.filter(l => l.name === 'imports').map(l => l.to.path);
 const T = {

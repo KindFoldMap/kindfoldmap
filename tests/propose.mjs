@@ -1,5 +1,5 @@
 // run by test_propose.py: node propose.mjs PROPOSE.JS FOLDER. Every proposal goes through the real `git apply`.
-import {pathToFileURL} from 'node:url'; import {execFileSync, spawnSync} from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert';
+import {pathToFileURL} from 'node:url'; import {execFileSync, spawnSync} from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from './assert.mjs';
 const {Proposal, seen} = await import(pathToFileURL(process.argv[2]));
 const AT = 'github:some/thing@' + 'a'.repeat(40);
 const world = (tree, at = AT, modes = {}) => ({files: {at, name: 'x', list: Object.keys(tree).map(p => ({path: p, size: tree[p].length, mode: modes[p]})), text: async p => { if (!(p in tree)) throw new Error('no ' + p); return tree[p]; }}});

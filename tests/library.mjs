@@ -1,5 +1,5 @@
 // Libraries straight from GitHub, against a GitHub that is made up here: which addresses are asked, and what goes along
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { libraries, step, written } from '../map/uses.js';
 import { HOME } from '../map/home.js';
 import { finder } from '../map/find.js';

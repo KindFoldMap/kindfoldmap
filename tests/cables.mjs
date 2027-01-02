@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'; import { Streets } from '../map/ways.js'; import { cables, outline } from '../map/cables.js'; import { Strands } from '../map/strands.js';
+import assert from './assert.mjs'; import { Streets } from '../map/ways.js'; import { cables, outline } from '../map/cables.js'; import { Strands } from '../map/strands.js';
 const rect = k => [k.X, k.Y, k.X + k.bw, k.Y + k.bh], walls = n => [[n.X, n.Y, n.X + n.bw, n.Y + n.bh * .12], ...n.kids.map(rect)], gap = n => n.bw * .03, holds = (a, b) => { while (b && b !== a) b = b.up; return !!b; };
 const lay = (strands, pitch) => { const st = new Streets(walls, gap); const S = strands.map(([a, b, sort = ''], i) => ({ key: String(i), sort, a, b, P: st.way(a, b) })); for (const _ of cables(S, st, pitch)); return S; };
 /** does this piece, also a slanted one, run through the inside of a box? */

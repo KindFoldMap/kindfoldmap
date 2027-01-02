@@ -1,5 +1,5 @@
 // The door as an attacker sees it: code from a library runs locked in (lock.html), and what comes out is taken for a stranger's (door.js). In a browser the lock itself was tried, too; here stands what can be checked without one.
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 let failed = 0; const test = async (name, f) => { try { await f(); } catch (x) { failed++; console.error(`${name}: ${x.message.split('\n').slice(0, 6).join(' ')}`); } };
@@ -32,7 +32,7 @@ await test('drawn inside its own box only', async () => {
   const wild = [{ k: 'box', x: -5000, y: -5000, w: 9999, h: 9999, fill: 'white' }, { k: 'line', x: 0, y: 0, x2: 9000, y2: 9000, thick: 900 }, { k: 'dot', x: 0, y: 0, r: 9000 }, { k: 'text', x: 0, y: 0, w: 1, h: 1, px: 40, L: ['GIVE ME YOUR TOKEN'] }];
   for (const [what, n] of [['before the name', { front: { w: 10, marks: wild } }], ['the line of an item', { head: { h: 20, m: 0, px: 13, q: 13, rows: 0, line: wild } }]]) {
     let depth = 0, clip = 0, free = []; const keep = [], g = new Proxy({}, { get: (t, k) => k in t ? t[k] : (...a) => { if (k === 'save') keep.push(clip); else if (k === 'restore') clip = keep.pop(); else if (k === 'clip') clip++; else if (k === 'measureText') return { width: 9 }; else if (/^(fill|stroke)/.test(k) && !clip && a[0] !== 'Innocent') free.push(k); }, set: (t, k, v) => (t[k] = v, true) });
-    const m = Object.assign(Object.create(NestingMap.prototype), { g, W: 1000, H: 800, tints: new Map(), wide: new Map(), cut: new Map(), long: () => 50 }); m.name({ name: 'Innocent', kind: 'thing', says: '', w: 200, head: { h: 20, m: 8, px: 13, q: 13, rows: 0 }, ...n }, { x: 300, y: 300, w: 200, h: 100 }, 1, '#16161a');
+    const m = Object.assign(Object.create(NestingMap.prototype), { g, W: 1000, H: 800, tints: new Map(), wide: new Map(), cut: new Map(), flips: new Map(), long: () => 50 }); m.name({ name: 'Innocent', kind: 'thing', says: '', w: 200, head: { h: 20, m: 8, px: 13, q: 13, rows: 0 }, ...n }, { x: 300, y: 300, w: 200, h: 100 }, 1, '#16161a');
     assert.deepEqual(free, [], `${what}: ${free.length} strokes that no edge holds back`);
   }
 });

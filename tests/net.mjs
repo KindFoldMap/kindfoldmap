@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'; import { got, publicFile } from '../map/net.js';
+import assert from './assert.mjs'; import { got, publicFile } from '../map/net.js';
 const never = o => new Promise((_, no) => o.signal.addEventListener('abort', () => no(Object.assign(new Error('given up'), { name: 'AbortError' })))), C = 'a'.repeat(40); let asked = [];
 const net = f => { asked = []; globalThis.fetch = (u, o) => { asked.push(u); return f(u, o); }; };
 const drip = (o, gap, n) => new Response(new ReadableStream({ async start(c) { for (let i = 0; i < n; i++) { await new Promise(f => setTimeout(f, gap)); if (o.signal.aborted) return; c.enqueue(new Uint8Array([65 + i])); } c.close(); } }));

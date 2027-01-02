@@ -1,5 +1,5 @@
 // where a description goes, and that it goes along with its file; run by test_home.py
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { HOME, beside } from '../map/home.js';
 import { describing, read } from '../map/read.js';
 import { Proposal } from '../map/propose.js';

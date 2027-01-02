@@ -1,5 +1,5 @@
 // what a reader sees of a proposal, and taking steps back and bringing them again
-import assert from 'node:assert/strict'; import { Proposal, said, undoKey } from '../map/propose.js'; import { review, told } from '../map/review.js';
+import assert from './assert.mjs'; import { Proposal, said, undoKey } from '../map/propose.js'; import { review, told } from '../map/review.js';
 const world = (T, more) => ({ files: { at: 'github:some/thing@' + 'a'.repeat(40), name: 'x', list: Object.keys(T).map(path => ({ path })), text: async p => T[p], ...more } }), body = async p => new URL(await p.issue('https://x.invalid/')).searchParams.get('body');
 const T = { 'a.md': 'one\ntwo\nthree\n', 'b.md': 'b\n', 'src/c.py': 'c\n', 'long.md': 'x '.repeat(300) + 'the old word here ' + 'y '.repeat(300) + '\n' };
 

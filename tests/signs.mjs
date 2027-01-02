@@ -1,5 +1,5 @@
 // node tests/signs.mjs → the small signs at the lower edge of a box: a tap opens the page it names, once, and nothing on the map moves. For tests/test_built.py
-import assert from 'node:assert/strict'; import fs from 'fs';
+import assert from './assert.mjs'; import fs from 'fs';
 const ctx = () => new Proxy({ measureText: s => ({ width: s.length * 11 }) }, { get: (o, k) => k in o ? o[k] : () => { }, set: () => true }), on = {}, frames = [], opened = [];
 const canvas = () => ({ width: 0, height: 0, style: {}, getContext: ctx, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }), setPointerCapture() { }, addEventListener: (k, f) => { on[k] = f; } });
 Object.assign(globalThis, { ResizeObserver: class { observe() { } }, Path2D: class { moveTo() { } lineTo() { } arc() { } closePath() { } }, document: { createElement: t => t === 'a' ? { click() { opened.push([this.href, this.target, this.rel]); } } : canvas() }, devicePixelRatio: 1, matchMedia: () => ({ matches: true }), requestAnimationFrame: f => { frames.push(f); return 1; }, fetch: () => { throw new Error('something was fetched'); } });

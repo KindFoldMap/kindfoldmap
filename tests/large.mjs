@@ -1,5 +1,5 @@
 // Only the large parts: which those are, what is counted, and that no line and no number lies over a name. For tests/test_map.py
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { hopes, large, MOST, route, Row, row_stands } from '../map/large.js';
 function tree(paths, lines) {
   const root = { path: '', name: 'r', dir: '', deep: 0, up: null, kids: [], links: [] }, at = new Map([['', root]]);

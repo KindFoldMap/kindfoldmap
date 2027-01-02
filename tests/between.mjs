@@ -1,5 +1,5 @@
 // The net: one line between two folders, and what it counts. For tests/test_map.py
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { between, heavy, isTest, unread } from '../map/between.js';
 // a tree out of paths; [from, to, sort] are the lines; a path with * hasn't been read
 function tree(paths, lines) {

@@ -1,5 +1,5 @@
 // node tests/room.mjs → how much room each box gets, and where: nothing becomes a speck, and little stays empty. For tests/test_map.py
-import assert from 'node:assert/strict'; import fs from 'fs'; import { NestingMap } from '../map/draw.js'; import { read } from '../map/read.js'; import { thick } from '../map/cables.js'; import { Strands } from '../map/strands.js';
+import assert from './assert.mjs'; import fs from 'fs'; import { NestingMap } from '../map/draw.js'; import { read } from '../map/read.js'; import { thick } from '../map/cables.js'; import { Strands } from '../map/strands.js';
 const forms = JSON.parse(fs.readFileSync('map/forms.json', 'utf8')), map = async (L, W = 1366, H = 750) => {
   const T = new Map(L), w = await read({ name: 'x', at: 'folder:x', list: L.map(([path, t]) => ({ path, size: t.length })), subs: [], left: [], wrong: [], text: async p => T.get(p) }, { forms });
   const m = Object.assign(Object.create(NestingMap.prototype), { world: w, W, H, d: 1, wide: new Map(), ruler: { measureText: s => ({ width: s.length * 11 }) } }); m.strands = new Strands(m); m.lay(); return Object.assign(m, { at: p => w.nodes.find(n => n.path === p) }); };

@@ -1,5 +1,5 @@
 // the layout in a file: one line changes, and nothing else
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { layOf, layTo, uses } from '../map/lay.js';
 assert.equal(layTo('', 'down'), '[draw]\nkids = "down"\n');
 assert.equal(layTo('name = "a"\n', 'right'), 'name = "a"\n\n[draw]\nkids = "right"\n');

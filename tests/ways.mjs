@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'; import { aside, way, crossed } from '../map/ways.js';
+import assert from './assert.mjs'; import { aside, way, crossed } from '../map/ways.js';
 let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 const all = [], box = (up, X, Y, bw, bh, d) => { const n = { X, Y, bw, bh, up, kids: [], deep: up ? up.deep + 1 : 0 }; all.push(n); if (d) { const g = bw * .03, top = bh * .12, w = (bw - g * 4) / 3, h = (bh - top - g * 4) / 3; for (let i = 0; i < 9; i++) if (rnd() > .25) n.kids.push(box(n, X + g + i % 3 * (w + g), Y + top + g + (i / 3 | 0) * (h + g), w * (.6 + .4 * rnd()), h * (.6 + .4 * rnd()), d - 1)); } return n; };
 box(null, 0, 0, 10000, 8000, 3); const rect = k => [k.X, k.Y, k.X + k.bw, k.Y + k.bh], walls = n => [[n.X, n.Y, n.X + n.bw, n.Y + n.bh * .12], ...n.kids.map(rect)], gap = n => n.bw * .03, holds = (a, b) => { while (b && b !== a) b = b.up; return !!b; };

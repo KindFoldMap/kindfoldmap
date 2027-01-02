@@ -1,5 +1,5 @@
 // What somebody else's link may change on a map of something private: never which program draws a box, and never which library is asked for. For tests/test_map.py
-import assert from 'node:assert/strict'; import fs from 'node:fs'; import { listed_anew, read } from '../map/read.js'; import { drawn, Proposal } from '../map/propose.js'; import * as from from '../map/read.js';
+import assert from './assert.mjs'; import fs from 'node:fs'; import { listed_anew, read } from '../map/read.js'; import { drawn, Proposal } from '../map/propose.js'; import * as from from '../map/read.js';
 const packed = JSON.parse(fs.readFileSync(new URL('../map/forms.json', import.meta.url), 'utf8')), page = fs.readFileSync(new URL('../map/app.js', import.meta.url), 'utf8'), asked = [];
 const CODE = 'function draw(b, look) { return { w: 9, h: 9, marks: [] }; }', LIB = { 'about.toml': 'gives = ["pic"]\n', 'forms/pic.toml': 'is = "shape"\nsays = "x"\n', 'forms/pic.js': CODE };
 globalThis.fetch = async u => { asked.push(String(u)); const f = Object.keys(LIB).find(f => String(u).endsWith('/lib/v1/' + f)); return f ? new Response(LIB[f] === CODE && /\/other\//.test(u) ? CODE.replace('9', '8') : LIB[f]) : new Response('', { status: 404 }); };

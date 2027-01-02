@@ -1,5 +1,5 @@
 // What is saved in the browser: saved and taken back, two tabs, a link, a newer repository, and a store that is full. Without a browser: the store is played here
-import assert from 'node:assert/strict'; import { Kept, place, why_not } from '../map/kept.js'; import { Proposal, where_now } from '../map/propose.js';
+import assert from './assert.mjs'; import { Kept, place, why_not } from '../map/kept.js'; import { Proposal, where_now } from '../map/propose.js';
 const M = new Map(), store = { read: async k => structuredClone(M.get(k) ?? null), swap: async (k, on, rec) => { const was = M.get(k) ?? null; if ((was?.id ?? null) !== on) return structuredClone(was ?? { id: null, steps: [] }); rec ? M.set(k, structuredClone(rec)) : M.delete(k); } };
 const tab = () => { const T = new Map(); return { getItem: k => T.get(k) ?? null, setItem: (k, v) => T.set(k, v) }; }, at = c => 'github:one/plan@' + c.repeat(40), KEY = place({ at: at('a') }, '');
 const world = (D, c = 'a', more = {}) => ({ files: { name: 'plan', at: at(c), list: Object.keys(D).map(path => ({ path })), text: async p => D[p], ...more } }), D = { 'a.toml': 'is = "task"\nname = "a"\n', 'b.md': 'one\ntwo\n' };

@@ -1,5 +1,5 @@
 // What an import in Python means: looked for where Python looks. For tests/test_map.py
-import assert from 'node:assert/strict'; import { imports, pieces } from '../map/code.js';
+import assert from './assert.mjs'; import { imports, pieces } from '../map/code.js';
 const uses = (P, path, text) => imports(text, path, p => P.includes(p), x => P.filter(p => p === x || p.endsWith('/' + x))).sort();
 const click = ['pyproject.toml', ...['__init__', '_compat', 'core', 'types', 'testing'].map(f => `src/click/${f}.py`), 'tests/conftest.py', 'tests/test_a.py', 'examples/repo/repo.py', 'examples/repo/pyproject.toml'];
 // inside a package a name without a dot is never the file beside it: that is Python's own "types"

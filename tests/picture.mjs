@@ -1,5 +1,5 @@
 // what a picture file says of itself, before a browser unpacks it
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { measure, redrawn, pictured } from '../map/picture.js';
 const B = (...L) => Uint8Array.from(L.flatMap(x => typeof x === 'string' ? [...x].map(c => c.charCodeAt(0)) : x)), be = (n, k) => Array.from({ length: k }, (_, i) => n >>> 8 * (k - 1 - i) & 255);
 assert.deepEqual(measure(B(137, 'PNG', 13, 10, 26, 10, be(13, 4), 'IHDR', be(100000, 4), be(90000, 4)), 'png'), [100000, 90000]);

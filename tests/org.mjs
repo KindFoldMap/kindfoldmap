@@ -1,5 +1,5 @@
 // a whole organisation, against a GitHub that is made up here: which questions are asked, and what stands in the boxes
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { readFileSync } from 'node:fs';
 import { fromOwner, openSub, openSubs, shutSub, owner, read } from '../map/read.js';
 import { lately, opened, pin, pins } from '../map/lately.js';

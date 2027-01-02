@@ -1,5 +1,5 @@
 // Forms that are like each other: each means what the rule says, and a long row or circle of them costs as much as it has forms. For tests/test_map.py
-import assert from 'node:assert/strict'; import fs from 'node:fs';
+import assert from './assert.mjs'; import fs from 'node:fs';
 const { read } = await import('../map/read.js'), { brings } = await import('../map/brings.js'), packed = JSON.parse(fs.readFileSync(new URL('../map/forms.json', import.meta.url), 'utf8'));
 const world = D => read({ name: 'a', at: 'folder:a', start: '', left: [], wrong: [], subs: [], list: Object.keys(D).sort().map(path => ({ path, size: D[path].length })), text: async p => D[p] }, { forms: structuredClone(packed) });
 const Forms = (await world({ 'about.toml': 'name = "a"\n' })).root.scope.forms.constructor;

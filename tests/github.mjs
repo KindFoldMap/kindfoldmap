@@ -1,5 +1,5 @@
 // fromGitHub against a GitHub that is made up here: nothing is asked for real, and the token is no token
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { fromGitHub, token_form } from '../map/files.js';
 import { closed_why } from '../map/subs.js';
 const C = 'c'.repeat(40), A = 'a'.repeat(40), B = 'b'.repeat(40), TOKEN = 'made_up_1234', api = 'https://api.github.com/repos/one/thing', R = (b, status = 200, headers = {}) => new Response(b, { status, headers });

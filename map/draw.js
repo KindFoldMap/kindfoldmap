@@ -27,7 +27,7 @@ const NONE = new Set(), TURNED = 1.6, SIGN = 20;             // so much wider or
 export const told = p => ({ from: p.a, to: p.b, link: p.link, count: p.count, sum: p.sum, net: p.net, large: p.large && { files: p.files, tests: p.tests, all: p.all } });
 export class NestingMap {
   constructor(canvas, on = {}) {
-    this.c = canvas; this.g = canvas.getContext('2d'); this.ruler = document.createElement('canvas').getContext('2d'); this.on = on; this.world = null; this.here = null; this.names = null; this.told = null; this.list = [];
+    this.c = canvas; this.g = canvas.getContext('2d'); this.ruler = document.createElement('canvas').getContext('2d'); this.on = on; this.world = null; this.here = null; this.names = null; this.told = null; this.list = []; this.flips = new Map();
     this.above = this.top = 0;      // above: how much at the upper edge the page has laid something in front of; top: how much of it the map leaves free, see lid()
     this.wide = new Map(); this.cut = new Map(); this.pins = new Map(); this.tints = new Map(); this.asked = false; this.fly = null; this.trail = { L: [null], i: 0 }; this.strands = new Strands(this);
     new ResizeObserver(() => this.size()).observe(canvas); this.hands(); this.size();
@@ -278,6 +278,8 @@ export class NestingMap {
   draw(moved = false) { if (!moved) this.stamp = (this.stamp || 0) + 1; if (this.asked) return; this.asked = true; requestAnimationFrame(t => { this.asked = false; if (this.world && this.W) { this.step(t); this.paint(); } }); }
   // A picture of what is in sight is painted beside the screen, a few milliseconds in each frame. What is done in one go is shown at once. A big map takes several frames:
   // until its picture is ready the last one is moved and enlarged along with the hand, over the picture of the whole, so no map is too big to be moved
+  /** what a box says, with the ticks that were tapped and that it doesn't know yet: "field file" → yes or no, see flipped in app.js */
+  says(n) { if (!this.flips.size || !n.file) return n.data; const d = { ...n.data }; for (const [k, v] of this.flips) { const i = k.indexOf(' '); if (k.slice(i + 1) === n.file) d[k.slice(0, i)] = v; } return d; }
   paint() {
     const same = p => p && p.stamp === this.stamp && p.w === this.W && p.h === this.H && p.cam.s === this.cam.s && p.cam.x === this.cam.x && p.cam.y === this.cam.y;
     if (!this.job && !same(this.pic)) this.job = this.begin();
@@ -331,7 +333,7 @@ export class NestingMap {
     if (n.sub) this.border(x, y, w, h, R, Math.max(1.3, Math.min(10, n.head.m * s * .3)), pin ? MARK[pin] : INK);
     if (this.large?.one(n, r, g, ink)) { if (said) todo.push([n, veil, said]); return; }
     g.fillStyle = this.tint(ink, n.kids.length ? (n.deep % 2 ? .84 : .91) : .965); g.fill(); g.lineWidth = pin ? Math.max(3, line) : line; g.strokeStyle = pin ? MARK[pin] : this.tint(ink, .2); if (n.ghost || n.border !== undefined || pin === 'remove') g.setLineDash([7, 5]); g.stroke(); g.setLineDash([]);
-    if (n.sub && !n.head.line) this.strip(n, x, y, w, h, R, r, s, pin ? MARK[pin] : INK); this.name(n, r, s, n.sub && !n.head.line ? '#ffffff' : ink); if (n.fig) { const X = r.x + n.head.m * s, Y = r.y + (n.head.h + n.head.m) * s; this.within(r.x, r.y, r.w, r.h, () => paint(this, n.fig.marks, X, Y, s, ink, n.data)); }
+    if (n.sub && !n.head.line) this.strip(n, x, y, w, h, R, r, s, pin ? MARK[pin] : INK); this.name(n, r, s, n.sub && !n.head.line ? '#ffffff' : ink); if (n.fig) { const X = r.x + n.head.m * s, Y = r.y + (n.head.h + n.head.m) * s; this.within(r.x, r.y, r.w, r.h, () => paint(this, n.fig.marks, X, Y, s, ink, this.says(n))); }
      if (n.own.h || !n.fig && n.dir === undefined && !n.kids.length) this.words(n, r, s, ink); if (n.foot.L.length) this.signs(n);
     if (n.kids.length > 1 && (n.lay === 'down' || n.lay === 'right')) this.way(n, s, ink);
     if (said) todo.push([n, veil, said]); for (let i = n.kids.length - 1; i >= 0; i--) todo.push([n.kids[i], veil]);      // the last one laid down is taken first
@@ -347,9 +349,9 @@ export class NestingMap {
   within(x, y, w, h, f) { const g = this.g; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); try { f(); } finally { g.restore(); } }
   // the strip with the name, the kind and the sentence: part of the poster like everything else
   name(n, r, s, ink) {
-    if (n.head.line) { this.within(r.x, r.y, r.w, n.head.h * s, () => paint(this, n.head.line, r.x, r.y, s, ink, n.data)); return; }
+    if (n.head.line) { this.within(r.x, r.y, r.w, n.head.h * s, () => paint(this, n.head.line, r.x, r.y, s, ink, this.says(n))); return; }
     const g = this.g, { px, q, rows, m } = n.head, p = px * s, at = n.front ? n.front.w * p / T : 0, l = r.x + m * s + at, w = r.w - 2 * m * s - at; if (p < 1.2 || r.y + n.head.h * s < 0) return; let y = r.y + (m * .7 + px * .62) * s, a = this.long(n.name, p, true);
-    if (at) this.within(r.x, r.y, m * s + at, n.head.h * s, () => paint(this, n.front.marks, r.x + m * s, y - p * .5, p / T, ink, n.data));
+    if (at) this.within(r.x, r.y, m * s + at, n.head.h * s, () => paint(this, n.front.marks, r.x + m * s, y - p * .5, p / T, ink, this.says(n)));
     if (p < 3) { g.fillStyle = this.tint(ink, .25); g.fillRect(l, y - p * .25, Math.min(a, w), p * .5); return; }
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = ink; this.write(a > w * 1.01 ? this.short(n.name, p, w, true) : n.name, l, y, p, true);
     const k = Math.max(9, px * .4) * s, word = String(n.kind || '').replace(/[_-]/g, ' '), kind = [['folder', 'file', 'thing'].includes(word) ? '' : word, n.sub && 'repository'].filter(Boolean).join(' · '); if (k > 3 && kind && a + this.long(kind, k) + k * 1.4 < w) { g.fillStyle = n.sub ? '#d5d5de' : '#4a4a55'; this.write(kind, l + a + k, y + p * .12, k); }

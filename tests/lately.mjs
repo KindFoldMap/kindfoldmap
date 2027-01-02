@@ -1,5 +1,5 @@
 // what was opened lately: newest first, each once, twelve at most, and nothing strange out of the store
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { lately, opened, moved, forget, pins, pin, unpin } from '../map/lately.js';
 const M = new Map(), S = { getItem: k => M.get(k) ?? null, setItem: (k, v) => M.set(k, v) }, keys = () => lately(S).map(e => e.key);
 opened({ key: 'github:a/b', name: 'b' }, S); opened({ key: 'folder:mine', name: 'mine' }, S); opened({ key: 'github:a/b', name: 'b', box: 'x/y' }, S);

@@ -1,5 +1,5 @@
 // What a library brings, told out of its own forms: with the words of the project that uses it, and nothing that isn't so
-import assert from 'node:assert/strict'; import { brings, builds_on } from '../map/brings.js'; import { read, sample } from '../map/read.js'; import { NestingMap } from '../map/draw.js';
+import assert from './assert.mjs'; import { brings, builds_on } from '../map/brings.js'; import { read, sample } from '../map/read.js'; import { NestingMap } from '../map/draw.js';
 const LIB = { doing: { uses: { shapes: '../shapes' }, forms: {
     task: { is: 'kind', like: 'thing', says: 'something to do', must: ['who'], example: 'name = "Water"\npromise = "it grows"\nwho = "Ana"\n[[inside]]\nis = "task"\n[draw]\nshape = "nowhere"\n', fields: { who: { says: 'who' }, done: { says: 'done' }, secret: { show: 'hidden' } }, draw: { shape: 'ticked', tick: 'done', colour: '#b3261e' }, does: { finish: { label: 'Tick it', says: 'it is done', flips: 'done' }, give_to: { sets: 'who' }, spin: { rolls: 'x', flips: 'done' } } },
     chore: { is: 'kind', like: 'task', says: 'a small one' }, lost: { is: 'kind', says: 'x', draw: { shape: 'nowhere' } }, bare: { is: 'kind' },

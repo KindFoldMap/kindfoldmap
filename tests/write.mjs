@@ -1,5 +1,5 @@
 // a proposal written into a folder that is made up here, with the names and errors of a real FileSystemDirectoryHandle
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 import { write } from '../map/write.js';
 import { Proposal } from '../map/propose.js';
 const no = name => Object.assign(new Error(name), { name }), enc = new TextEncoder();

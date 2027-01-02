@@ -1,5 +1,5 @@
 // Branches, commits and repositories inside a repository: on a GitHub that is made up here, and in a folder that test_live.py makes with git itself
-import assert from 'node:assert/strict'; import { openAsBlob, readFileSync } from 'node:fs'; import { readdir, stat } from 'node:fs/promises'; import { join as way } from 'node:path';
+import assert from './assert.mjs'; import { openAsBlob, readFileSync } from 'node:fs'; import { readdir, stat } from 'node:fs/promises'; import { join as way } from 'node:path';
 import { fromGitHub } from '../map/files.js'; import { fromGit } from '../map/git.js'; import { read, versions, openFor, openSub, openSubs } from '../map/read.js'; import { modules, repoOf } from '../map/subs.js'; import { Proposal } from '../map/propose.js';
 const forms = JSON.parse(readFileSync(new URL('../map/forms.json', import.meta.url), 'utf8')), folder = process.argv[2];
 

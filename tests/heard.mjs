@@ -1,5 +1,5 @@
 // Who hears of it: where the name of a private repository, or of a library that one names, goes when GitHub is silent or its limit is used up. Everything is made up here, nothing is asked for real. For tests/test_map.py
-import assert from 'node:assert/strict'; import { fromGitHub } from '../map/files.js'; import { libraries, step } from '../map/uses.js';
+import assert from './assert.mjs'; import { fromGitHub } from '../map/files.js'; import { libraries, step } from '../map/uses.js';
 const C = '0123456789'.repeat(4), R = (b, status = 200, headers = {}) => new Response(b, { status, headers }); let asked = [], mode = '';
 globalThis.fetch = async (u, o = {}) => { u = String(u); const h = new URL(u).host; asked.push(u);
   if (h === 'api.github.com') return mode === 'used up' ? R('{}', 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1' }) : u.includes('/commits/') ? R(C) : u.includes('/git/trees/') ? R(JSON.stringify({ tree: [{ path: 'about.toml', type: 'blob', mode: '100644', size: 9, sha: C }] })) : R('name = "x"');

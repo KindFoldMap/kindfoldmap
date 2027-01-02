@@ -1,5 +1,5 @@
 // node tests/border.mjs FOLDER WAY → what the page reads there with its submodules opened WAY steps deep; WAY live: from "kindfold open" (FOLDER is host/word), own: from what "kindfold site" made: every declared link, the boxes at the edge, what is wrong. For tests/test_border.py
-import assert from 'node:assert/strict'; import fs from 'fs'; import path from 'path';
+import assert from './assert.mjs'; import fs from 'fs'; import path from 'path';
 import { fromGit } from '../map/git.js'; import { fromLive } from '../map/files.js'; import { fromOwn } from '../map/own.js'; import { openSubs } from '../map/subs.js'; import { read } from '../map/read.js'; import { outside, repoAt, same } from '../map/border.js'; import { NestingMap } from '../map/draw.js'; import { Strands } from '../map/strands.js';
 assert.deepEqual(outside('../room//a/b', 'our/adapter'), { repo: 'our/room', name: 'a/b' }); assert.deepEqual(outside('our/room//', ''), { repo: 'our/room', name: '' }); assert.deepEqual(outside('../room//x', ''), { repo: './room', name: 'x' });
 for (const s of ['room', 'a/room', 'https://x.org/y', 'our/room@v1//x', '//x', '../..//x', 'a/b/c//x']) assert.equal(outside(s, 'our/adapter'), null, s);

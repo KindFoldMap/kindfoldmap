@@ -1,5 +1,5 @@
 // The list of folders beside the map, and the address on GitHub that shows a box. The page is only pretended: a few objects in the place of the browser's
-import assert from 'node:assert/strict';
+import assert from './assert.mjs';
 class Node_ { constructor(tag) { this.tag = tag; this.kids = []; this.at = {}; this.on = {}; this.className = ''; this.textContent = ''; } append(...L) { this.kids.push(...L); } replaceChildren(...L) { this.kids = L; } setAttribute(k, v) { this.at[k] = String(v); } addEventListener(k, f) { this.on[k] = f; } contains() { return false; } scrollIntoView() { } focus() { } get said() { return this.textContent + this.kids.map(k => k.said ?? String(k)).join(''); } }
 globalThis.document = { createElementNS: (_, t) => new Node_(t), activeElement: null };
 const { beside, page_of, tree } = await import('../map/tree.js'), el = (tag, o = {}, ...L) => { const { on, style, ...r } = o, e = Object.assign(new Node_(tag), r); if (on) e.on.click = on; e.append(...L.filter(Boolean)); return e; };
