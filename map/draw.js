@@ -12,6 +12,7 @@ import { theirs } from './subs.js';
 const FONT = 'system-ui,-apple-system,"Segoe UI",sans-serif', MONO = 'ui-monospace,Menlo,Consolas,monospace', INK = '#16161a';
 const HUES = ['#1f5fbf', '#0b6b3a', '#a63a00', '#6b2fa0', '#8a5a10', '#0a6f86', '#a3195b', '#4a5a12', '#55555f', '#b3261e'];
 const MARK = { add: '#0b6b3a', edit: '#c77700', remove: '#b3261e', move: '#6b2fa0', note: '#1f5fbf' };
+const READ = 12;      // a name that stands smaller than this on a phone can't be read
 const T = 13, ROW = 1.32, WIDE = 82, COL = WIDE * T * .602 + 18;      // a text on the poster: the size of its signs, its rows, how many signs side by side, a column
 
 const KEPT = ['first', 'rowsOf', 'rows', 'colOf', 'least'];      // what the size of a box was measured by
@@ -58,7 +59,7 @@ export class NestingMap {
   /** the upper edge of the map went down by so much, or up: a line came above it, or went. No box moves on the screen for that, above all not the one under the finger. Only what was tapped just now, or what somebody went to, does not vanish behind the edge: then the map gives way, as far as it has to */
   steady(down) {
     const cam = this.fly ? this.fly.b : this.cam, n = this.aim?.cam === cam && this.aim.n, hit = this.tapped && performance.now() - this.tapped.t < 5000 ? this.tapped : null, high = hit ? hit.y - 24 : n ? this.box(n, cam).y - 8 : Infinity, by = down > 0 ? Math.min(down, Math.max(0, high)) : down;
-    if (this.tapped) this.tapped.y -= by; if (this.fly) this.fly = { ...this.fly, a: { ...this.fly.a, y: this.fly.a.y - by }, b: { ...cam, y: cam.y - by } }; this.cam = { ...this.cam, y: this.cam.y - by }; if (n) this.aim = { n, cam: this.fly ? this.fly.b : this.cam };
+    if (this.tapped) this.tapped.y -= by; if (this.fly) this.fly = { ...this.fly, a: { ...this.fly.a, y: this.fly.a.y - by }, b: { ...cam, y: cam.y - by } }; this.cam = { ...this.cam, y: this.cam.y - by }; if (n) this.aim = { n, at: this.aim.at, cam: this.fly ? this.fly.b : this.cam };
   }
   *each(n = this.world.root) { yield n; for (const k of n.kids) yield* this.each(k); }
   hue(n, c, i) {
@@ -195,28 +196,50 @@ export class NestingMap {
   /** somebody asked for what the page lays there now. Where the map has used that strip, it makes room, so that nothing of it is covered */
   room(h) {
     const by = h - this.top, cam = this.fly ? this.fly.b : this.cam, n = this.aim?.cam === cam && this.aim.n; this.lid(h); if (!this.cam || by <= 0) return;
-    if (this.untouched) this.size(); else if (n) this.go(n, false); else { this.fly = null; this.cam = { ...cam, y: cam.y + by }; this.draw(true); }
+    if (this.untouched) this.size(); else if (n) this.go(n, false, this.aim.at); else { this.fly = null; this.cam = { ...cam, y: cam.y + by }; this.draw(true); }
   }
 
   // ---- going somewhere
   /** somebody goes into a box or to the whole map: now the page may lay something in front of the upper edge, before the place for the boxes is reckoned */
   jumps() { this.on.onJump?.(); this.top = this.above; }
   whole(soft = true) { if (!this.world) return; if (soft) { this.leave(); this.jumps(); } this.untouched = true; this.to(this.all(), soft); }
-  go(n, soft = true) {
-    const b = this.box(n, { x: 0, y: 0, s: 1 }), low = this.on.covered?.() || 0; if (soft) { if (soft === 'back') this.top = this.above; else { this.leave(); this.jumps(); } } const up = 44 + this.above, H = this.H - low - up, m = 12, s = Math.min((this.W - 2 * m) / b.w, (H - m) / b.h, 2.4 / n.z);
-    this.untouched = !n.up; this.to(n.up ? { s, x: this.W / 2 - (b.x + b.w / 2) * s, y: up + (H - m) / 2 - (b.y + b.h / 2) * s } : this.all(), soft); this.aim = { n, cam: this.fly ? this.fly.b : this.cam };
+  go(n, soft = true, at = null) {
+    const low = this.on.covered?.() || 0; if (soft) { if (soft === 'back') this.top = this.above; else { this.leave(); this.jumps(); } }
+    this.untouched = !n.up; this.to(at && this.approach(n, at, low, true) || this.seat(n, low), soft); this.aim = { n, at, cam: this.fly ? this.fly.b : this.cam };
+  }
+  /** how the map stands once one is at this box; low: so much of it lies under a card */
+  seat(n, low = 0) {
+    if (!n.up) return this.all(); const b = this.box(n, { x: 0, y: 0, s: 1 }), up = 44 + this.above, H = this.H - low - up, m = 12, s = Math.min((this.W - 2 * m) / b.w, (H - m) / b.h, 2.4 / n.z);
+    return { s, x: this.W / 2 - (b.x + b.w / 2) * s, y: up + (H - m) / 2 - (b.y + b.h / 2) * s };
+  }
+  /** how large the name of a box stands on the screen */
+  type(n, cam = this.cam) { return n.head ? (n.head.line ? T : n.head.px) * n.z * cam.s : Infinity; }
+  /** how the map stands once a finger has led to this box, or null where its name couldn't be read there; at: the place under the finger, in the measures of the map. As a whole, where that is large enough. A phone held sideways is too low for it: there the box may be taller than the picture, with its name on top and the place under the finger still in sight. last: no box has both in sight, so the place alone has to be */
+  approach(n, at, low = 0, last = false) {
+    const whole = this.seat(n, low); if (this.type(n, whole) >= READ) return whole; if (!n.up || !n.head) return null;
+    const b = this.box(n, { x: 0, y: 0, s: 1 }), up = 12 + this.above, end = this.H - low - 24, s = READ * 1.1 / this.type(n, { s: 1 }); if (b.w * s > this.W - 24) return null;
+    const y = up - b.y * s, over = at[1] * s + y - end; if (over > 0 && !last) return null; return { s, x: this.W / 2 - (b.x + b.w / 2) * s, y: y - Math.max(0, over) };
+  }
+  /** a finger on a box whose name can't be read there: the box to go to, or null where the card is the answer. A finger covers what is smaller than itself, so the smallest box around it that isn't comes first; where that one can be read already, or couldn't be read from near either, the next one further in, down to one of 6 points: it lies right under the finger, and there is no other way to it */
+  closer(x, y) {
+    const t = this.on.onNear && !this.large && this.topmost(x, y, 6)?.[0], now = this.fly ? this.fly.b : this.cam; if (!t || t.home || t.ghost || this.type(t, now) >= READ) return null;
+    const wide = this.topmost(x, y, 44)?.[0], L = []; for (let n = t; n; n = n.up) { L.unshift(n); if (n === wide) break; }
+    const at = [(x - this.cam.x) / this.cam.s, (y - this.cam.y) / this.cam.s], far = L.filter(n => this.type(n, now) < READ), grows = c => c && c.s >= now.s * 4 / 3;      // a tap that enlarges by less than a third hardly seems to do anything: then rather the next one further in
+    return far.find(n => this.type(n, this.seat(n)) >= READ && grows(this.seat(n))) || far.find(n => grows(this.approach(n, at))) || far.find(n => this.type(n, this.seat(n)) >= READ) || far.find(n => this.approach(n, at)) || far.reverse().find(n => this.approach(n, at, 0, true)) || null;
   }
   // The places one jumped from and to, as a browser keeps its pages. Only a jump makes a new one; moving and zooming by hand belong to the place one is at.
   // Each is kept as the box around it and how it lies on the screen, so it is found again when the poster was laid out anew
-  place() { const cam = this.fly ? this.fly.b : this.cam, n = this.untouched ? this.world.root : this.aim?.cam === cam ? this.aim.n : this.around(cam); return { path: n.path, name: n.name, whole: !!this.untouched, x: ((this.W / 2 - cam.x) / cam.s - n.X) / n.bw, y: ((this.H / 2 - cam.y) / cam.s - n.Y) / n.bh, k: cam.s * Math.sqrt(n.bw * n.bh), here: this.left === undefined ? this.here?.path ?? null : this.left, above: this.above }; }
-  leave() { if (!this.cam) return; const T = this.trail; T.L[T.i] = this.place(); T.L.length = T.i + 1; T.L.push(null); T.i++; this.left = undefined; if (T.L.length > 200) { T.L.shift(); T.i--; } }
+  place() { const cam = this.fly ? this.fly.b : this.cam, n = this.untouched ? this.world.root : this.aim?.cam === cam ? this.aim.n : this.around(cam); return { path: n.path, name: n.name, whole: !!this.untouched, x: ((this.W / 2 - cam.x) / cam.s - n.X) / n.bw, y: ((this.H / 2 - cam.y) / cam.s - n.Y) / n.bh, k: cam.s * Math.sqrt(n.bw * n.bh), here: this.left === undefined ? this.here?.path ?? null : this.left, bare: this.left === undefined ? !!this.on.bare?.() : !!this.bare, above: this.above }; }
+  leave() { this.wished = null; if (!this.cam) return; const T = this.trail; T.L[T.i] = this.place(); T.L.length = T.i + 1; T.L.push(null); T.i++; this.left = undefined; if (T.L.length > 200) { T.L.shift(); T.i--; } }
   /** [{path, name, now}]: the first one is the oldest; now: where one is */
   get places() { if (!this.world || !this.cam) return []; const { L, i } = this.trail; return L.map((p, j) => { const { path, name } = j === i ? this.place() : p; return { path, name, now: j === i }; }); }
   /** back to where one was before the last jump, and forth again; false when there is nothing on that side. Which box was chosen there: chosen */
   get chosen() { return this.trail.L[this.trail.i]?.here ?? null; }
+  /** was it chosen without its card? Then going back brings none */
+  get alone() { return !!this.trail.L[this.trail.i]?.bare; }
   back() { return this.turn(-1); }
   forth() { return this.turn(1); }
-  turn(by) {
+  turn(by) { this.wished = null;
     const T = this.trail, p = T.L[T.i + by]; if (!this.world || !this.cam || !p) return false; T.L[T.i] = this.place(); T.i += by; this.top = this.above; if (p.whole) { this.untouched = true; this.to(this.all(), true); return true; }
     const by_path = new Map(this.world.nodes.map(n => [n.path, n])); let q = p.path, n = by_path.get(q); if (!n) { while (q && !by_path.has(q)) q = q.split('/').slice(0, -1).join('/'); this.untouched = false; this.go(by_path.get(q) || this.world.root, 'back'); return true; }      // that box is gone: the nearest one around it
     const s = p.k / Math.sqrt(n.bw * n.bh); this.untouched = false; this.to({ s, x: this.W / 2 - (n.X + p.x * n.bw) * s, y: this.H / 2 - (n.Y + p.y * n.bh) * s + Math.max(0, this.above - (p.above || 0)) }, true); return true;      // where the row wasn't there yet, what stood at the upper edge stands below it now
@@ -451,11 +474,14 @@ export class NestingMap {
     return best;
   }
 
+  // wished: the lines that lay under the finger when the map went closer instead. The next tap on one of them opens it. While a line is lifted or something is highlighted, lines are what one came for, and they count from far away too
   /** what a tap means: a line, a box, or the ground between the boxes. A line may be missed by as much as a finger is wide. On a box, its name or its text it counts only when it runs right there */
   meant(x, y, finger) {
     if (this.large) { const n = this.under(x, y, true); return { line: this.strands.near(x, y, finger ? 12 : 6), ground: !n || this.large.sum.open.has(n) }; }
+    const meant = finger && !this.strands.thread && this.wished?.size && this.strands.near(x, y, 12, this.wished); if (meant) return { line: meant, ground: false };
     const n = this.under(x, y, true), near = this.strands.near(x, y, finger ? 22 : 12); if (!n) return { line: near, ground: true };
     const { x: X, y: Y, s } = this.cam, px = (x - X) / s, py = (y - Y) / s, on = !n.kids.length || this.standing(n).slice(0, -n.kids.length).some(([a, b, c, d]) => px >= a && px <= c && py >= b && py <= d && (d - b) * s >= 10);
+    if (near && finger && !this.strands.thread && !this.told && this.closer(x, y)) return { line: null, ground: !on };
     return { line: near && on ? this.strands.near(x, y, finger ? 4 : 3) : near, ground: !on };
   }
 
@@ -482,13 +508,16 @@ export class NestingMap {
       if (way >= 6) { if (way < 99 && e.type === 'pointerup' && e.timeStamp - v.t < 60 && Math.hypot(v.x, v.y) > .25) this.slide(v.x, v.y); return; }
       if (e.type !== 'pointerup') return; this.untouched = false; this.tapped = { x: a.x, y: a.y, t: performance.now() };      // a panel that opens now takes a part of the map, and what one tapped stays under the finger
       if (this.on.onTap?.()) { clearTimeout(this.telling); last = null; return; }      // the page has used this tap up: it closed what lay over the map
+      if (last?.gone && e.pointerType !== 'mouse' && e.timeStamp - last.t < 450 && Math.hypot(a.x - last.x, a.y - last.y) < 44) { const { n } = last; clearTimeout(this.telling); last = null; this.wished = null; this.select(n); this.go(n, 'back'); this.on.onOpen?.(n); return; }      // a slow double tap: the map is on its way already, so what lies under the finger by now isn't what was meant. 'back': it stays one step
       const mark = this.flag_at(a.x, a.y); if (mark) { clearTimeout(this.telling); last = null; this.strands.lift(null); const n = mark.home || mark; this.select(n); this.on.onSelect?.(n); return; }
       const web = this.page_at(a.x, a.y, e.pointerType !== 'mouse'); if (web) { clearTimeout(this.telling); last = null; if (web.url) { this.web = web.url; return; } this.strands.lift(null); this.tapped = null; this.select(web.to); this.on.onSelect?.(web.to); const wide = c.getBoundingClientRect().width; if (wide && Math.abs(wide - this.W) > 1) this.size(); this.go(web.to); return; } const spot = this.field_at(a.x, a.y), used = () => { if (!this.on.onField?.(spot.n, spot.field)) return false; clearTimeout(this.telling); last = null; return true; }; if (spot?.right && used()) return;      // a tick changes what it shows, and is no half of a double tap
       const { line: t, ground } = this.meant(a.x, a.y, e.pointerType !== 'mouse'), up = this.strands.thread;
       if (up && (t ? up.lines.includes(t.line) : ground)) { clearTimeout(this.telling); last = null; this.strands.lift(null); this.on.onLine?.(null, []); return; }      // once more on the lifted line, or beside everything: it is let go, and nothing else happens
       this.strands.lift(t); if (t) { clearTimeout(this.telling); last = null;  this.on.onLine?.(told(t.line), t.beside.map(told), t.lines.length > 1); return; } if (spot && !spot.right && used()) return; const n = this.under(a.x, a.y); if (!n) { this.select(null); this.on.onSelect?.(null); return; }
       // what the page shows for a box waits a moment: it could move or cover the box before the second tap of a double tap
-      const again = last && last.n === n && e.timeStamp - last.t < 450; last = { n, t: e.timeStamp }; clearTimeout(this.telling); if (n.home) { this.select(n.home); this.on.onSelect?.(n.home); return; } this.select(n); if (again) { last = null; this.go(n); this.on.onOpen?.(n); return; } this.telling = setTimeout(() => { if (this.here === n) this.on.onSelect?.(n); }, 280);
+      const again = last && last.n === n && e.timeStamp - last.t < 450; last = { n, t: e.timeStamp, x: a.x, y: a.y }; const first = last; clearTimeout(this.telling); if (n.home) { this.select(n.home); this.on.onSelect?.(n.home); return; }
+      const near = e.pointerType !== 'mouse' && !again && this.closer(a.x, a.y); this.wished = null; const wished = near && new Map((this.strands.near(a.x, a.y, 22)?.beside || []).map(p => [p.key, p])), was = this.here?.path ?? null, at = [(a.x - this.cam.x) / this.cam.s, (a.y - this.cam.y) / this.cam.s]; this.select(near || n); if (again) { last = null; this.left = n.path; this.bare = e.pointerType !== 'mouse' && !!this.on.bare?.(); this.go(n); this.on.onOpen?.(n); return; }
+      this.telling = setTimeout(() => { if (this.here !== (near || n)) return; if (!near) { this.on.onSelect?.(n); return; } if (F.size) return; this.left = was; this.bare = !!this.on.bare?.(); this.on.onNear(near); this.go(near, true, at); this.wished = wished; first.gone = true; }, 280);      // a finger that is on the map again moves it itself
     };
     // a page on the web opens in a tab of its own, which knows nothing of this one. In the click that follows the tap: there every browser allows it
     c.addEventListener('click', e => { const url = this.web; this.web = null; if (!url || e.detail > 1) return; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); });

@@ -18,7 +18,7 @@ Open https://kindfoldmap.github.io/kindfoldmap/ and write `owner/repository`, or
 
 Three things to begin with:
 
-- **Move and read.** Two fingers, or a finger or the mouse that drags, move the map; pinching, or the wheel with Ctrl or Cmd, takes you closer. Tap a box to read it, tap it twice to fill the map with it.
+- **Move and read.** Two fingers, or a finger or the mouse that drags, move the map; pinching, or the wheel with Ctrl or Cmd, takes you closer. Tap a box to read it, tap it twice to fill the map with it. With a finger on a box too small to read, the map goes there first, also where a line runs over it; the next tap opens the line.
 - **Follow a line.** Rest on one, and a card says what its two ends have to do with each other.
 - **Find.** Write a name at the top: the box of exactly that name comes first. In a big repository the map says how many files it has read, and can read more.
 

@@ -13,6 +13,8 @@ export const home = n => { while (n && !n.sub && n.border === undefined) n = n.u
 export const outside = (a, b) => { const r = up(a, b), end = n => { let kid = n, own = null; for (let x = n; x && x !== r; x = x.up) { kid = x; if (home(x) === x) own = x; } return own || kid; }; return [end(a), end(b)]; };
 /** the lines of a box itself, seen from outside: from its own border to its neighbour at the level where the two part. a lies in it (or is it), b doesn't */
 export const beyond = (box, b) => { const r = up(box, b); while (b.up && b.up !== r) b = b.up; return b; };
+/** does this line stand for that one? Which box is chosen decides between which boxes a line is drawn: those around its two ends, or the ends themselves */
+const stands = (p, w) => !!w.a && p.sort === w.sort && [[p.a, w.a], [p.b, w.b]].every(([m, n]) => holds(m, n) || holds(n, m));
 export const FEW = 12;                                    // a tapped box with no more lines than this shows each of them, from end to end; one with more shows its neighbours
 const plain = s => String(s).replace(/_/g, ' ');
 /** was this side built for another version than the other end is now? 2: yes, 1: nobody knows, 0: no, or nothing is said about it */
@@ -170,9 +172,9 @@ export class Strands {
 
   // ---- a tap on a strand: it is lifted, and says what it connects
   /** the strand nearest to this place of the screen, at most r away. Where thin ones lie side by side: beside holds all of them; more than fill a street are one cable, and are lifted together */
-  near(x, y, r) {
+  near(x, y, r, only = null) {
     if (this.map.large) return this.map.large.near(x, y, r);
-    const { x: X, y: Y, s } = this.map.cam; let best = null; for (const p of this.shown) for (let i = 1; i < p.Q.length; i++) {
+    const { x: X, y: Y, s } = this.map.cam; let best = null; for (const p of this.shown) if (!only || only.has(p.key) || [...only.values()].some(w => stands(p, w))) for (let i = 1; i < p.Q.length; i++) {
       const [a, b] = [p.Q[i - 1], p.Q[i]].map(q => [X + q[0] * s, Y + q[1] * s]), dx = Math.max(Math.min(a[0], b[0]) - x, 0, x - Math.max(a[0], b[0])), dy = Math.max(Math.min(a[1], b[1]) - y, 0, y - Math.max(a[1], b[1])), f = Math.hypot(dx, dy); if (f <= Math.max(r, (p.w?.[i - 1] || 0) * s / 2) && (!best || f < best.f - 1e-6 || f < best.f + 1e-6 && p.own > best.p.own)) best = { p, i: i - 1, f };
     }
     if (!best) return null; const { p, i } = best, at = [(x - X) / s, (y - Y) / s]; if (!p.L || p.together === 'apart' || p.w[i] * s >= 3) return { lines: [p], line: p, beside: [p], at };
